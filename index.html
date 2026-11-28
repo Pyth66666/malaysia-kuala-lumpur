@@ -762,7 +762,7 @@ function buildTrees(){  // called after collision grid exists (scatterTrees need
   const trunkGeo = new THREE.CylinderGeometry(0.22, 0.38, 3.2, 6);
   const trunkMat = new THREE.MeshStandardMaterial({color:0x5f4326, roughness:1});
   // canopy: merged icosahedron, displaced by position hash (no cracks), instance-coloured
-  let crownGeo = new THREE.IcosahedronGeometry(2.0, 1);
+  let crownGeo = new THREE.IcosahedronGeometry(2.0, 0);   // 20 triangles (was 80 at detail 1): flat-shaded low poly reads the same at street distance
   crownGeo = mergeVertices(crownGeo);  // weld shared vertices so displacement doesn't tear faces
   {
     const p = crownGeo.getAttribute('position');
@@ -789,6 +789,7 @@ function buildTrees(){  // called after collision grid exists (scatterTrees need
     M.compose(V.set(p[0], p[1]+3.8*sc, p[2]), Q, S.set(sc, sc*1.1, sc)); ci.setMatrixAt(i, M);
     ci.setColorAt(i, color.set(crownCols[i % crownCols.length]));
   });
+  ti.name = 'TreeTrunks'; ci.name = 'TreeCrowns'; ti.frustumCulled = ci.frustumCulled = false; window.__treeInst = [ti, ci]; window.__treePts = treePts;
   city.add(ti, ci);
 }
 
@@ -1873,7 +1874,8 @@ window.__kl = {
   // game hooks
   groundAt, buildingHeightAt, bounds: BOUNDS, cameraObj: cam, three: camera, traffic: cars,
   meshes: { ground, roadMesh, greenMesh },
-  walls: { tallGeo, shortGeo, tallMat, shortMat }
+  walls: { tallGeo, shortGeo, tallMat, shortMat },
+  cityMeshes: { tallMesh, shortMesh, tallRoofMesh, shortRoofMesh }
 };
 // ================= KL Life game layer (game/*.js) =================
 import('./game/game.js').then(async ({ Game }) => {

@@ -62,6 +62,9 @@ export class Phone {
     for (const j of g.jobs){ const id = j.meta.id, b = levelFromXp(s.jobs[id]?.xp ?? 0), r = g.state.rating(id);
       w.append(el('div', { class: 'g-card' }, el('div', { class: 'g-row' }, el('b', {}, `${j.meta.icon} ${j.meta.title}`), el('small', {}, `Lv ${b.level}${r ? ' · ' + r.toFixed(1) + '★' : ''}`)), el('div', { class: 'g-bar', style: 'margin-top:6px' }, el('i', { style: `width:${Math.round(b.into / b.need * 100)}%` })))); }
     w.append(el('div', { class: 'g-card' }, el('h3', {}, 'Achievements'), ...ACHIEVEMENTS.map(a => el('div', {}, (s.achievements.includes(a.id) ? '🏅 ' : '🔒 ') + a.title))));
+    w.append(el('div', { class: 'g-card' }, el('h3', {}, 'Settings'),
+      el('div', { class: 'g-row', style: 'margin:6px 0' }, el('span', {}, 'Graphics'), el('div', {}, ...['low', 'medium', 'high'].map(q => el('button', { class: 'g-go' + (s.settings.quality === q ? '' : ' sec'), style: 'margin-left:4px;padding:6px 10px', onclick: () => { g.setQuality(q); this.refresh(); } }, q)))),
+      el('div', { class: 'g-row', style: 'margin:6px 0' }, el('span', {}, 'Volume'), el('input', { type: 'range', min: 0, max: 1, step: 0.05, value: s.settings.volume, oninput: e => { s.settings.volume = +e.target.value; g.audio.setVolume(s.settings.volume); }, onchange: () => g.state.save() }))));
     w.append(el('div', { class: 'g-card' }, el('h3', {}, 'Save data'), el('div', { class: 'g-row' },
       el('button', { class: 'g-go sec', onclick: () => { const a = el('a', { href: URL.createObjectURL(new Blob([g.state.exportJSON()], { type: 'application/json' })), download: 'kl-life-save.json' }); a.click(); } }, 'Export'),
       el('button', { class: 'g-go sec', onclick: () => { const f = el('input', { type: 'file', accept: '.json' }); f.onchange = async () => { try { g.state.importJSON(await f.files[0].text()); g.toast('Save imported'); this.refresh(); } catch (e) { g.toast('Could not import: ' + e.message); } }; f.click(); } }, 'Import'),

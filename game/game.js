@@ -14,6 +14,8 @@ import { Street } from './street.js';
 import { GroundLayer } from './ground.js';
 import { BuildingDetail } from './detail.js';
 import { applyRealScale } from './walls.js';
+import { Lod } from './chunks.js';
+import { People } from './people.js';
 
 const SHOP = [
   { id: 'red', kind: 'clothes', icon: '👕', name: 'Red shirt', price: 30, look: { shirt: '#d63b3b' } },
@@ -38,13 +40,23 @@ export class Game {
     for (const j of this.jobs){                       // snap each job site to its real OSM place (position + building outline)
       const pl = this.places.find(p => p.id === j.meta.place.osmId); if (pl){ j.meta.place.x = pl.x; j.meta.place.z = pl.z; j.meta.place.outline = pl.o; }
     }
-    this.ground = new GroundLayer(this); this.ground.build();
+    this.ground = new GroundLayer(this); this.ground.build(); this.setQuality(this.state.s.settings.quality, false);
     if (!this.kl.wallsFixed && this.kl.walls){ const w = this.kl.walls; applyRealScale(null, null, w.shortGeo, w.tallGeo, w.shortMat, w.tallMat); this.kl.wallsFixed = true; }
     this.detail = await new BuildingDetail(this).load();
+    this.lod = new Lod(this); this.lod.build();
+    this.people = new People(this).build();
     this.street = new Street(this); this.street.build(); this.kl.signalStop = (x, z, dx, dz) => this.street.mustStop(x, z, dx, dz, performance.now() / 1000);
     for (const j of this.jobs){ const door = doorFor({ x: j.meta.place.x, z: j.meta.place.z, o: j.meta.place.outline }, this.graph); this.interact.addDoor(j, door); }
   }
   get ready(){ return !!this.graph; }
+  // quality tiers: low / medium / high change pixel ratio, shadows, detail radius, street trees, lane dashes
+  setQuality(q, rebuild = true){
+    this.state.s.settings.quality = q; this.state.save(); const r = this.kl.renderer;
+    r.setPixelRatio({ low: 0.75, medium: Math.min(devicePixelRatio || 1, 1), high: Math.min(devicePixelRatio || 1, 2) }[q] ?? 1); r.setSize(innerWidth, innerHeight);
+    r.shadowMap.enabled = q !== 'low'; this.kl.scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
+    if (rebuild){ if (this.people) this.people.list = []; if (this.detail) this.detail.update(this.player.pos.x, this.player.pos.z, true); if (this.ground){ this.ground.dispose(); this.ground.build(); } }
+    this.toast('Graphics: ' + q);
+  }
   toast(t, ms){ this.hud.toast(t, ms); }
   setMode(m, keepHud = false){
     const prev = this.mode; this.mode = m; const on = m !== 'roam';
@@ -101,6 +113,8 @@ export class Game {
   }
   // ---- per-frame. Returns true if the game owns the camera + input this frame.
   update(dt, t){
+    if (this.people){ this.people.update(Math.min(dt, 0.1), this.mode === 'roam' ? this.kl.camera.position.x : this.player.pos.x, this.mode === 'roam' ? this.kl.camera.position.z : this.player.pos.z); }
+    if (this.lod){ this.lod.update(this.mode === 'roam' ? this.kl.camera.position.x : this.player.pos.x, this.mode === 'roam' ? this.kl.camera.position.z : this.player.pos.z); }
     if (this.detail){ const cx = this.mode === 'roam' ? this.kl.camera.position.x : this.player.pos.x, cz = this.mode === 'roam' ? this.kl.camera.position.z : this.player.pos.z; this.detail.update(cx, cz); this.detail.tick(); }
     this.t = t; if (this.street){ this.street.update(performance.now() / 1000, this.mode === 'roam' ? this.kl.camera.position.x : this.player.pos.x, this.mode === 'roam' ? this.kl.camera.position.z : this.player.pos.z); }
     if (this.mode === 'roam') return false;

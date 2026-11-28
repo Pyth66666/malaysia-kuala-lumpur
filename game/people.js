@@ -1,0 +1,69 @@
+// Pedestrians (pass D): instanced low-poly people walking along real footways (the walk graph), with a walk cycle done in the
+// vertex shader (legs/arms swing from a per-instance phase), so thousands cost 2 draw calls. Density is higher near Bukit Bintang,
+// Jalan Alor (more at night), KL Sentral and the job sites. People near the player are re-spawned as the player moves.
+import * as THREE from 'three';
+import { RoadGraph } from './route.js';
+
+const HOT = [{ x: -78, z: 1214, r: 260, w: 3.0 }, { x: -330, z: 1334, r: 220, w: 3.5, night: 1.8 }, { x: -2830, z: 2517, r: 260, w: 2.4 }, { x: -1735, z: 1035, r: 220, w: 2.2 }, { x: -1700, z: 1500, r: 260, w: 2.5 }, { x: -120, z: 120, r: 260, w: 2.0 }];
+const COUNT = { low: 90, medium: 220, high: 420 };
+const COLS = [0xd94f4f, 0x3a7bd5, 0xf2c14e, 0x4fb286, 0xb36bd1, 0xe98a3c, 0xeeeeee, 0x2f3a4a, 0x8a5a3a, 0x5fa8a0];
+const SKIN = [0xf1c8a0, 0xd9a273, 0xb67b50, 0x8a5a3a, 0xe8b88e];
+
+function figureGeometry(){
+  // one merged mesh: attribute `part` 0=body 1=legL 2=legR 3=armL 4=armR (swing pivots) and `col` (0=shirt,1=pants,2=skin,3=hair)
+  const P = [], Cs = [], Pt = []; const add = (geo, x, y, z, part, c) => { const g = geo.toNonIndexed(), p = g.getAttribute('position'); for (let i = 0; i < p.count; i++){ P.push(p.getX(i) + x, p.getY(i) + y, p.getZ(i) + z); Pt.push(part); Cs.push(c); } };
+  add(new THREE.BoxGeometry(0.42, 0.56, 0.24), 0, 1.18, 0, 0, 0); add(new THREE.BoxGeometry(0.15, 0.82, 0.16), -0.11, 0.41, 0, 1, 1); add(new THREE.BoxGeometry(0.15, 0.82, 0.16), 0.11, 0.41, 0, 2, 1);
+  add(new THREE.BoxGeometry(0.1, 0.52, 0.11), -0.27, 1.2, 0, 3, 0); add(new THREE.BoxGeometry(0.1, 0.52, 0.11), 0.27, 1.2, 0, 4, 0); add(new THREE.SphereGeometry(0.14, 6, 5), 0, 1.65, 0, 0, 2); add(new THREE.SphereGeometry(0.15, 6, 4, 0, Math.PI * 2, 0, Math.PI * 0.5), 0, 1.69, 0, 0, 3);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('part', new THREE.Float32BufferAttribute(Pt, 1)); g.setAttribute('cid', new THREE.Float32BufferAttribute(Cs, 1)); g.computeVertexNormals(); return g;
+}
+
+export class People {
+  constructor(game){ this.g = game; this.kl = game.kl; this.walk = null; this.list = []; this.center = [1e9, 1e9]; this.mesh = null; this.stats = {}; this.t = 0; }
+  build(){
+    this.walk = new RoadGraph({ ways: this.g.roadsForMap }, 'walk');
+    const geo = figureGeometry(); const N = COUNT.high; geo.setAttribute('seed', new THREE.InstancedBufferAttribute(new Float32Array(N), 1)); geo.setAttribute('shirt', new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3)); geo.setAttribute('skin', new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3)); geo.setAttribute('pants', new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3)); geo.setAttribute('moving', new THREE.InstancedBufferAttribute(new Float32Array(N), 1));
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.85 }); const T = this; mat.userData.uTime = { value: 0 };
+    mat.onBeforeCompile = sh => { sh.uniforms.uTime = mat.userData.uTime;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float part; attribute float cid; attribute float seed; attribute float moving; attribute vec3 shirt; attribute vec3 skin; attribute vec3 pants; uniform float uTime; varying vec3 vCol;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+float ph = uTime * 7.0 * (0.8 + seed * 0.4) + seed * 40.0, sw = sin(ph) * 0.65 * moving;
+if (part > 0.5 && part < 1.5){ transformed.y -= 0.82; float a = sw; transformed = vec3(transformed.x, transformed.y * cos(a) - transformed.z * sin(a), transformed.y * sin(a) + transformed.z * cos(a)); transformed.y += 0.82; }
+if (part > 1.5 && part < 2.5){ transformed.y -= 0.82; float a = -sw; transformed = vec3(transformed.x, transformed.y * cos(a) - transformed.z * sin(a), transformed.y * sin(a) + transformed.z * cos(a)); transformed.y += 0.82; }
+if (part > 2.5 && part < 3.5){ transformed.y -= 1.46; float a = -sw * 0.8; transformed = vec3(transformed.x, transformed.y * cos(a) - transformed.z * sin(a), transformed.y * sin(a) + transformed.z * cos(a)); transformed.y += 1.46; }
+if (part > 3.5){ transformed.y -= 1.46; float a = sw * 0.8; transformed = vec3(transformed.x, transformed.y * cos(a) - transformed.z * sin(a), transformed.y * sin(a) + transformed.z * cos(a)); transformed.y += 1.46; }
+vCol = cid < 0.5 ? shirt : (cid < 1.5 ? pants : (cid < 2.5 ? skin : vec3(0.1, 0.08, 0.07)));`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCol;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vCol;'); };
+    this.mesh = new THREE.InstancedMesh(geo, mat, N); this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.userData.noDrape = true; this.mesh.castShadow = false; this.kl.scene.add(this.mesh); this.geo = geo;
+    this.stats = { built: true }; return this;
+  }
+  density(x, z, night){ let d = 0.25; for (const h of HOT){ const k = Math.hypot(x - h.x, z - h.z); if (k < h.r) d = Math.max(d, h.w * (1 - k / h.r * 0.6) * (night && h.night ? h.night : 1)); } for (const j of this.g.jobs ?? []){ const k = Math.hypot(x - j.meta.place.x, z - j.meta.place.z); if (k < 120) d = Math.max(d, 2.0); } return d; }
+  spawn(px, pz){
+    const night = !!this.kl.getState().night, q = this.g.state.s.settings.quality, N = COUNT[q] ?? 220, W = this.walk, R = Math.random, list = []; let tries = 0;
+    while (list.length < N && tries++ < N * 12){
+      const a = R() * 6.283, d = 12 + Math.sqrt(R()) * 170, x = px + Math.cos(a) * d, z = pz + Math.sin(a) * d; if (R() > this.density(x, z, night) / 3.2) continue;
+      const n = W.nearest(x, z, 60); if (n < 0) continue; const nd = W.nodes[n]; if (Math.hypot(nd.x - x, nd.z - z) > 40) continue;
+      list.push({ node: n, prev: -1, x: nd.x, z: nd.z, y: nd.y || 0, tx: nd.x, tz: nd.z, speed: 1.0 + R() * 0.8, seed: R(), wait: R() < 0.15 ? R() * 6 : 0, col: COLS[R() * COLS.length | 0], pants: [0x2b3a55, 0x3a3a3a, 0x6a5a48, 0x24303f, 0x7a2f2f][R() * 5 | 0], skin: SKIN[R() * SKIN.length | 0], yaw: R() * 6.28 });
+    }
+    this.list = list; const g = this.geo, c = new THREE.Color();
+    list.forEach((p, i) => { g.getAttribute('seed').setX(i, p.seed); c.setHex(p.col); g.getAttribute('shirt').setXYZ(i, c.r, c.g, c.b); c.setHex(p.pants); g.getAttribute('pants').setXYZ(i, c.r, c.g, c.b); c.setHex(p.skin); g.getAttribute('skin').setXYZ(i, c.r, c.g, c.b); });
+    for (const a of ['seed', 'shirt', 'pants', 'skin']) g.getAttribute(a).needsUpdate = true; this.mesh.count = list.length; this.center = [px, pz];
+    this.stats = { people: list.length, night, quality: q }; console.log('[people]', JSON.stringify(this.stats));
+  }
+  update(dt, px, pz){
+    if (!this.mesh) return; this.t += dt; this.mesh.material.userData.uTime.value = this.t;
+    if (Math.hypot(px - this.center[0], pz - this.center[1]) > 90 || this.list.length === 0) this.spawn(px, pz);
+    const W = this.walk, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(1, 1, 1), P = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), mv = this.geo.getAttribute('moving'), gnd = this.kl.groundAt;
+    for (let i = 0; i < this.list.length; i++){
+      const p = this.list[i];
+      if (p.wait > 0){ p.wait -= dt; mv.setX(i, 0); }
+      else {
+        const dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz);
+        if (d < 0.4){ const adj = W.adj[p.node].filter(e => e.to !== p.prev); const e = adj.length ? adj[Math.random() * adj.length | 0] : W.adj[p.node][0]; if (!e){ p.wait = 3; } else { p.prev = p.node; p.node = e.to; const n = W.nodes[e.to]; p.tx = n.x; p.tz = n.z; p.y = n.y || 0; if (Math.random() < 0.04) p.wait = 2 + Math.random() * 6; } }
+        else { const k = Math.min(d, p.speed * dt) / d; p.x += dx * k; p.z += dz * k; const want = Math.atan2(dx, dz); let a = want - p.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); p.yaw += a * Math.min(1, dt * 8); }
+        mv.setX(i, 1);
+      }
+      Q.setFromAxisAngle(Y, p.yaw); M.compose(P.set(p.x, gnd(p.x, p.z) + p.y, p.z), Q, S); this.mesh.setMatrixAt(i, M);
+    }
+    this.mesh.instanceMatrix.needsUpdate = true; mv.needsUpdate = true;
+  }
+}
