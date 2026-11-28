@@ -1,0 +1,23 @@
+// Real key presses in the live game loop: W, S, Shift, arrow turn. Screenshot shows the avatar walking away from the camera.
+import { createRequire } from 'node:module';
+import os from 'node:os'; import path from 'node:path';
+const require = createRequire(path.join(os.homedir(), '.claude/skills/teardown/package.json'));
+const { chromium } = require('playwright');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const p = await (await b.newContext({ viewport: { width: 900, height: 560 } })).newPage(); const errors = [];
+p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/404|favicon/.test(m.text())) errors.push(m.text()); });
+await p.goto('http://localhost:8787/?play=1', { waitUntil: 'commit', timeout: 120000 });
+await p.waitForFunction(() => window.__game?.ready && __game.mode === 'walk', null, { timeout: 300000 }); await sleep(1500);
+await p.evaluate(() => { __game.player.place(-160, 210, 0); __game.player.camYaw = 0; }); await sleep(1500);
+const s = () => p.evaluate(() => { const pl = __game.player; return { x: +pl.pos.x.toFixed(2), z: +pl.pos.z.toFixed(2), yaw: +pl.camYaw.toFixed(2), heading: +pl.heading.toFixed(2), fps: __kl.getState().fps }; });
+const press = async (keys, ms) => { const a = await s(); for (const k of keys) await p.keyboard.down(k); await sleep(ms); for (const k of keys) await p.keyboard.up(k); await sleep(500); const z = await s(); return { dx: +(z.x - a.x).toFixed(2), dz: +(z.z - a.z).toFixed(2), dYaw: +(z.yaw - a.yaw).toFixed(2), heading: z.heading, fps: z.fps }; };
+console.log('camera looks toward -z (north). W should give dz < 0:'); console.log(' W    ', await press(['KeyW'], 4000));
+await p.evaluate(() => { __game.player.place(-160, 210, 0); __game.player.camYaw = 0; }); await sleep(1200);
+await p.screenshot({ path: path.join(os.tmpdir(), 'kl_shots', 'keys_1_idle.png') });
+console.log(' S    ', await press(['KeyS'], 4000));
+await p.evaluate(() => { __game.player.place(-160, 210, 0); __game.player.camYaw = 0; }); await sleep(1200);
+console.log(' Shift+W', await press(['KeyW', 'ShiftLeft'], 4000));
+await p.screenshot({ path: path.join(os.tmpdir(), 'kl_shots', 'keys_2_running.png') });
+console.log(' ArrowRight', await press(['ArrowRight'], 3000));
+console.log('errors:', errors.length ? errors : 'none'); await b.close();

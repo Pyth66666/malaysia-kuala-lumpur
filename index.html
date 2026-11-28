@@ -92,6 +92,7 @@ T places · 1–0,-,= teleport · H hide HUD</div>
   <button id="btnDay" aria-label="Toggle day and night">Night</button>
   <button id="btnMode" aria-label="Toggle walk and fly mode">Walk</button>
   <button id="btnMap" aria-label="Enlarge or shrink minimap">Map</button>
+  <button id="btnPlay" aria-label="Play KL Life, the jobs game" style="background:#ffc233;color:#2b1f00;font-weight:800">Play</button>
 </div>
 <div id="teleport" class="uiPanel" role="dialog" aria-label="Teleport places" style="display:none">
   <b style="color:#7fd3ff">TELEPORT (T to hide)</b>
@@ -900,6 +901,7 @@ function updateCars(dt){
     const x = _p.x - dz/L*lane, z = _p.z + dx/L*lane;
     const r = Math.atan2(-dx, -dz) + (c.dir < 0 ? Math.PI : 0);
     _M.makeRotationY(r); _M.setPosition(x, _p.y + groundAt(x, z), z);
+    c.wx = x; c.wz = z; c.wr = r; c.hy = _p.y;          // world pose, read by the driving job so traffic is solid
     bodyInst.setMatrixAt(i, _M);
     glassInst.setMatrixAt(i, _M);
     wheelInst.setMatrixAt(i, _M);
@@ -1859,8 +1861,21 @@ window.__kl = {
              calls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
              fps: Math.round(_fps) };
   },
-  setFly, setNight, teleportTo, toast
+  setFly, setNight, teleportTo, toast,
+  // game hooks
+  groundAt, buildingHeightAt, bounds: BOUNDS, cameraObj: cam, three: camera, traffic: cars
 };
+// ================= KL Life game layer (game/*.js) =================
+import('./game/game.js').then(async ({ Game }) => {
+  const jobs = [];
+  for (const id of ['driver', 'doctor', 'test']) { try { jobs.push(await import(`./jobs/${id}/index.js`)); } catch (e) { console.warn('[game] job', id, e); } }
+  const game = new Game(window.__kl, jobs); window.__game = game;
+  game.kl.camera = cam;                                   // game camera helpers expect an Object3D with the camera as child
+  await game.init();
+  const play = () => { if (game.mode === 'roam') { game.start(); } else game.stop(); document.getElementById('btnPlay').textContent = game.mode === 'roam' ? 'Play' : 'Explore'; };
+  document.getElementById('btnPlay').onclick = play;
+  if (new URLSearchParams(location.search).get('play') === '1') play();
+}).catch(e => console.error('[game] failed to load', e));
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   const t = clock.elapsedTime;
@@ -1877,18 +1892,21 @@ renderer.setAnimationLoop(() => {
   }
   updateBirds(t, dt);
   updateAirplane(dt);
-  arrowLook(dt);
-  const g = pollGamepad(dt);
-  if (joy.active){ g.mx = joy.x; g.mz = joy.y; }
-  if (fly){ if (touchRise) g.my = 1; else if (touchSink) g.my = -1; }
-  move(dt, g);
+  const gameOwns = window.__game && window.__game.update(dt, t);
+  if (!gameOwns){
+    arrowLook(dt);
+    const g = pollGamepad(dt);
+    if (joy.active){ g.mx = joy.x; g.mz = joy.y; }
+    if (fly){ if (touchRise) g.my = 1; else if (touchSink) g.my = -1; }
+    move(dt, g);
+  }
   updateCars(dt);
   updateBuses(dt);
   updateTrains(dt);
   updateSunFollow();
   updateSkyFollow();
   drawMinimap();
-  renderer.render(scene, camera);
+  if (!(window.__game && ((window.__game.mode === 'job' && window.__game.job2d) || window.__game.phone.open))) renderer.render(scene, camera);   // skip while a 2D job or the phone covers the city   // a 2D job covers the screen: don't draw the hidden city
   if (!_drawCallReported){ _drawCallReported = true; console.log('[kl3d] draw calls/frame:', renderer.info.render.calls); }
 });
 addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });

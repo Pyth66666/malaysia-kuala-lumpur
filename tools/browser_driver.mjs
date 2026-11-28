@@ -1,0 +1,35 @@
+// Browser test: driver job end to end. node tools/browser_driver.mjs [phone]
+import { createRequire } from 'node:module';
+import os from 'node:os'; import path from 'node:path'; import fs from 'node:fs';
+const require = createRequire(path.join(os.homedir(), '.claude/skills/teardown/package.json'));
+const { chromium } = require('playwright');
+const OUT = path.join(os.tmpdir(), 'kl_shots'); fs.mkdirSync(OUT, { recursive: true });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const phone = process.argv.includes('phone'), night = process.argv.includes('night');
+const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const ctx = await browser.newContext({ viewport: phone ? { width: 375, height: 812 } : { width: 1100, height: 700 }, hasTouch: phone, isMobile: phone });
+const page = await ctx.newPage(); const errors = [];
+page.on('console', m => { if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver|CONTEXT_LOST|favicon/.test(m.text())) errors.push(m.type() + ': ' + m.text()); });
+page.on('pageerror', e => errors.push('PAGEERROR: ' + e.message));
+page.on('response', r => { if (r.status() >= 400 && !/favicon/.test(r.url())) errors.push('HTTP ' + r.status() + ' ' + r.url()); });
+const tag = (phone ? '_phone' : '') + (night ? '_night' : '');
+const shot = async n => { const f = path.join(OUT, 'drv_' + n + tag + '.png'); await page.screenshot({ path: f }); console.log('shot', f); };
+await page.goto('http://localhost:8787/?play=1', { waitUntil: 'commit', timeout: 120000 });
+await page.waitForFunction(() => window.__game && window.__game.ready && window.__game.mode === 'walk', null, { timeout: 300000 });
+if (night) await page.evaluate(() => __kl.setNight(true));
+await sleep(2000);
+await page.evaluate(() => { const d = __game.interact.doors.find(d => d.job.meta.id === 'driver'); __game.acceptJob(d.job); __game.player.place(d.door.x, d.door.z, 0); });
+await sleep(2500); await shot('1_door');
+await page.keyboard.press('KeyE'); await sleep(3500);
+console.log('in job:', await page.evaluate(() => ({ mode: __game.mode, job: !!window.__job, s: window.__job?.state() }))); await shot('2_request');
+await page.evaluate(() => window.__job.accept()); await sleep(2500); await shot('3_to_pickup');
+const walk = async () => { for (let k = 0; k < 40; k++){ const s = await page.evaluate(() => { window.__job.advance(8); return window.__job.state(); }); if (s.phase !== 'pickup') return s; } };
+let s = await walk(); console.log('picked up ->', s); await sleep(1500); await shot('4_trip');
+for (let k = 0; k < 60; k++){ s = await page.evaluate(() => { window.__job.advance(8); return window.__job.state(); }); if (s.phase === 'done') break; if (k === 6) await shot('5_driving'); }
+console.log('trip end:', s);
+await page.waitForSelector('#gResult .g-card', { state: 'visible', timeout: 60000 }); await sleep(800); await shot('6_results');
+console.log('result card:', (await page.textContent('#gResult .g-card')).replace(/\s+/g, ' '));
+await page.click('#gResult button'); await sleep(3000); await shot('7_back');
+console.log('after:', await page.evaluate(() => ({ mode: __game.mode, money: __game.state.money, xp: __game.state.s.jobs.driver, saved: JSON.parse(localStorage.getItem('kllife.save')).money })));
+console.log('ERRORS:', errors.length ? '\n' + errors.slice(0, 12).join('\n') : 'none');
+await browser.close();
