@@ -10,6 +10,10 @@ import { Interact } from './interact.js';
 import { RoadGraph } from './route.js';
 import { loadPlaces, doorFor } from './places.js';
 import { injectCss } from './ui.js';
+import { Street } from './street.js';
+import { GroundLayer } from './ground.js';
+import { BuildingDetail } from './detail.js';
+import { applyRealScale } from './walls.js';
 
 const SHOP = [
   { id: 'red', kind: 'clothes', icon: '👕', name: 'Red shirt', price: 30, look: { shirt: '#d63b3b' } },
@@ -34,6 +38,10 @@ export class Game {
     for (const j of this.jobs){                       // snap each job site to its real OSM place (position + building outline)
       const pl = this.places.find(p => p.id === j.meta.place.osmId); if (pl){ j.meta.place.x = pl.x; j.meta.place.z = pl.z; j.meta.place.outline = pl.o; }
     }
+    this.ground = new GroundLayer(this); this.ground.build();
+    if (!this.kl.wallsFixed && this.kl.walls){ const w = this.kl.walls; applyRealScale(null, null, w.shortGeo, w.tallGeo, w.shortMat, w.tallMat); this.kl.wallsFixed = true; }
+    this.detail = await new BuildingDetail(this).load();
+    this.street = new Street(this); this.street.build(); this.kl.signalStop = (x, z, dx, dz) => this.street.mustStop(x, z, dx, dz, performance.now() / 1000);
     for (const j of this.jobs){ const door = doorFor({ x: j.meta.place.x, z: j.meta.place.z, o: j.meta.place.outline }, this.graph); this.interact.addDoor(j, door); }
   }
   get ready(){ return !!this.graph; }
@@ -93,7 +101,9 @@ export class Game {
   }
   // ---- per-frame. Returns true if the game owns the camera + input this frame.
   update(dt, t){
-    this.t = t; if (this.mode === 'roam') return false;
+    if (this.detail){ const cx = this.mode === 'roam' ? this.kl.camera.position.x : this.player.pos.x, cz = this.mode === 'roam' ? this.kl.camera.position.z : this.player.pos.z; this.detail.update(cx, cz); this.detail.tick(); }
+    this.t = t; if (this.street){ this.street.update(performance.now() / 1000, this.mode === 'roam' ? this.kl.camera.position.x : this.player.pos.x, this.mode === 'roam' ? this.kl.camera.position.z : this.player.pos.z); }
+    if (this.mode === 'roam') return false;
     this.input.poll();
     if (this.mode === 'job'){ if (this.jobTick) this.jobTick(dt, t); this.input.clearEdges(); return true; }
     if (this.input.pressed('phone')) this.phone.toggle();

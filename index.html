@@ -886,6 +886,7 @@ for (let i = 0; i < MAX_CARS && roadPaths.length; i++){
 }
 bodyInst.instanceColor.needsUpdate = true;
 
+let kl_signalStop = null; setInterval(() => { kl_signalStop = window.__kl && window.__kl.signalStop; }, 500);   // set by game/street.js once the signals are built
 const _p = new THREE.Vector3(), _p2 = new THREE.Vector3(), _M = new THREE.Matrix4();
 function updateCars(dt){
   for (let i = 0; i < cars.length; i++){
@@ -907,7 +908,10 @@ function updateCars(dt){
     wheelInst.setMatrixAt(i, _M);
     hlInst.setMatrixAt(i, _M);
     tlInst.setMatrixAt(i, _M);
-    c.t = (c.t + c.speed * dt) % 1;
+    // obey traffic lights: brake smoothly to a stop in front of a red/amber head that faces this direction of travel
+    const stop = kl_signalStop && kl_signalStop(x, z, dx / L, dz / L);
+    c.go = (c.go ?? 1) + ((stop ? 0 : 1) - (c.go ?? 1)) * Math.min(1, dt * (stop ? 2.5 : 1.2)); c.stopped = !!stop;
+    c.t = (c.t + c.speed * dt * c.go) % 1;
   }
   bodyInst.instanceMatrix.needsUpdate = true;
   glassInst.instanceMatrix.needsUpdate = true;
@@ -1863,7 +1867,9 @@ window.__kl = {
   },
   setFly, setNight, teleportTo, toast,
   // game hooks
-  groundAt, buildingHeightAt, bounds: BOUNDS, cameraObj: cam, three: camera, traffic: cars
+  groundAt, buildingHeightAt, bounds: BOUNDS, cameraObj: cam, three: camera, traffic: cars,
+  meshes: { ground, roadMesh, greenMesh },
+  walls: { tallGeo, shortGeo, tallMat, shortMat }
 };
 // ================= KL Life game layer (game/*.js) =================
 import('./game/game.js').then(async ({ Game }) => {
