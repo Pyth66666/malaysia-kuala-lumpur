@@ -188,11 +188,11 @@ function setNight(on){
   scene.background.copy(P.bg); scene.fog.color.copy(P.fogC);
   scene.fog.near = on ? 900 : 1500; scene.fog.far = on ? 5200 : 6500;
   sun.intensity = P.sunI; ambient.intensity = P.ambI; hemi.intensity = P.hemiI;
-  moonLight.intensity = on ? 0.55 : 0.0;
+  moonLight.intensity = on ? 0.28 : 0.0;
   renderer.toneMappingExposure = P.expo;
   skyMat.uniforms.uNight.value = on ? 1.0 : 0.0;
   cloudGroup.visible = !on;
-  winMats.forEach(m => { m.emissiveIntensity = on ? 1.4 : 0.0; });
+  winMats.forEach(m => { m.emissiveIntensity = on ? 0.85 : 0.0; });
   landmarkRigs.forEach(r => r.setNight && r.setNight(on));
   streetLights.forEach(l => { l.headOn.emissiveIntensity = on ? 1.6 : 0; });
   if (typeof headlightMat !== 'undefined'){
@@ -1127,7 +1127,7 @@ const skyGeo = new THREE.SphereGeometry(9000, 32, 24);
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
   uniforms: {
-    uNight: {value: 0},
+    uNight: {value: 0}, uDusk: {value: 0}, uStorm: {value: 0},
     dayTop: {value: new THREE.Color(0x2e5ea8)},
     dayHorizon: {value: new THREE.Color(0xbcd0e8)},
     nightTop: {value: new THREE.Color(0x02040c)},
@@ -1138,17 +1138,21 @@ const skyMat = new THREE.ShaderMaterial({
   vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: `
     varying vec3 vDir;
-    uniform float uNight;
+    uniform float uNight, uDusk, uStorm;
     uniform vec3 dayTop, dayHorizon, nightTop, nightHorizon, sunDir, moonDir;
     float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719))) * 43758.5453); }
     void main(){
       float h = clamp(vDir.y, -0.1, 1.0);
       vec3 dayCol = mix(dayHorizon, dayTop, pow(max(h,0.0), 0.55));
       vec3 nightCol = mix(nightHorizon, nightTop, pow(max(h,0.0), 0.5));
+      // dusk: deep orange-pink band at the horizon, violet above; storm: flat grey
+      vec3 duskCol = mix(vec3(1.0, 0.52, 0.22), vec3(0.28, 0.2, 0.46), pow(max(h, 0.0), 0.45));
+      dayCol = mix(dayCol, duskCol, uDusk);
+      dayCol = mix(dayCol, mix(vec3(0.55, 0.58, 0.62), vec3(0.36, 0.39, 0.44), pow(max(h, 0.0), 0.5)), uStorm);
       vec3 col = mix(dayCol, nightCol, uNight);
       // sun disc + glow (day)
       float sunAmt = max(dot(vDir, sunDir), 0.0);
-      vec3 daySun = vec3(1.0, 0.92, 0.75) * (pow(sunAmt, 600.0) * 6.0 + pow(sunAmt, 24.0) * 0.55);
+      vec3 daySun = mix(vec3(1.0, 0.92, 0.75), vec3(1.0, 0.55, 0.25), uDusk) * (pow(sunAmt, 600.0) * 6.0 + pow(sunAmt, 24.0) * (0.55 + 0.9 * uDusk)) * (1.0 - uStorm);
       // moon disc + halo (night)
       float moonAmt = max(dot(vDir, moonDir), 0.0);
       float moonDisc = smoothstep(0.99965, 0.99985, moonAmt);
@@ -1870,7 +1874,7 @@ window.__kl = {
              calls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
              fps: Math.round(_fps) };
   },
-  setFly, setNight, teleportTo, toast,
+  setFly, setNight, teleportTo, toast, winLit: winMats, sun, ambient, hemi, skyMat,
   // game hooks
   groundAt, buildingHeightAt, bounds: BOUNDS, cameraObj: cam, three: camera, traffic: cars,
   meshes: { ground, roadMesh, greenMesh },

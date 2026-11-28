@@ -28,7 +28,7 @@ export function lowriseTextures(){
     g.fillStyle = '#b9b3a6'; g.fillRect(wx - 4, wy + wh + 1, ww + 8, 5);                                                                  // sill
     if (R() < 0.3){ g.fillStyle = '#5b7a52'; g.fillRect(wx - 12, wy - 2, 11, wh + 4); g.fillRect(wx + ww + 1, wy - 2, 11, wh + 4); }       // shutters
     // night: lit window
-    ge.fillStyle = R() < 0.4 ? `rgba(255,${205 + R() * 40 | 0},${140 + R() * 50 | 0},.95)` : '#000'; ge.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
+    if (R() < 0.38){ const gr2 = ge.createLinearGradient(0, wy, 0, wy + wh); gr2.addColorStop(0, 'rgba(120,90,50,.45)'); gr2.addColorStop(1, `rgba(${215 + R() * 30 | 0},${160 + R() * 40 | 0},${90 + R() * 40 | 0},.8)`); ge.fillStyle = gr2; ge.fillRect(wx + 3, wy + 3, ww - 6, wh - 6); }
     gb.fillStyle = '#505050'; gb.fillRect(wx - 3, wy - 3, ww + 6, wh + 6); gb.fillStyle = '#909090'; gb.fillRect(wx - 1, wy - 1, ww + 2, wh + 2); gb.fillStyle = '#808080'; gb.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
   }
   for (let i = 0; i < 1400; i++){ g.fillStyle = `rgba(${R() < 0.5 ? '70,60,50' : '255,255,250'},${0.03 + R() * 0.07})`; g.fillRect(R() * W, R() * H, 1 + R() * 2, 1 + R() * 3); }
@@ -44,7 +44,7 @@ export function towerTextures(){
       const gr = g.createLinearGradient(gx, gy, gx + gw, gy + gh); const k = R(); gr.addColorStop(0, k < 0.5 ? '#9cc3e0' : '#7fa4c0'); gr.addColorStop(0.5, k < 0.5 ? '#5f8aa8' : '#496c86'); gr.addColorStop(1, '#2f4b62'); g.fillStyle = gr; g.fillRect(gx, gy, gw, gh);
       g.fillStyle = 'rgba(255,255,255,.22)'; g.beginPath(); g.moveTo(gx, gy + gh * 0.7); g.lineTo(gx + gw * 0.6, gy); g.lineTo(gx + gw * 0.85, gy); g.lineTo(gx, gy + gh); g.fill();   // reflection streak
       g.fillStyle = '#cfd5da'; g.fillRect(x0, y0, 0.1 * PX, 4 * PX); g.fillRect(x0 + 1.5 * PX - 1, y0, 3, 3 * PX);                              // mullions
-      ge.fillStyle = R() < 0.3 ? `rgba(255,${210 + R() * 30 | 0},${150 + R() * 40 | 0},.9)` : '#000'; ge.fillRect(gx, gy, gw, gh);
+      if (R() < 0.16){ const gr2 = ge.createLinearGradient(0, gy, 0, gy + gh); const w = 130 + R() * 60 | 0; gr2.addColorStop(0, `rgba(${w},${w * 0.8 | 0},${w * 0.5 | 0},.35)`); gr2.addColorStop(1, `rgba(${w * 1.4 | 0},${w * 1.1 | 0},${w * 0.7 | 0},.75)`); ge.fillStyle = gr2; ge.fillRect(gx + 0.15 * PX, gy + 0.9 * PX, gw - 0.3 * PX, gh - 0.9 * PX); }
       gb.fillStyle = '#707070'; gb.fillRect(x0, y0, 0.1 * PX, 4 * PX); gb.fillStyle = '#909090'; gb.fillRect(gx, gy, gw, gh); }
     g.fillStyle = '#b4bdc4'; g.fillRect(0, y0 + 3.9 * PX, W, 0.1 * PX);
   }

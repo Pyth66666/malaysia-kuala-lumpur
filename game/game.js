@@ -16,6 +16,8 @@ import { BuildingDetail } from './detail.js';
 import { applyRealScale } from './walls.js';
 import { Lod } from './chunks.js';
 import { People } from './people.js';
+import { Weather } from './weather.js';
+import { Sites } from './sites.js';
 
 const SHOP = [
   { id: 'red', kind: 'clothes', icon: '👕', name: 'Red shirt', price: 30, look: { shirt: '#d63b3b' } },
@@ -45,8 +47,11 @@ export class Game {
     this.detail = await new BuildingDetail(this).load();
     this.lod = new Lod(this); this.lod.build();
     this.people = new People(this).build();
-    this.street = new Street(this); this.street.build(); this.kl.signalStop = (x, z, dx, dz) => this.street.mustStop(x, z, dx, dz, performance.now() / 1000);
+    this.weather = new Weather(this).build();
+    this.street = new Street(this); this.street.build();
+    this.kl.signalStop = (x, z, dx, dz) => this.street.mustStop(x, z, dx, dz, performance.now() / 1000);
     for (const j of this.jobs){ const door = doorFor({ x: j.meta.place.x, z: j.meta.place.z, o: j.meta.place.outline }, this.graph); this.interact.addDoor(j, door); }
+    this.sites = new Sites(this); try { this.sites.build(); } catch (e) { console.warn('[sites]', e); }
   }
   get ready(){ return !!this.graph; }
   // quality tiers: low / medium / high change pixel ratio, shadows, detail radius, street trees, lane dashes
@@ -113,6 +118,8 @@ export class Game {
   }
   // ---- per-frame. Returns true if the game owns the camera + input this frame.
   update(dt, t){
+    if (this.sites) this.sites.update(Math.min(dt, 0.1), !!this.kl.getState().night);
+    if (this.weather){ const c = this.mode === 'roam' ? this.kl.camera.position : this.kl.camera.position; this.weather.update(Math.min(dt, 0.1), c.x, c.y, c.z); }
     if (this.people){ this.people.update(Math.min(dt, 0.1), this.mode === 'roam' ? this.kl.camera.position.x : this.player.pos.x, this.mode === 'roam' ? this.kl.camera.position.z : this.player.pos.z); }
     if (this.lod){ this.lod.update(this.mode === 'roam' ? this.kl.camera.position.x : this.player.pos.x, this.mode === 'roam' ? this.kl.camera.position.z : this.player.pos.z); }
     if (this.detail){ const cx = this.mode === 'roam' ? this.kl.camera.position.x : this.player.pos.x, cz = this.mode === 'roam' ? this.kl.camera.position.z : this.player.pos.z; this.detail.update(cx, cz); this.detail.tick(); }
