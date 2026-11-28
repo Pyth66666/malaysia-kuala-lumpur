@@ -503,10 +503,14 @@ function buildWalls(idxs, tileW, tileH){
     const h = Math.max(vy[0], vy[1], vy[2]);
     // u runs 0..(len/tileW), v runs 0..(h/tileH)
     const uvs = [];
+    // u = true distance along the wall for EACH corner (was: both bottom corners got 0, so the texture
+    // slid diagonally across every wall). A = the lexicographically smaller of the wall's two xz ends.
+    let ax = vx[0], az = vz[0], bx2 = vx[0], bz2 = vz[0];
+    for (let v = 1; v < 3; v++){ if (Math.abs(vx[v]-ax) + Math.abs(vz[v]-az) > 0.01 && (Math.abs(bx2-ax) + Math.abs(bz2-az) < 0.01)){ bx2 = vx[v]; bz2 = vz[v]; } }
+    if (bx2 < ax || (bx2 === ax && bz2 < az)){ [ax, bx2] = [bx2, ax]; [az, bz2] = [bz2, az]; }
+    const ex = bx2 - ax, ez = bz2 - az, eL = Math.hypot(ex, ez) || 1;
     for (let v = 0; v < 3; v++){
-      const isTop = vy[v] > 0.01 && Math.min(vy[0],vy[1],vy[2]) < 0.01;
-      const uCoord = isTop ? uLen/tileW : 0;
-      uvs.push([uCoord, vy[v]/tileH]);
+      uvs.push([((vx[v]-ax)*ex + (vz[v]-az)*ez) / eL / tileW, vy[v]/tileH]);
     }
     for (let j = 0; j < 9; j++, k++){
       p[k] = s.buildings[o+j];

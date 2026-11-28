@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { rng } from '../landmarks/facade.js';
 
-const RADIUS = { low: 150, medium: 250, high: 350 }, REBUILD = 70;
+const RADIUS = { low: 110, medium: 170, high: 280 }, REBUILD = 70;
 const NAMES = [['Kedai Runcit Sin Hock', '新福杂货'], ['Restoran Mei Xiang', '美香餐室'], ['Kedai Emas Wah Seng', '华盛金行'], ['Kopitiam Ah Lim', '亚林咖啡店'], ['Farmasi Sihat', '健康药行'],
   ['Kedai Kain Berjaya', '成功布庄'], ['Bak Kut Teh Hock Lai', '福来肉骨茶'], ['Kedai Ubat Tai Sang', '大生药材'], ['Mamak Selera Kita', ''], ['Kedai Buku Pelita', '光明书店'], ['Salon Rambut Lily', '丽丽发廊'], ['Kedai Teh Lee Heng', '利兴茶庄'],
   ['Restoran Nasi Kandar Jaya', ''], ['Hardware Seng Huat', '成发五金'], ['Kedai Jam Kasturi', ''], ['Cafe Pagi', '早安咖啡'], ['Kedai Roti Bunga Raya', '红花面包']];
@@ -22,11 +22,11 @@ function signTexture(name, zh, bg, fg){
 // merges {geo, color} pieces into one coloured BufferGeometry
 class Merger {
   constructor(){ this.p = []; this.c = []; this.n = 0; }
-  add(geo, m, col){ const g = geo.index ? geo.toNonIndexed() : geo, pos = g.getAttribute('position'), v = new THREE.Vector3(); for (let i = 0; i < pos.count; i++){ v.fromBufferAttribute(pos, i).applyMatrix4(m); this.p.push(v.x, v.y, v.z); this.c.push(col[0], col[1], col[2]); } this.n += pos.count / 3; }
+  add(geo, m, col){ const g = geo, pos = g.getAttribute('position'), v = new THREE.Vector3(); for (let i = 0; i < pos.count; i++){ v.fromBufferAttribute(pos, i).applyMatrix4(m); this.p.push(v.x, v.y, v.z); this.c.push(col[0], col[1], col[2]); } this.n += pos.count / 3; }
   mesh(mat){ if (!this.p.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.userData.noDrape = true; m.castShadow = true; return m; }
 }
 const rgb = h => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
-const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(1, 1, 1, 10), SPH = new THREE.SphereGeometry(1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), CONE = new THREE.ConeGeometry(1, 1, 4);
+const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(1, 1, 1, 6), SPH = new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), CONE = new THREE.ConeGeometry(1, 1, 4);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0);
 const place = (px, py, pz, sx, sy, sz, ry = 0) => _m.compose(_p.set(px, py, pz), _q.setFromAxisAngle(_Y, ry), _s.set(sx, sy, sz)).clone();
 
@@ -75,7 +75,7 @@ export class BuildingDetail {
           glassM.add(BOX, place(mx + nxo * 0.05, y0 + 1.5, mz + nzo * 0.05, L * 0.92, 2.2, 0.1, -ang), rgb(0x2a323a));
           glow.add(BOX, place(mx + nxo * 0.12, y0 + 1.5, mz + nzo * 0.12, L * 0.82, 1.7, 0.04, -ang), rgb(0xffd28a));
           // upper storeys: shutters + painted band, balcony rail
-          for (let f = 1; f < fl; f++){ const wy = y0 + f * 3.2 + 1.6, cnt = Math.max(1, Math.floor(L / 2.6)); for (let w = 0; w < cnt; w++){ const t = (w + 0.5) / cnt, wx = ax + (bx - ax) * t + nxo * 0.12, wz = az + (bz - az) * t + nzo * 0.12; bodies.add(BOX, place(wx, wy, wz, 0.95, 1.5, 0.12, -ang), rgb(R_() < 0.5 ? 0x5a7a52 : 0x8a5a3a)); glassM.add(BOX, place(wx + nxo * 0.04, wy, wz + nzo * 0.04, 0.6, 1.1, 0.08, -ang), rgb(0x1c2630)); } bodies.add(BOX, place(mx + nxo * 0.2, y0 + f * 3.2 + 0.3, mz + nzo * 0.2, L, 0.08, 0.3, -ang), rgb(0xcfc7b6)); }
+          for (let f = 1; f < fl; f++){ const wy = y0 + f * 3.2 + 1.6, cnt = Math.max(1, Math.floor(L / 2.6)); for (let w = 0; w < cnt; w++){ const t = (w + 0.5) / cnt, wx = ax + (bx - ax) * t + nxo * 0.12, wz = az + (bz - az) * t + nzo * 0.12; bodies.add(BOX, place(wx, wy, wz, 0.95, 1.5, 0.12, -ang), rgb(R_() < 0.5 ? 0x5a7a52 : 0x8a5a3a)); if (Math.hypot(b.x - this.center[0], b.z - this.center[1]) < 70) glassM.add(BOX, place(wx + nxo * 0.04, wy, wz + nzo * 0.04, 0.6, 1.1, 0.08, -ang), rgb(0x1c2630)); } bodies.add(BOX, place(mx + nxo * 0.2, y0 + f * 3.2 + 0.3, mz + nzo * 0.2, L, 0.08, 0.3, -ang), rgb(0xcfc7b6)); }
           bodies.add(BOX, place(mx + nxo * 0.06, y0 + h * 0.5, mz + nzo * 0.06, L, h, 0.12, -ang), rgb(col));
           // signboard above the five-foot way
           if (L > 6) signs.push({ x: mx + nxo * 0.4, y: y0 + 3.95, z: mz + nzo * 0.4, ang: -ang, w: Math.min(L * 0.8, 5.2), idx: Math.floor(hash(b.id * 7) * NAMES.length) });

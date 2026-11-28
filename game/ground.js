@@ -137,9 +137,9 @@ export class GroundLayer {
     // ---------- street trees (instanced, ~60 triangles each)
     let nt = 0;
     if (treeAt.length){
-      const bh = kl.buildingHeightAt, ok = treeAt.filter(t => bh(t[0], t[2]) < 2.2 && bh(t[0] + 2.5, t[2]) < 2.2 && bh(t[0] - 2.5, t[2]) < 2.2 && bh(t[0], t[2] + 2.5) < 2.2 && bh(t[0], t[2] - 2.5) < 2.2 && !inJ(t[0], t[2])).slice(0, 4500);
+      const bh = kl.buildingHeightAt, ok = treeAt.filter(t => bh(t[0], t[2]) < 2.2 && bh(t[0] + 2.5, t[2]) < 2.2 && bh(t[0] - 2.5, t[2]) < 2.2 && bh(t[0], t[2] + 2.5) < 2.2 && bh(t[0], t[2] - 2.5) < 2.2 && !inJ(t[0], t[2])).slice(0, low ? 1500 : 3000);
       const parts = [], add = (geo, c) => { const n = geo.getAttribute('position').count, col = new Float32Array(n * 3); for (let i = 0; i < n; i++){ col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2]; } geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.deleteAttribute('uv'); parts.push(geo.toNonIndexed()); };
-      add(new THREE.CylinderGeometry(0.14, 0.22, 3.0, 6).translate(0, 1.5, 0), [0.32, 0.22, 0.14]);
+      add(new THREE.CylinderGeometry(0.14, 0.22, 3.0, 5).translate(0, 1.5, 0), [0.32, 0.22, 0.14]);
       add(new THREE.IcosahedronGeometry(1.9, 0).scale(1, 0.85, 1).translate(0, 4.0, 0), [0.32, 0.55, 0.22]);
       add(new THREE.IcosahedronGeometry(1.35, 0).translate(0.9, 3.3, 0.4), [0.38, 0.62, 0.26]);
       const tot = parts.reduce((a, g) => a + g.getAttribute('position').count, 0), P = new Float32Array(tot * 3), C = new Float32Array(tot * 3); let o = 0;
