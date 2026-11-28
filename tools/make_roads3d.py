@@ -161,7 +161,7 @@ for w in ways:
     rec = {'h': w['hw'], 'w': round(w['w'], 1), 'p': [round(v, 1) for v in P]}
     if max(Y) > 0.05: rec['y'] = [round(v, 2) for v in Y]
     if w['oneway']: rec['o'] = 1
-    if e and w['name']: rec['n'] = w['name']
+    if w['name'] and w['hw'] not in FOOT: rec['n'] = w['name']           # street names (race routing, labels)
     out.append(rec)
 json.dump({'deck': DECK, 'grade': GRADE, 'source': 'OpenStreetMap highway bridge/layer/tunnel tags', 'ways': out},
           open('data/kl_roads.json', 'w', encoding='utf8'), separators=(',', ':'), ensure_ascii=False)
