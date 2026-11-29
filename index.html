@@ -92,6 +92,7 @@ T places · 1–0,-,= teleport · H hide HUD</div>
   <button id="btnDay" aria-label="Toggle day and night">Night</button>
   <button id="btnMode" aria-label="Toggle walk and fly mode">Walk</button>
   <button id="btnMap" aria-label="Enlarge or shrink minimap">Map</button>
+  <button id="btnPlay" aria-label="Play KL Life, the jobs game" style="background:#ffc233;color:#2b1f00;font-weight:800">Play</button>
 </div>
 <div id="teleport" class="uiPanel" role="dialog" aria-label="Teleport places" style="display:none">
   <b style="color:#7fd3ff">TELEPORT (T to hide)</b>
@@ -187,11 +188,11 @@ function setNight(on){
   scene.background.copy(P.bg); scene.fog.color.copy(P.fogC);
   scene.fog.near = on ? 900 : 1500; scene.fog.far = on ? 5200 : 6500;
   sun.intensity = P.sunI; ambient.intensity = P.ambI; hemi.intensity = P.hemiI;
-  moonLight.intensity = on ? 0.55 : 0.0;
+  moonLight.intensity = on ? 0.28 : 0.0;
   renderer.toneMappingExposure = P.expo;
   skyMat.uniforms.uNight.value = on ? 1.0 : 0.0;
   cloudGroup.visible = !on;
-  winMats.forEach(m => { m.emissiveIntensity = on ? 1.4 : 0.0; });
+  winMats.forEach(m => { m.emissiveIntensity = on ? 0.85 : 0.0; });
   landmarkRigs.forEach(r => r.setNight && r.setNight(on));
   streetLights.forEach(l => { l.headOn.emissiveIntensity = on ? 1.6 : 0; });
   if (typeof headlightMat !== 'undefined'){
@@ -502,10 +503,14 @@ function buildWalls(idxs, tileW, tileH){
     const h = Math.max(vy[0], vy[1], vy[2]);
     // u runs 0..(len/tileW), v runs 0..(h/tileH)
     const uvs = [];
+    // u = true distance along the wall for EACH corner (was: both bottom corners got 0, so the texture
+    // slid diagonally across every wall). A = the lexicographically smaller of the wall's two xz ends.
+    let ax = vx[0], az = vz[0], bx2 = vx[0], bz2 = vz[0];
+    for (let v = 1; v < 3; v++){ if (Math.abs(vx[v]-ax) + Math.abs(vz[v]-az) > 0.01 && (Math.abs(bx2-ax) + Math.abs(bz2-az) < 0.01)){ bx2 = vx[v]; bz2 = vz[v]; } }
+    if (bx2 < ax || (bx2 === ax && bz2 < az)){ [ax, bx2] = [bx2, ax]; [az, bz2] = [bz2, az]; }
+    const ex = bx2 - ax, ez = bz2 - az, eL = Math.hypot(ex, ez) || 1;
     for (let v = 0; v < 3; v++){
-      const isTop = vy[v] > 0.01 && Math.min(vy[0],vy[1],vy[2]) < 0.01;
-      const uCoord = isTop ? uLen/tileW : 0;
-      uvs.push([uCoord, vy[v]/tileH]);
+      uvs.push([((vx[v]-ax)*ex + (vz[v]-az)*ez) / eL / tileW, vy[v]/tileH]);
     }
     for (let j = 0; j < 9; j++, k++){
       p[k] = s.buildings[o+j];
@@ -757,7 +762,7 @@ function buildTrees(){  // called after collision grid exists (scatterTrees need
   const trunkGeo = new THREE.CylinderGeometry(0.22, 0.38, 3.2, 6);
   const trunkMat = new THREE.MeshStandardMaterial({color:0x5f4326, roughness:1});
   // canopy: merged icosahedron, displaced by position hash (no cracks), instance-coloured
-  let crownGeo = new THREE.IcosahedronGeometry(2.0, 1);
+  let crownGeo = new THREE.IcosahedronGeometry(2.0, 0);   // 20 triangles (was 80 at detail 1): flat-shaded low poly reads the same at street distance
   crownGeo = mergeVertices(crownGeo);  // weld shared vertices so displacement doesn't tear faces
   {
     const p = crownGeo.getAttribute('position');
@@ -784,6 +789,7 @@ function buildTrees(){  // called after collision grid exists (scatterTrees need
     M.compose(V.set(p[0], p[1]+3.8*sc, p[2]), Q, S.set(sc, sc*1.1, sc)); ci.setMatrixAt(i, M);
     ci.setColorAt(i, color.set(crownCols[i % crownCols.length]));
   });
+  ti.name = 'TreeTrunks'; ci.name = 'TreeCrowns'; ti.frustumCulled = ci.frustumCulled = false; window.__treeInst = [ti, ci]; window.__treePts = treePts;
   city.add(ti, ci);
 }
 
@@ -885,6 +891,7 @@ for (let i = 0; i < MAX_CARS && roadPaths.length; i++){
 }
 bodyInst.instanceColor.needsUpdate = true;
 
+let kl_signalStop = null; setInterval(() => { kl_signalStop = window.__kl && window.__kl.signalStop; }, 500);   // set by game/street.js once the signals are built
 const _p = new THREE.Vector3(), _p2 = new THREE.Vector3(), _M = new THREE.Matrix4();
 function updateCars(dt){
   for (let i = 0; i < cars.length; i++){
@@ -900,12 +907,16 @@ function updateCars(dt){
     const x = _p.x - dz/L*lane, z = _p.z + dx/L*lane;
     const r = Math.atan2(-dx, -dz) + (c.dir < 0 ? Math.PI : 0);
     _M.makeRotationY(r); _M.setPosition(x, _p.y + groundAt(x, z), z);
+    c.wx = x; c.wz = z; c.wr = r; c.hy = _p.y;          // world pose, read by the driving job so traffic is solid
     bodyInst.setMatrixAt(i, _M);
     glassInst.setMatrixAt(i, _M);
     wheelInst.setMatrixAt(i, _M);
     hlInst.setMatrixAt(i, _M);
     tlInst.setMatrixAt(i, _M);
-    c.t = (c.t + c.speed * dt) % 1;
+    // obey traffic lights: brake smoothly to a stop in front of a red/amber head that faces this direction of travel
+    const stop = kl_signalStop && kl_signalStop(x, z, dx / L, dz / L);
+    c.go = (c.go ?? 1) + ((stop ? 0 : 1) - (c.go ?? 1)) * Math.min(1, dt * (stop ? 2.5 : 1.2)); c.stopped = !!stop;
+    c.t = (c.t + c.speed * dt * c.go) % 1;
   }
   bodyInst.instanceMatrix.needsUpdate = true;
   glassInst.instanceMatrix.needsUpdate = true;
@@ -1116,7 +1127,7 @@ const skyGeo = new THREE.SphereGeometry(9000, 32, 24);
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
   uniforms: {
-    uNight: {value: 0},
+    uNight: {value: 0}, uDusk: {value: 0}, uStorm: {value: 0},
     dayTop: {value: new THREE.Color(0x2e5ea8)},
     dayHorizon: {value: new THREE.Color(0xbcd0e8)},
     nightTop: {value: new THREE.Color(0x02040c)},
@@ -1127,17 +1138,21 @@ const skyMat = new THREE.ShaderMaterial({
   vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: `
     varying vec3 vDir;
-    uniform float uNight;
+    uniform float uNight, uDusk, uStorm;
     uniform vec3 dayTop, dayHorizon, nightTop, nightHorizon, sunDir, moonDir;
     float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719))) * 43758.5453); }
     void main(){
       float h = clamp(vDir.y, -0.1, 1.0);
       vec3 dayCol = mix(dayHorizon, dayTop, pow(max(h,0.0), 0.55));
       vec3 nightCol = mix(nightHorizon, nightTop, pow(max(h,0.0), 0.5));
+      // dusk: deep orange-pink band at the horizon, violet above; storm: flat grey
+      vec3 duskCol = mix(vec3(1.0, 0.52, 0.22), vec3(0.28, 0.2, 0.46), pow(max(h, 0.0), 0.45));
+      dayCol = mix(dayCol, duskCol, uDusk);
+      dayCol = mix(dayCol, mix(vec3(0.55, 0.58, 0.62), vec3(0.36, 0.39, 0.44), pow(max(h, 0.0), 0.5)), uStorm);
       vec3 col = mix(dayCol, nightCol, uNight);
       // sun disc + glow (day)
       float sunAmt = max(dot(vDir, sunDir), 0.0);
-      vec3 daySun = vec3(1.0, 0.92, 0.75) * (pow(sunAmt, 600.0) * 6.0 + pow(sunAmt, 24.0) * 0.55);
+      vec3 daySun = mix(vec3(1.0, 0.92, 0.75), vec3(1.0, 0.55, 0.25), uDusk) * (pow(sunAmt, 600.0) * 6.0 + pow(sunAmt, 24.0) * (0.55 + 0.9 * uDusk)) * (1.0 - uStorm);
       // moon disc + halo (night)
       float moonAmt = max(dot(vDir, moonDir), 0.0);
       float moonDisc = smoothstep(0.99965, 0.99985, moonAmt);
@@ -1859,8 +1874,24 @@ window.__kl = {
              calls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
              fps: Math.round(_fps) };
   },
-  setFly, setNight, teleportTo, toast
+  setFly, setNight, teleportTo, toast, winLit: winMats, sun, ambient, hemi, skyMat,
+  // game hooks
+  groundAt, buildingHeightAt, bounds: BOUNDS, cameraObj: cam, three: camera, traffic: cars,
+  meshes: { ground, roadMesh, greenMesh },
+  walls: { tallGeo, shortGeo, tallMat, shortMat },
+  cityMeshes: { tallMesh, shortMesh, tallRoofMesh, shortRoofMesh }
 };
+// ================= KL Life game layer (game/*.js) =================
+import('./game/game.js').then(async ({ Game }) => {
+  const jobs = [];
+  for (const id of ['driver', 'doctor', 'test']) { try { jobs.push(await import(`./jobs/${id}/index.js`)); } catch (e) { console.warn('[game] job', id, e); } }
+  const game = new Game(window.__kl, jobs); window.__game = game;
+  game.kl.camera = cam;                                   // game camera helpers expect an Object3D with the camera as child
+  await game.init();
+  const play = () => { if (game.mode === 'roam') { game.start(); } else game.stop(); document.getElementById('btnPlay').textContent = game.mode === 'roam' ? 'Play' : 'Explore'; };
+  document.getElementById('btnPlay').onclick = play;
+  if (new URLSearchParams(location.search).get('play') === '1') play();
+}).catch(e => console.error('[game] failed to load', e));
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   const t = clock.elapsedTime;
@@ -1877,18 +1908,21 @@ renderer.setAnimationLoop(() => {
   }
   updateBirds(t, dt);
   updateAirplane(dt);
-  arrowLook(dt);
-  const g = pollGamepad(dt);
-  if (joy.active){ g.mx = joy.x; g.mz = joy.y; }
-  if (fly){ if (touchRise) g.my = 1; else if (touchSink) g.my = -1; }
-  move(dt, g);
+  const gameOwns = window.__game && window.__game.update(dt, t);
+  if (!gameOwns){
+    arrowLook(dt);
+    const g = pollGamepad(dt);
+    if (joy.active){ g.mx = joy.x; g.mz = joy.y; }
+    if (fly){ if (touchRise) g.my = 1; else if (touchSink) g.my = -1; }
+    move(dt, g);
+  }
   updateCars(dt);
   updateBuses(dt);
   updateTrains(dt);
   updateSunFollow();
   updateSkyFollow();
   drawMinimap();
-  renderer.render(scene, camera);
+  if (!(window.__game && ((window.__game.mode === 'job' && window.__game.job2d) || window.__game.phone.open))) renderer.render(scene, camera);   // skip while a 2D job or the phone covers the city   // a 2D job covers the screen: don't draw the hidden city
   if (!_drawCallReported){ _drawCallReported = true; console.log('[kl3d] draw calls/frame:', renderer.info.render.calls); }
 });
 addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
