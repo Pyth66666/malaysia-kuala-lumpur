@@ -23,7 +23,7 @@ export function mountFinder({ places, spots, pos, go, way, close }){
   const btn = (t, f, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.className = cls; b.onclick = f; return b; };
   const draw = () => {
     const q = input.value.trim(), at = pos(), list = q || group ? search(items, q, group, at).slice(0, 40) : items.filter(i => i.spot); box.replaceChildren();
-    for (const i of list){ const r = document.createElement('div'); r.className = 'tpRow'; const main = btn('', () => { go(i); main.blur(); }, 'tpGo'), n = document.createElement('b'), d = document.createElement('small'); n.textContent = i.name; d.textContent = [i.group, fmt(Math.hypot(i.x - at.x, i.z - at.z))].filter(Boolean).join(' · '); main.append(n, d); main.setAttribute('aria-label', 'Go to ' + i.name);
+    for (const i of list){ const r = document.createElement('div'); r.className = 'tpRow'; const main = btn('', () => { go(i); main.blur(); if (document.body.classList.contains('touch')) close(); }, 'tpGo'), n = document.createElement('b'), d = document.createElement('small'); n.textContent = i.name; d.textContent = [i.group, fmt(Math.hypot(i.x - at.x, i.z - at.z))].filter(Boolean).join(' · '); main.append(n, d); main.setAttribute('aria-label', 'Go to ' + i.name);
       const w = btn('Show way', () => { way(i); close(); }, 'tpWay'); w.setAttribute('aria-label', 'Show the way to ' + i.name); r.append(main, w); box.append(r); }
     if (!list.length){ const e = document.createElement('div'); e.className = 'tpNone'; e.textContent = 'No place with that name in ' + CITY.name + '. Try a shorter word, or tap a group.'; box.append(e); }
     for (const c of chips.children) c.setAttribute('aria-pressed', c.dataset.g === group);
