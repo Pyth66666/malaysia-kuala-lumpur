@@ -16,12 +16,21 @@ import numpy as np
 import tifffile
 
 DEM = 'data/Copernicus_DSM_COG_10_N03_00_E101_00_DEM.tif'
-LAT0, LON0 = 3.1578, 101.7117
+import os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from cities import NAME, CITY, LAT0, LON0, data
 STEP = 15.0            # grid spacing, metres
 MARGIN = 600.0         # beyond the data bounds
 def mpl(lat): return 111132.92 - 559.82*math.cos(2*math.radians(lat)) + 1.175*math.cos(4*math.radians(lat))
 def mplon(lat): return 111412.84*math.cos(math.radians(lat)) - 93.5*math.cos(3*math.radians(lat))
 MLAT, MLON = mpl(LAT0), mplon(LAT0)
+
+if CITY.get('flat'):      # a town on a level plain: no elevation file, one flat sheet reaching 500 m past the map
+    b, m = CITY['box'], CITY['crop'] + 250; ax, az, bx, bz = (b[1]-LON0)*MLON - m, -(b[2]-LAT0)*MLAT - m, (b[3]-LON0)*MLON + m, -(b[0]-LAT0)*MLAT + m
+    S = 20.0; ax, az = math.floor(ax / S) * S, math.floor(az / S) * S; w, d = math.ceil((bx - ax) / S) + 1, math.ceil((bz - az) / S) + 1
+    np.zeros((d, w), np.float32).tofile(data('_terrain.bin'))
+    json.dump({'binary': NAME + '_terrain.bin', 'minX': ax, 'minZ': az, 'step': S, 'nx': w, 'nz': d, 'flat': True, 'source': 'level plain (no elevation data)'}, open(data('_terrain.json'), 'w'), indent=1)
+    print('flat terrain', w, 'x', d); sys.exit()
 
 # ---- DEM ------------------------------------------------------------------------------------
 with tifffile.TiffFile(DEM) as tf:
@@ -49,7 +58,7 @@ def sample(lat, lon):
     return (a * (1 - fc) + b * fc) * (1 - fr) + (cc * (1 - fc) + d * fc) * fr
 
 # ---- scene bounds + building footprints -----------------------------------------------------
-meta = json.load(open('data/kl_scene_meta.json'))
+meta = json.load(open(data('_scene_meta.json')))
 raw = open('data/' + meta.get('binary', 'kl_scene.bin'), 'rb').read()
 def arr(key):
     info = meta['arrays'][key]
@@ -140,8 +149,8 @@ for name, (x, z) in checks.items():
     print(f'  {name:36s} ground {at(x, z):6.1f} m ASL   (raw surface {raw_at(x, z):6.1f})   scene y {at(x, z) - datum:+6.1f}')
 
 out = (ground - datum).astype(np.float32)
-out.tofile('data/kl_terrain.bin')
+out.tofile(data('_terrain.bin'))
 json.dump({'binary': 'kl_terrain.bin', 'minX': minX, 'minZ': minZ, 'step': STEP, 'nx': nx, 'nz': nz,
            'datumASL': round(datum, 2), 'source': 'Copernicus GLO-30 DEM (ESA), buildings masked, canopy suppressed'},
-          open('data/kl_terrain.json', 'w'), indent=1)
+          open(data('_terrain.json'), 'w'), indent=1)
 print('wrote data/kl_terrain.bin', out.nbytes // 1024, 'KB; min', round(float(out.min()), 1), 'max', round(float(out.max()), 1))

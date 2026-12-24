@@ -1,3 +1,12 @@
+# Update, 2026-12-24: Banting, a second city
+
+`?city=banting`. Read "Banting, the second city" in `README.md` first. Points that will bite if missed:
+- **`CITY.flat`** marks the level small town: name boards, landmark labels, tarmac and two-storey defaults only apply there. KL's data files are unchanged.
+- **Positions:** origin 2.8136, 101.5019. `lat = 2.8136 - z/110574`, `lon = 101.5019 + x/111185`.
+- **A model with its own sign needs a `FACE` entry** in `tools/banting_local.py` (stand here, look there), or it gets a second board.
+- **Klinik Zahara & Rosly** is not in OSM; it comes from `PLACES` in that file and is modelled in `landmarks/banting_town.js`.
+- **Test:** `node tools/browser_city.mjs [banting|kl] [phone] [driver|doctor]` (about 20 s, server running).
+
 # Update, 2026-12-24: render rebuild
 
 The city is now drawn by the modules in `render/` (see "Rendering" in `README.md`); `game/walls.js` and the procedural textures

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Cut a small KL extract out of the country PBF, so the other tools run in seconds instead of ~15 minutes each.
+"""Cut a small extract of one city out of the country PBF, so the other tools run in seconds instead of ~15 minutes each.
 
 Keeps every node, way and multipolygon relation that touches the box, with complete geometry.
-Usage (from kl3d/):  python tools/make_clip.py   -> data/kl.osm.pbf (not in git)
+Usage (from kl3d/):  python tools/make_clip.py [kl|banting]   -> data/<city>.osm.pbf (not in git)
 """
 import os, sys, time
 import osmium as o
-SRC, DST, BB = 'data/malaysia-singapore-brunei.osm.pbf', 'data/kl.osm.pbf', (3.1200, 101.6650, 3.1780, 101.7420)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from cities import CITY, data
+SRC, DST, BB = 'data/malaysia-singapore-brunei.osm.pbf', data('.osm.pbf'), CITY['clip']
 t0 = time.time(); say = lambda *a: print(f'{time.time()-t0:5.0f}s', *a, flush=True)
 inside, tagged = set(), set()
 for n in o.FileProcessor(SRC, o.osm.NODE):

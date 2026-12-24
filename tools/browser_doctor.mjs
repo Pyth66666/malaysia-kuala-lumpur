@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 const OUT = path.join(os.tmpdir(), 'kl_shots'); fs.mkdirSync(OUT, { recursive: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const phone = process.argv.includes('phone');
-const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: process.env.GPU ? ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({ viewport: phone ? { width: 375, height: 812 } : { width: 1100, height: 700 }, hasTouch: phone, isMobile: phone });
 const page = await ctx.newPage(); const errors = [];
 page.on('console', m => { if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver|CONTEXT_LOST|favicon/.test(m.text())) errors.push(m.type() + ': ' + m.text()); });
@@ -14,7 +14,7 @@ page.on('pageerror', e => errors.push('PAGEERROR: ' + e.message));
 page.on('response', r => { if (r.status() >= 400 && !/favicon/.test(r.url())) errors.push('HTTP ' + r.status() + ' ' + r.url()); });
 const tag = phone ? '_phone' : '';
 const shot = async n => { const f = path.join(OUT, 'doc_' + n + tag + '.png'); await page.screenshot({ path: f }); console.log('shot', f); };
-await page.goto('http://localhost:8787/?play=1', { waitUntil: 'commit', timeout: 120000 });
+await page.goto('http://localhost:8787/?play=1' + (process.env.CITY ? '&city=' + process.env.CITY : ''), { waitUntil: 'commit', timeout: 120000 });
 await page.waitForFunction(() => window.__game && window.__game.ready && window.__game.mode === 'walk', null, { timeout: 300000 });
 await sleep(1500);
 console.log('doctor door OSM:', await page.evaluate(() => { const d = __game.interact.doors.find(d => d.job.meta.id === 'doctor'); return { osm: d.job.meta.place.osmId, site: [d.job.meta.place.x, d.job.meta.place.z], door: [+d.door.x.toFixed(1), +d.door.z.toFixed(1)], snappedToOutline: d.door.snap }; }));
@@ -51,7 +51,7 @@ async function shift(good, n){
   console.log(n, 'result:', (await page.textContent('#gResult .g-card')).replace(/\s+/g, ' ')); await page.click('#gResult button'); await sleep(2500);
   console.log(n, 'after:', await page.evaluate(() => ({ mode: __game.mode, money: __game.state.money, doc: __game.state.s.jobs.doctor })));
 }
-await shift(true, 'good'); await shift(false, 'bad');
+if (!process.argv.includes('bad')) await shift(true, 'good'); if (!process.argv.includes('good')) await shift(false, 'bad');
 console.log('saved:', await page.evaluate(() => JSON.parse(localStorage.getItem('kllife.save')).stats));
 console.log('ERRORS:', errors.length ? '\n' + errors.slice(0, 12).join('\n') : 'none');
 await browser.close();

@@ -3,8 +3,9 @@
 // Jalan Alor (more at night), KL Sentral and the job sites. People near the player are re-spawned as the player moves.
 import * as THREE from 'three';
 import { RoadGraph } from './route.js';
+import { CITY } from './cities.js';
 
-const HOT = [{ x: -78, z: 1214, r: 260, w: 3.0 }, { x: -330, z: 1334, r: 220, w: 3.5, night: 1.8 }, { x: -2830, z: 2517, r: 260, w: 2.4 }, { x: -1735, z: 1035, r: 220, w: 2.2 }, { x: -1700, z: 1500, r: 260, w: 2.5 }, { x: -120, z: 120, r: 260, w: 2.0 }];
+const HOT = CITY.crowds;
 const COUNT = { low: 90, medium: 220, high: 420 };
 const COLS = [0xd94f4f, 0x3a7bd5, 0xf2c14e, 0x4fb286, 0xb36bd1, 0xe98a3c, 0xeeeeee, 0x2f3a4a, 0x8a5a3a, 0x5fa8a0];
 const SKIN = [0xf1c8a0, 0xd9a273, 0xb67b50, 0x8a5a3a, 0xe8b88e];

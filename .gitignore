@@ -6,3 +6,7 @@ data/*.bin
 data/kl_scene_meta.json
 data/*.tif
 !data/kl_city.bin
+!data/banting_city.bin
+data/banting_scene_meta.json
+data/banting_extra.json
+data/*_msft.json

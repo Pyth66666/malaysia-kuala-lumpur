@@ -5,12 +5,13 @@ import { Vehicle } from '../../race/vehicle.js';
 import { buildCarModel } from '../../race/carmodel.js';
 import { DriveWorld, autopilot, resample } from './world.js';
 import { el, rm } from '../../game/ui.js';
+import { CITY } from '../../game/cities.js';
 
 export const meta = { id: 'driver', title: 'Kereta driver', icon: '🚕', kind: '3d', difficulty: 2, minLevel: 1, payRange: [8, 35],
   place: { name: 'KL Sentral taxi bay', x: -2829.7, z: 2517.0, osmId: 'n902314937' } };
 
 // real destinations (metres from KLCC; OSM-placed landmarks already in the scene) - snapped to the side of a named street
-const DEST = [
+const DEST = CITY.trips ?? [
   { name: 'KLCC (Petronas Towers)', x: -120, z: 120 }, { name: 'Merdeka 118', x: -1225, z: 1800 },
   { name: 'Masjid Jamek', x: -1735, z: 1035 }, { name: 'Bukit Bintang', x: -78, z: 1200 }, { name: 'Dataran Merdeka', x: -1850, z: 1250 },
 ];

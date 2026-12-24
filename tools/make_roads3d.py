@@ -14,12 +14,13 @@ For every OSM highway in the scene bbox this writes the centre line with a heigh
 
 Usage (from kl3d/):  python tools/make_roads3d.py   -> data/kl_roads.json
 """
-import json, math, heapq, sys
+import json, math, heapq, os, sys
 import osmium as o
 
-LAT0, LON0 = 3.1578, 101.7117
-BBOX = (3.1280, 101.6750, 3.1700, 101.7320)
-PBF = sys.argv[1] if len(sys.argv) > 1 else 'data/kl.osm.pbf'
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '.'))
+from cities import CITY, LAT0, LON0, data
+BBOX = CITY['box']
+PBF = sys.argv[1] if len(sys.argv) > 1 else data('.osm.pbf')
 DECK = 6.5        # metres per layer
 GRADE = 0.055     # ramp gradient
 def mpl(lat): return 111132.92 - 559.82*math.cos(2*math.radians(lat)) + 1.175*math.cos(4*math.radians(lat))
@@ -73,8 +74,22 @@ class H(o.SimpleHandler):
         else:
             rails.append({'pts': pts, 'layer': layer_of(d), 'bridge': d.get('bridge', 'no') != 'no', 'tunnel': d.get('tunnel', 'no') != 'no'})
 
+RAISED = CITY.get('raised', {})
+if CITY.get('crop'):                    # cut the ways at the edge of the map
+    M = CITY['crop'] / MLAT; _b = BBOX
+    def inb(lat, lon): return _b[0]-M <= lat <= _b[2]+M and _b[1]-M <= lon <= _b[3]+M
 print('reading', PBF, flush=True)
 H().apply_file(PBF, locations=True, idx='flex_mem')
+if CITY.get('crop'):
+    a0, a1 = xz(BBOX[2], BBOX[1]), xz(BBOX[0], BBOX[3]); c_ = CITY['crop']; ins = lambda p: a0[0]-c_ <= p[0] <= a1[0]+c_ and a0[1]-c_ <= p[1] <= a1[1]+c_
+    cutw = []
+    for w in ways:
+        run = []
+        for n, p in list(zip(w['nodes'], w['pts'])) + [(None, (1e9, 1e9))]:
+            if ins(p): run.append((n, p)); continue
+            if len(run) > 1: cutw.append({**w, 'nodes': [q[0] for q in run], 'pts': [q[1] for q in run]})
+            run = []
+    ways[:] = cutw
 print(len(ways), 'highways,', len(rails), 'railways', flush=True)
 
 # ---- which elevated ways actually pass over something lower? -------------------------------------
@@ -101,8 +116,18 @@ def cross(p, q, r, s):
 target = {}           # node id -> wanted height
 for k, w in enumerate(ways):
     if w['tunnel']: continue
+    if w['id'] in RAISED:                                        # river bridge that climbs: full height mid-way, ramps on both sides
+        run = [0]
+        for a, b in zip(w['pts'], w['pts'][1:]): run.append(run[-1] + math.dist(a, b))
+        w['H'] = RAISED[w['id']]
+        for n, s in zip(w['nodes'], run): target[n] = max(0.0, min(w['H'], w['H'] - GRADE * (abs(s - run[-1] * CITY.get('mid', .5)) - 75)))
+        continue
     L = lvl(w)
     if L < 1: continue
+    if CITY.get('flat') and not (w['hw'] == 'footway' and sum(math.dist(a, b) for a, b in zip(w['pts'], w['pts'][1:])) > 40):
+        w['H'] = 0.35                                            # nothing here passes over a road: these are culverts and drain bridges
+        for n in w['nodes']: target[n] = max(target.get(n, 0), 0.0 if w['hw'] in FOOT else 0.35)
+        continue
     below = -99
     for s in range(len(w['pts']) - 1):
         a, b = w['pts'][s], w['pts'][s + 1]
@@ -164,7 +189,7 @@ for w in ways:
     if w['name'] and w['hw'] not in FOOT: rec['n'] = w['name']           # street names (race routing, labels)
     out.append(rec)
 json.dump({'deck': DECK, 'grade': GRADE, 'source': 'OpenStreetMap highway bridge/layer/tunnel tags', 'ways': out},
-          open('data/kl_roads.json', 'w', encoding='utf8'), separators=(',', ':'), ensure_ascii=False)
+          open(data('_roads.json'), 'w', encoding='utf8'), separators=(',', ':'), ensure_ascii=False)
 names = sorted({w['name'] for w in ways if w.get('H', 0) > 5 and w['name']})
-print('wrote data/kl_roads.json:', len(out), 'ways,', n_el, 'elevated,', sum(1 for w in ways if w['tunnel']), 'tunnels')
+print('wrote', data('_roads.json'), len(out), 'ways,', n_el, 'elevated,', sum(1 for w in ways if w['tunnel']), 'tunnels')
 print('elevated roads:', ', '.join(names[:60]))

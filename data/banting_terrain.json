@@ -1,0 +1,10 @@
+{
+ "binary": "banting_terrain.bin",
+ "minX": -3160.0,
+ "minZ": -2320.0,
+ "step": 20.0,
+ "nx": 369,
+ "nz": 273,
+ "flat": true,
+ "source": "level plain (no elevation data)"
+}

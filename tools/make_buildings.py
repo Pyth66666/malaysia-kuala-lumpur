@@ -5,8 +5,9 @@ Item: {id, t: building tag, h, mh (min_height), lv, rf (roof shape), rc (roof co
 `part: true` for building:part ways. z points SOUTH like everything else in the scene."""
 import json, math, os, sys
 import osmium as o
-LAT0, LON0 = 3.1578, 101.7117
-BBOX = (3.1280, 101.6750, 3.1700, 101.7320)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '.'))
+from cities import CITY, LAT0, LON0, data
+BBOX = CITY['box']
 def mpl(lat): return 111132.92 - 559.82*math.cos(2*math.radians(lat)) + 1.175*math.cos(4*math.radians(lat))
 def mplon(lat): return 111412.84*math.cos(math.radians(lat)) - 93.5*math.cos(3*math.radians(lat))
 MLAT, MLON = mpl(LAT0), mplon(LAT0)
@@ -44,9 +45,13 @@ class H(o.SimpleHandler):
         for k, src in (('rf', 'roof:shape'), ('rc', 'roof:colour'), ('c', 'building:colour'), ('n', 'name'), ('am', 'amenity'), ('sh', 'shop'), ('rl', 'religion'), ('rm', 'roof:material')):
             if t.get(src): d[k] = t.get(src)
         s.out.append(d)
-h = H(); h.apply_file(os.path.join(os.path.dirname(__file__), '..', 'data', 'kl.osm.pbf'), locations=True)
+h = H(); h.apply_file(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', data('.osm.pbf')), locations=True)
+extra = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', data('_extra.json'))
+if os.path.exists(extra):               # outlines OSM does not have (tools/make_footprints.py)
+    for b in json.load(open(extra))['b']:
+        r = b['o'][:-1]; h.out.append({'id': b['id'], 't': b['t'], 'a': b['a'], 'x': round(sum(q[0] for q in r)/len(r), 1), 'z': round(sum(q[1] for q in r)/len(r), 1), 'o': [[round(x, 1), round(z, 1)] for x, z in b['o']], 'h': b['h'], 'lv': b['lv']})
 from collections import Counter
 print('buildings', len(h.out), Counter(d['t'] for d in h.out).most_common(14), 'parts', sum(1 for d in h.out if d.get('part')))
-out = os.path.join(os.path.dirname(__file__), '..', 'data', 'kl_buildings.json')
+out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', data('_buildings.json'))
 json.dump({'origin': [LAT0, LON0], 'b': h.out}, open(out, 'w', encoding='utf8'), separators=(',', ':'), ensure_ascii=False)
 print('wrote', out, os.path.getsize(out)//1024, 'KB')

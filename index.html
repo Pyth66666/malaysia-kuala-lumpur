@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0b1020">
 <title>Kuala Lumpur 3D — City Explorer</title>
+<script>/* name the chosen city before anything loads */ if (/[?&]city=banting\b/.test(location.search)) document.title = 'Banting 3D — City Explorer';</script>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#0b1020;font-family:system-ui,sans-serif}
   #hud{position:fixed;top:12px;left:12px;color:#fff;background:rgba(10,15,35,.72);padding:10px 14px;
@@ -20,7 +21,14 @@
   #topBtns{position:fixed;top:12px;right:12px;display:flex;gap:8px;z-index:7}
   #topBtns button{background:rgba(10,15,35,.82);color:#dfeaff;border:1px solid rgba(90,130,200,.4);
        border-radius:8px;padding:7px 11px;font-size:12px;cursor:pointer;backdrop-filter:blur(4px)}
-  #teleport{position:fixed;top:58px;right:12px;max-height:calc(100vh - 300px);overflow-y:auto;z-index:5}
+  #cityPick{position:fixed;top:58px;right:12px;z-index:8}
+  #teleport{position:fixed;top:58px;right:12px;width:310px;box-sizing:border-box;max-height:calc(100vh - 90px);overflow-y:auto;z-index:8;background:rgba(10,15,35,.95)}
+  #tpFind{width:100%;box-sizing:border-box;margin:7px 0;padding:9px 11px;font:15px system-ui;color:#fff;background:#14233f;border:1px solid #4a74b8;border-radius:8px}
+  #tpChips{display:flex;flex-wrap:wrap;gap:5px}
+  #tpChips button{padding:5px 10px;font-size:12px;color:#dfeaff;background:#1a2f55;border:1px solid #3a5f9e;border-radius:999px;cursor:pointer}
+  #tpChips button[aria-pressed=true]{background:#ffc233;color:#2b1f00;border-color:#ffc233;font-weight:700}
+  .tpRow{display:flex;gap:4px} .tpRow button{background:#1a2f55;color:#dfeaff;border:1px solid #3a5f9e;border-radius:6px;padding:7px 10px;font-size:13px;cursor:pointer}
+  .tpRow button:hover,.tpRow button:focus-visible{background:#2a4f8f} .tpGo{flex:1;min-width:0;text-align:left;display:flex;flex-direction:column;gap:2px} .tpGo b{font-weight:600} .tpGo small{color:#9db4d8;font-size:11px} .tpWay{white-space:nowrap;color:#ffd97a!important} .tpNone{color:#cfd9ec;font-size:13px;padding:8px 2px}
   #joystick{position:fixed;left:24px;bottom:90px;width:120px;height:120px;border-radius:50%;
        background:rgba(10,15,35,.5);border:2px solid rgba(120,160,220,.5);touch-action:none;z-index:6;display:none}
   #joyKnob{position:absolute;left:38px;top:38px;width:44px;height:44px;border-radius:50%;
@@ -28,6 +36,7 @@
   #jumpBtn{position:fixed;right:26px;bottom:150px;width:74px;height:74px;border-radius:50%;
        background:rgba(10,15,35,.6);color:#dfeaff;border:2px solid rgba(120,160,220,.5);
        font-size:14px;font-weight:600;touch-action:none;z-index:6;display:none}
+  @media (min-width:701px){ #hud{max-width:calc(100vw - 500px)} }      /* never under the top buttons */
   #hud.min{display:none}
   #crosshair{position:fixed;left:50%;top:50%;width:14px;height:14px;transform:translate(-50%,-50%);
        pointer-events:none;z-index:5;display:none}
@@ -58,8 +67,9 @@
   body.touch #topBtns button{padding:8px 9px;font-size:12px;min-height:40px}
   body.touch #mode{top:calc(172px + env(safe-area-inset-top));bottom:auto;left:calc(10px + env(safe-area-inset-left));
        font-size:11px;padding:5px 9px}
-  body.touch #teleport{top:calc(60px + env(safe-area-inset-top));right:8px;left:auto;max-height:55vh;width:min(260px,70vw)}
-  body.touch #teleport button{padding:10px 12px!important;font-size:14px!important}
+  body.touch #cityPick{top:calc(60px + env(safe-area-inset-top));right:8px;width:min(260px,70vw);background:rgba(10,15,35,.95)}
+  body.touch #teleport{top:calc(60px + env(safe-area-inset-top));right:8px;left:auto;max-height:68vh;width:min(330px,calc(100vw - 16px))}
+  body.touch .tpRow button{padding:10px 11px;font-size:14px} body.touch #tpChips button{padding:9px 12px;font-size:13px} body.touch #tpFind{font-size:16px}
   body.touch #joystick{left:calc(22px + env(safe-area-inset-left));bottom:calc(26px + env(safe-area-inset-bottom));
        width:132px;height:132px}
   body.touch #joyKnob{left:44px;top:44px}
@@ -81,21 +91,28 @@
 </style>
 </head>
 <body>
-<div id="hud" role="note"><b>KUALA LUMPUR 3D — 1:1 scale</b><br>
+<div id="hud" role="note"><b id="hudCity">KUALA LUMPUR 3D — 1:1 scale</b><br>
 <b>Drag mouse</b> or <b>gamepad right stick</b> = look 360° · WASD/left stick move<br>
 Space/C or triggers rise/sink · Shift or A sprint · F walk/fly · N day/night · G export GLB<br>
 T places · 1–0,-,= teleport · H hide HUD</div>
 <div id="mode" role="status" aria-live="polite">DAY · FLY</div>
 <div id="osm" style="position:fixed;bottom:calc(2px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);font-size:10px;color:#cfd6e4;background:rgba(10,15,35,.55);padding:1px 7px;border-radius:6px;z-index:6;white-space:nowrap">Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:#7fd3ff">OpenStreetMap</a> · terrain © Copernicus DEM</div>
 <div id="topBtns">
+  <button id="btnCity" aria-label="Choose a city" aria-expanded="false" aria-controls="cityPick">City</button>
   <button id="btnTP" aria-label="Open teleport places menu">Places</button>
   <button id="btnDay" aria-label="Toggle day and night">Night</button>
   <button id="btnMode" aria-label="Toggle walk and fly mode">Walk</button>
   <button id="btnMap" aria-label="Enlarge or shrink minimap">Map</button>
   <button id="btnPlay" aria-label="Play KL Life, the jobs game" style="background:#ffc233;color:#2b1f00;font-weight:800">Play</button>
 </div>
+<div id="cityPick" class="uiPanel" role="dialog" aria-label="Choose a city" style="display:none">
+  <b style="color:#7fd3ff">CHOOSE A CITY</b>
+  <div id="cityList" style="display:flex;flex-direction:column;gap:6px;margin-top:8px"></div>
+</div>
 <div id="teleport" class="uiPanel" role="dialog" aria-label="Teleport places" style="display:none">
-  <b style="color:#7fd3ff">TELEPORT (T to hide)</b>
+  <label for="tpFind" style="color:#7fd3ff;font-weight:700">FIND A PLACE</label>
+  <input id="tpFind" type="search" placeholder="Klinik, polis, Econsave…" autocomplete="off" enterkeyhint="go">
+  <div id="tpChips"></div>
   <div id="tpList" style="display:flex;flex-direction:column;gap:4px;margin-top:8px"></div>
 </div>
 <div id="joystick" role="group" aria-label="Movement joystick"><div id="joyKnob"></div></div>
@@ -106,7 +123,7 @@ T places · 1–0,-,= teleport · H hide HUD</div>
 <div id="zoomOut" class="padBtn" role="button" aria-label="Zoom out">−</div>
 <div id="crosshair" aria-hidden="true"></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<div id="loading" role="status" aria-live="polite">Loading Kuala Lumpur…</div>
+<div id="loading" role="status" aria-live="polite">Loading the city…</div>
 <script>
 window.onerror = (msg, src, line) => {
   const el = document.getElementById('loading');
@@ -124,23 +141,19 @@ window.onerror = (msg, src, line) => {
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { buildPetronas, PETRONAS } from './landmarks/petronas.js';
-import { PETRONAS_OUTLINE } from './landmarks/petronas_data.js';
-import { buildMerdeka, MERDEKA } from './landmarks/merdeka.js';
-import { SAS_OUTLINE, TREES as MERDEKA_TREES } from './landmarks/merdeka_data.js';
-import { buildKLTower, KLTOWER } from './landmarks/kltower.js';
-import { buildMerdeka118 } from './landmarks/merdeka118.js';
-import { buildJamek, JAMEK } from './landmarks/jamek.js';
-import { buildX106, X106 } from './landmarks/x106.js';
+import { CITY, CITIES, cityUrl } from './game/cities.js';
 import { buildRoads3D } from './roads/roads3d.js';
 import { DAY, NIGHT, SKY_FRAGMENT, environment } from './render/sky.js';
 import { conform, faceUp, LITE } from './render/util.js';
 import { buildCity } from './render/buildings.js';
-import { coverMask, groundMaterial, lawnMaterial, asphaltMaterial, pavingMaterial, waterMaterial, hinterland } from './render/ground.js';
+import { buildNames, buildLabels } from './render/names.js';
+import { mountFinder } from './game/finder.js';
+import { coverMask, groundMaterial, lawnMaterial, asphaltMaterial, tarmacMaterial, pavingMaterial, waterMaterial, hinterland } from './render/ground.js';
 import { Foliage } from './render/foliage.js';
 import { saloon, bus } from './render/vehicles.js';
 import { Governor } from './render/governor.js';
 import { buildRails } from './render/rails.js';
+const LANDMARKS = await import(`./landmarks/${CITY.id}.js`);   // only the chosen city's models are downloaded
 const landmarkRigs = [];   // detailed landmark models: {setNight(on), update(t)}
 
 // ================= renderer =================
@@ -211,48 +224,37 @@ const winMats = [];   // facades whose windows light up at night
 // ================= load city =================
 // Every data file starts downloading at once; each is parsed a single time and shared with the game.
 const getJson = f => fetch(`./data/${f}.json`).then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); });
-const DATA = { roads: getJson('kl_roads'), places: getJson('kl_places'), rails: getJson('kl_rails'), woods: getJson('kl_woods') };
+const DATA = Object.fromEntries(['roads', 'places', 'rails', 'woods'].map(k => [k, getJson(CITY.id + '_' + k)]));
 for (const p of Object.values(DATA)) p.catch(() => {});      // handled where they are used
 const step = t => new Promise(r => { document.getElementById('loading').textContent = t; setTimeout(r, 0); });      // let the page draw its progress
-// data/kl_city.bin (tools/pack_city.py): outlines, land areas and terrain, unpacked to the triangle lists the page works with
+// data/<city>_city.bin (tools/pack_city.py): outlines, land areas and terrain, unpacked to the triangle lists the page works with
 async function loadScene(){
-  const res = await fetch('./data/kl_city.bin'); if (!res.ok) throw new Error('city data not found');
-  const reader = res.body.getReader(), parts = [], total = 2.9e6; let got = 0;
-  for (;;){ const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.byteLength; document.getElementById('loading').textContent = `Loading Kuala Lumpur… ${Math.min(99, Math.round(got / total * 100))}%`; }
+  const res = await fetch(`./data/${CITY.id}_city.bin`); if (!res.ok) throw new Error('city data not found');
+  const reader = res.body.getReader(), parts = [], total = CITY.bytes; let got = 0;
+  for (;;){ const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.byteLength; document.getElementById('loading').textContent = `Loading ${CITY.name}… ${Math.min(99, Math.round(got / total * 100))}%`; }
   const buf = new Uint8Array(got); let p = 0; for (const c of parts){ buf.set(c, p); p += c.byteLength; }
-  const hl = new DataView(buf.buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + hl))), T = { uint16: Uint16Array, uint32: Uint32Array, int16: Int16Array, int32: Int32Array };
-  const A = k => new T[head[k][0]](buf.buffer, 4 + hl + head[k][1], head[k][2]), num = A('num'), hgt = A('hgt'), nroof = A('nroof'), dx = A('dx'), dz = A('dz'), roof = A('roof');
+  const hl = new DataView(buf.buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + hl))), T = { uint8: Uint8Array, uint16: Uint16Array, uint32: Uint32Array, int16: Int16Array, int32: Int32Array };
+  const A = k => new T[head[k][0]](buf.buffer, 4 + hl + head[k][1], head[k][2]), num = A('num'), hgt = A('hgt'), nroof = A('nroof'), dx = A('dx'), dz = A('dz'), roof = A('roof'), kind = head.kind ? A('kind') : null;      // kind: 1 = no shopfront, plus 2 x roof code
   let tris = 0; for (let b = 0; b < num.length; b++) tris += (num[b] - 1) * 2 + nroof[b];
   const B = new Float32Array(tris * 9), glass = new Uint8Array(tris); let o = 0, i = 0, k = 0, x = 0, z = 0;
   for (let b = 0; b < num.length; b++){
-    const n = num[b], X = new Float64Array(n), Z = new Float64Array(n), h = (hgt[b] >> 1) / 100, g = hgt[b] & 1; for (let c = 0; c < n; c++, i++){ x += dx[i]; z += dz[i]; X[c] = x / 100; Z[c] = z / 100; }
+    const n = num[b], X = new Float64Array(n), Z = new Float64Array(n), h = (hgt[b] >> 1) / 100, g = hgt[b] & 1 | (kind?.[b] ?? 0) << 1; for (let c = 0; c < n; c++, i++){ x += dx[i]; z += dz[i]; X[c] = x / 100; Z[c] = z / 100; }
     glass.fill(g, o / 9, o / 9 + (n - 1) * 2 + nroof[b]);
     for (let c = 0; c + 1 < n; c++){ B.set([X[c], 0, Z[c], X[c+1], 0, Z[c+1], X[c+1], h, Z[c+1], X[c], 0, Z[c], X[c+1], h, Z[c+1], X[c], h, Z[c]], o); o += 18; }
     for (let t = 0; t < nroof[b]; t++, k += 3){ B.set([X[roof[k]], h, Z[roof[k]], X[roof[k+1]], h, Z[roof[k+1]], X[roof[k+2]], h, Z[roof[k+2]]], o); o += 9; }
   }
   const s = { buildings: B, glass, centers: [] };
-  for (const f of ['green', 'water', 'bare', 'paved']){ const d = A(f), r = new Float32Array(d.length / 2 * 3), y = { green: .05, water: -.6, bare: .04, paved: .14 }[f]; let X = 0, Z = 0; for (let v = 0; v < d.length / 2; v++){ X += d[v*2]; Z += d[v*2+1]; r[v*3] = X / 100; r[v*3+1] = y; r[v*3+2] = Z / 100; } s[f] = r; }
+  for (const f of ['green', 'water', 'bare', 'paved', 'tarmac']){ if (!head[f]) continue; const d = A(f), r = new Float32Array(d.length / 2 * 3), y = { green: .05, water: -.6, bare: .04, paved: .14, tarmac: .05 }[f]; let X = 0, Z = 0; for (let v = 0; v < d.length / 2; v++){ X += d[v*2]; Z += d[v*2+1]; r[v*3] = X / 100; r[v*3+1] = y; r[v*3+2] = Z / 100; } s[f] = r; }
   const { grid } = head, d = A('terrain'), H = new Float32Array(d.length); let first = 0; for (let j = 0; j < grid.nz; j++){ let v = first; for (let q = 0; q < grid.nx; q++){ v += d[j * grid.nx + q]; if (!q) first = v; H[j * grid.nx + q] = v / 100; } } s.terrain = { ...grid, h: H };
   return s;
 }
 const s = await loadScene();
-const city = new THREE.Group(); city.name = 'KualaLumpur';
+const city = new THREE.Group(); city.name = CITY.group;
 
 // ---- remove generic OSM extrusions where a detailed landmark model replaces them ----------
 // (otherwise e.g. the Petronas outline, which has no height tag, shows up as a 30 m grey block)
 {
-  const MERDEKA118 = [-1219, 1780];
-  const zones = [
-    { poly: PETRONAS_OUTLINE, minY: 0 },
-    { poly: SAS_OUTLINE, minY: 0 },
-    { circle: [MERDEKA118[0], MERDEKA118[1], 40], minY: 120 },
-    { circle: [KLTOWER.pos[0], KLTOWER.pos[1], KLTOWER.baseR + 2], minY: 0 },   // OSM tower parts + round base
-    { poly: X106.outline, minY: 0 },
-    ...JAMEK.buildings.map(b => ({ poly: b.ring, minY: 0 })),
-    ...JAMEK.clear.map(r => ({ poly: r, minY: 0 })),
-    ...JAMEK.domes.map(d => ({ circle: [d.x, d.z, d.r * 1.3], minY: 0 })),
-    ...JAMEK.minarets.map(m => ({ circle: [m.x, m.z, m.r * 1.6], minY: 0 })),   // OSM 678.9 m prism → detailed model
-  ];
+  const zones = LANDMARKS.zones.map(z => ({ ...z }));
   for (const z of zones){
     if (z.poly){ const E = 1.5;   // wall triangles have their centroid ON the outline: allow a small margin
                  z.minX = Math.min(...z.poly.map(p => p[0])) - E; z.maxX = Math.max(...z.poly.map(p => p[0])) + E;
@@ -351,7 +353,8 @@ try {
 
 // --- buildings: facades, shopfronts and roofs rebuilt per footprint (render/buildings.js) ---
 await step('Building the city…');
-const built = buildCity(s, groundAt);
+let names = null, labels = null;      // real name boards and floating landmark labels (small towns)
+const built = buildCity(s, groundAt, CITY.flat);
 console.info('buildings:', JSON.stringify(built.stats));
 city.add(...built.walls, ...built.roofs); winMats.push(...built.walls.map(m => m.material));
 
@@ -397,7 +400,7 @@ const waterPos = conform(s.water, GRID, { keep: LAND }).pos; for (let i = 1; i <
 const waterGeo = new THREE.BufferGeometry();
 waterGeo.setAttribute('position', new THREE.BufferAttribute(waterPos, 3));
 faceUp(waterGeo);
-const waterMesh = new THREE.Mesh(waterGeo, waterMaterial());
+const waterMesh = new THREE.Mesh(waterGeo, waterMaterial()); if (CITY.flat) waterMesh.material.color.set(0x7d6a49);      // the Langat runs brown with silt
 waterMesh.receiveShadow = true;
 city.add(waterMesh);
 // embankment: boundary edges of the original water polygons (edges used by one triangle only)
@@ -419,7 +422,14 @@ city.add(waterMesh);
       wall.push(x0, -0.6, z0, x1, -0.6, z1, x1, 0.55, z1, x0, -0.6, z0, x1, 0.55, z1, x0, 0.55, z0);
     }
   }
-  if (wall.length){
+  if (CITY.flat){            // earth bund instead of a concrete wall: a grassy ridge 1.3 m high along the river
+    const P = [], quad = (a, b, c, d) => P.push(...a, ...b, ...c, ...a, ...c, ...d);
+    for (let i = 0; i < wall.length; i += 18){
+      const x0 = wall[i], z0 = wall[i + 2], x1 = wall[i + 3], z1 = wall[i + 5], L = Math.hypot(x1 - x0, z1 - z0) || 1; if (L < .3) continue; const nx = (z1 - z0) / L, nz = -(x1 - x0) / L, ex = (x1 - x0) / L * .6, ez = (z1 - z0) / L * .6, p = (t, o, y) => t ? [x1 + ex + nx * o, y, z1 + ez + nz * o] : [x0 - ex + nx * o, y, z0 - ez + nz * o];
+      const prof = [[-4.6, -.1], [-1, 1.3], [1.4, 1.3], [3.2, -.3]]; for (let k = 0; k < 3; k++) quad(p(0, ...prof[k]), p(1, ...prof[k]), p(1, ...prof[k + 1]), p(0, ...prof[k + 1]));
+    }
+    const m = new THREE.Mesh(faceUp(flatGeo(new Float32Array(P))), lawnMaterial()); m.name = 'RiverBund'; m.castShadow = m.receiveShadow = true; city.add(m);
+  } else if (wall.length){
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wall, 3)); g.computeVertexNormals();
     const bank = new THREE.Mesh(g, new THREE.MeshStandardMaterial({color: 0x9a968c, roughness: 0.95, side: THREE.DoubleSide}));
     bank.name = 'RiverEmbankment'; bank.castShadow = bank.receiveShadow = true;
@@ -432,8 +442,8 @@ greenMesh.receiveShadow = true;
 city.add(greenMesh);
 
 // sidewalks / parking lots / school yards, and bare ground
-for (const [arr, color] of [[s.paved, 0xffffff], [s.bare, 0xd9b98a]]) if (arr && arr.length){
-  const m = new THREE.Mesh(faceUp(flatGeo(conform(arr, GRID, { keep: LAND, groundAt }).pos)), pavingMaterial(color)); m.receiveShadow = true; city.add(m);
+for (const [arr, color] of [[s.paved, 0xffffff], [s.bare, 0xd9b98a], [s.tarmac, 0]]) if (arr && arr.length){
+  const m = new THREE.Mesh(faceUp(flatGeo(conform(arr, GRID, { keep: LAND, groundAt }).pos)), color ? pavingMaterial(color) : tarmacMaterial()); m.receiveShadow = true; city.add(m);
 }
 
 // ground
@@ -458,7 +468,7 @@ const BOUNDS = (() => {
 })();
 // ground = the 20 m terrain grid itself (see groundAt); paved or planted according to what is around it
 const LANDB = LAND ?? BOUNDS;
-const cover = coverMask(roadWays, built.list, LANDB, waterPos);
+const cover = coverMask(roadWays, built.list, LANDB, waterPos, s.tarmac);
 const groundGeo = (() => {
   const w = LANDB.maxX - LANDB.minX, d = LANDB.maxZ - LANDB.minZ, g = new THREE.PlaneGeometry(w, d, TERRAIN ? TERRAIN.nx - 1 : 1, TERRAIN ? TERRAIN.nz - 1 : 1);
   g.rotateX(-Math.PI/2); g.translate(LANDB.minX + w / 2, 0, LANDB.minZ + d / 2);
@@ -468,15 +478,16 @@ const groundGeo = (() => {
   return g;
 })();
 const ground = new THREE.Mesh(groundGeo, groundMaterial(cover, LANDB));
+if (CITY.flat) Object.assign(ground.material, { polygonOffset: true, polygonOffsetFactor: 5, polygonOffsetUnits: 5 });      // under the tarmac, also from far away
 ground.receiveShadow = true; ground.userData.noDrape = true;
-const outer = hinterland(LANDB, groundAt); winMats.push(outer.material);
+const outer = hinterland(LANDB, groundAt, CITY.flat); winMats.push(outer.material);
 city.add(ground, outer);
 
 // ================= trees (instanced) =================
 // Parks get trees by area; the planted ground between roads and buildings gets them on a jittered grid.
 function scatterTrees(){
   const out = [], pos = s.green, n = pos.length / 9, areas = new Float64Array(n), R = (() => { let a = 4242; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; })();
-  const clear = (x, z, r) => { for (const [a, b] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) if (buildingHeightAt(x + a, z + b) > 0.5) return false; return true; };
+  const bare = LANDMARKS.noTrees, clear = (x, z, r) => { for (const [a, b, c] of bare) if (Math.abs(x - a) < c && Math.abs(z - b) < c && Math.hypot(x - a, z - b) < c) return false; for (const [a, b] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) if (buildingHeightAt(x + a, z + b) > 0.5) return false; return true; };
   let total = 0; for (let t = 0; t < n; t++){ const o = t * 9; total += Math.abs((pos[o+3]-pos[o])*(pos[o+8]-pos[o+2]) - (pos[o+6]-pos[o])*(pos[o+5]-pos[o+2])) / 2; areas[t] = total; }
   const nPark = Math.min(LITE ? 4000 : 7000, total / 260);
   for (let i = 0; i < nPark; i++){
@@ -486,8 +497,13 @@ function scatterTrees(){
     if (cover.planted(x, z) < 0.3 || !clear(x, z, 2)) continue;                       // not on park paths, roads or buildings
     out.push([x, groundAt(x, z), z, R() < 0.09 ? 'palm' : 'rain', 0.62 + R() * 0.6]);
   }
+  // oil palm estates: planted in a triangular pattern 9 m apart, all about the same age
+  for (const w of WOODS) if (w.k === 'oil'){
+    const p = w.p, xs = p.filter((_, i) => !(i % 2)), zs = p.filter((_, i) => i % 2), inside = (x, z) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i+1] > z) !== (p[j+1] > z) && x < (p[j] - p[i]) * (z - p[i+1]) / (p[j+1] - p[i+1]) + p[i]) c = !c; return c; };
+    const s = LITE ? 13 : 9; let row = 0; for (let z = Math.max(LANDB.minZ, Math.min(...zs)); z < Math.min(LANDB.maxZ, Math.max(...zs)); z += s * .866, row++) for (let x = Math.max(LANDB.minX, Math.min(...xs)) + (row % 2) * s / 2; x < Math.min(LANDB.maxX, Math.max(...xs)); x += s) if (inside(x, z) && cover.planted(x, z) > 0.4 && clear(x, z, 3)) out.push([x + R() - .5, groundAt(x, z), z + R() - .5, 'oil', 0.85 + R() * 0.3]);
+  }
   // mapped forest (Bukit Nanas and others): closed canopy, a tree every 9 m
-  for (const w of WOODS){
+  for (const w of WOODS){ if (w.k === 'oil') continue;
     const p = w.p, xs = p.filter((_, i) => !(i % 2)), zs = p.filter((_, i) => i % 2), inside = (x, z) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i+1] > z) !== (p[j+1] > z) && x < (p[j] - p[i]) * (z - p[i+1]) / (p[j+1] - p[i+1]) + p[i]) c = !c; return c; };
     for (let x = Math.max(BOUNDS.minX, Math.min(...xs)); x < Math.min(BOUNDS.maxX, Math.max(...xs)); x += 9) for (let z = Math.max(BOUNDS.minZ, Math.min(...zs)); z < Math.min(BOUNDS.maxZ, Math.max(...zs)); z += 9){ const px = x + R() * 8, pz = z + R() * 8; if (inside(px, pz) && cover.planted(px, pz) > 0.55 && clear(px, pz, 3)) out.push([px, groundAt(px, pz), pz, 'rain', 0.95 + R() * 0.8]); }
   }
@@ -495,7 +511,7 @@ function scatterTrees(){
     const px = x + R() * 17, pz = z + R() * 17, d = cover.planted(px, pz); if (d < 0.75 || R() > (px > BOUNDS.minX + 150 && px < BOUNDS.maxX - 150 && pz > BOUNDS.minZ + 150 && pz < BOUNDS.maxZ - 150 ? 0.34 : 0.05) || !clear(px, pz, 4)) continue;
     out.push([px, groundAt(px, pz), pz, 'rain', 0.7 + R() * 0.75]);
   }
-  for (const [x, z] of MERDEKA_TREES) out.push([x, groundAt(x, z), z, 'rain', 0.8 + R() * 0.35]);   // mapped one by one in OSM
+  for (const [x, z] of LANDMARKS.trees) out.push([x, groundAt(x, z), z, 'rain', 0.8 + R() * 0.35]);   // mapped one by one in OSM
   return out;
 }
 const WOODS = await DATA.woods.then(j => j.woods).catch(() => []);
@@ -687,6 +703,7 @@ const trains = [];   // kept for the terrain pass: trains are placed by their ow
 let updateTrains = () => {};
 try {
   const [lines, places] = await Promise.all([DATA.rails, DATA.places]);
+  if (CITY.flat){ names = buildNames(places.places, built.list, roadWays, groundAt); labels = buildLabels(CITY.labels, groundAt); scene.add(names.group, labels.group); landmarkRigs.push({ setNight: names.setNight, update: () => labels.update(cam.position, innerHeight > innerWidth) }); console.info('names:', names.count, 'boards'); }
   const rails = buildRails(lines, places.places, groundAt); city.add(rails.group); updateTrains = rails.update;
   console.info('rails:', rails.chains.length, 'lines,', rails.stations, 'stations,', rails.trains.length, 'trains');
 } catch (e){ console.warn('rails unavailable', e); }
@@ -699,7 +716,7 @@ busInst.castShadow = true; busInst.receiveShadow = true;
 carParent.add(busInst); busInst.frustumCulled = false;
 const buses = [];
 {
-  const busColors = [0xd7263d, 0x2e86de, 0xf0c419, 0xd7263d]; // RapidKL red/blue/yellow
+  const busColors = CITY.buses;
   for (let i = 0; i < 30 && roadPaths.length; i++){
     const path = roadPaths[(i * 7) % roadPaths.length];
     const dir = path.oneway ? 1 : (i % 2) * 2 - 1;
@@ -733,15 +750,8 @@ function updateBuses(dt){
 // Real positions computed from OSM coordinates, origin = KLCC.
 
 // Detailed, OSM-placed models replace the old Petronas and Sultan Abdul Samad boxes.
-const petronasRig = buildPetronas();
-const merdekaRig = buildMerdeka();
-merdekaRig.group.traverse(o => { if (o.userData.followGround){ const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry; o.geometry = faceUp(flatGeo(conform(g.getAttribute('position').array, GRID).pos)); } });   // the field and square, cut to the terrain
-const klTowerRig = buildKLTower();
-const m118Rig = buildMerdeka118();
-const jamekRig = buildJamek();
-const x106Rig = buildX106();
-landmarkRigs.push(petronasRig, merdekaRig, klTowerRig, m118Rig, jamekRig, x106Rig);
-city.add(petronasRig.group, m118Rig.group, klTowerRig.group, merdekaRig.group, jamekRig.group, x106Rig.group);
+const landmarks = LANDMARKS.build({ cutToGround: o => { const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry; o.geometry = faceUp(flatGeo(conform(g.getAttribute('position').array, GRID).pos)); } });
+landmarkRigs.push(...landmarks.rigs); city.add(...landmarks.groups);
 scene.add(city);
 document.getElementById('loading').style.opacity = 0;
 setTimeout(() => { document.getElementById('loading').style.display = 'none'; }, 700);
@@ -866,10 +876,10 @@ function updateAirplane(dt){
 const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.3, 15000);
 const cam = new THREE.Object3D();
 // start standing on Jalan Ampang sidewalk near KLCC, eye height 1.7 m
-cam.position.set(-160, 1.7 + groundAt(-160, 210), 210);
+cam.position.set(CITY.start.x, 1.7 + groundAt(CITY.start.x, CITY.start.z), CITY.start.z);
 cam.add(camera);
 scene.add(cam);
-let yaw = Math.PI * 0.9, pitch = 0.0;
+let yaw = CITY.start.yaw ?? Math.PI * 0.9, pitch = 0.0;
 function applyLook(){ cam.rotation.set(pitch, yaw, 0, 'YXZ'); }
 applyLook();
 
@@ -977,7 +987,7 @@ let touchSink = false, touchSprint = false;
 // top toggle buttons
 document.getElementById('btnTP').onclick = () => {
   const tp = document.getElementById('teleport');
-  tp.style.display = tp.style.display === 'none' ? 'block' : 'none';
+  tp.style.display = tp.style.display === 'none' ? 'block' : 'none'; if (tp.style.display !== 'none') finder.refresh();
 };
 document.getElementById('btnDay').onclick = () => setNight(!night);
 document.getElementById('btnMode').onclick = () => setFly(!fly);
@@ -1058,22 +1068,7 @@ const _dir = new THREE.Vector3();
 // All positions measured from OSM (metres from KLCC, x east, z south). `look` = what to face.
 const lookYaw = (px, pz, tx, tz) => Math.atan2(-(tx - px), -(tz - pz));   // fwd = (-sin yaw, -cos yaw)
 const spot = (name, x, y, z, tx, tz, walk = true) => ({name, pos: [x, y, z], yaw: lookYaw(x, z, tx, tz), walk});
-const teleportSpots = [
-  spot('KLCC Park',          232, 1.7, 204,   10, -13),
-  spot('Petronas Towers',     95, 1.7, 75,    10, -13),
-  spot('Sky (view city)',   -620, 420, 760,   10, -13, false),
-  spot('KL Tower',          -883, 1.7, 640, -883, 546),
-  spot('Merdeka 118',      -1219, 1.7, 1900, -1219, 1780),
-  spot('Sultan Abdul Samad', -1995, 1.7, 1005, -1926, 1011),
-  spot('Dataran Merdeka',  -2005, 1.7, 935, -2031, 1113),
-  spot('KL Sentral',       -2680, 1.7, 2540, -2812, 2592),
-  spot('Bukit Bintang',      -78, 1.7, 1200, -344, 1182),
-  spot('Chinatown (Petaling St)', -1470, 1.7, 1610, -1448, 1571),
-  spot('Masjid Jamek',     -1735, 1.7, 1035, -1780, 989),
-  spot('Exchange 106 (TRX)', 700, 1.7, 1900, 775, 1775),
-  spot('KL Tower Sky Deck', -883 + 11.4, 301.7, 546.5, -1219, 1780, false),
-  spot('Highway overpass',   300, 1.7, 900,    10, -13),
-];
+const teleportSpots = CITY.spots.map(p => spot(p.name, p.x, p.y, p.z, p.tx, p.tz, p.walk));
 function safeSpawn(x, z){
   // if spawn is inside a building collision cell, search outward for a free spot
   if (buildingHeightAt(x, z) < 2.2) return [x, z];
@@ -1097,22 +1092,28 @@ function teleportTo(spot){
   toast('Teleport: ' + spot.name);
   applyLook();
 }
-{
-  const list = document.getElementById('tpList');
-  for (const spot of teleportSpots){
-    const b = document.createElement('button');
-    b.textContent = spot.name;
-    b.style.cssText = 'background:#1a2f55;color:#dfeaff;border:1px solid #3a5f9e;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer;text-align:left';
-    b.onmouseenter = () => b.style.background = '#2a4f8f';
-    b.onmouseleave = () => b.style.background = '#1a2f55';
-    b.onclick = () => { teleportTo(spot); b.blur(); };
-    list.appendChild(b);
+const finder = mountFinder({
+  places: DATA.places.then(p => p.places), spots: CITY.spots, pos: () => cam.position,
+  close: () => { document.getElementById('teleport').style.display = 'none'; },
+  go(i){ if (i.spot) teleportTo(teleportSpots[CITY.spots.indexOf(i.spot)]); else { let f = i.face; if (!f || window.__kl.buildingHeightAt(f[0], f[1])){ const G = window.__game?.graph, n = G?.nodes[G.nearest(i.x, i.z)]; f = n ? [n.x, n.z, i.x, i.z] : [i.x + 12, i.z, i.x, i.z]; } teleportTo(spot(i.name, f[0], 1.7, f[1], f[2], f[3])); }
+    const g = window.__game; if (g && g.mode === 'walk') g.player.place(cam.position.x, cam.position.z, yaw); },
+  way(i){ const g = window.__game, f = i.spot ? [i.spot.x, i.spot.z] : i.face && !window.__kl.buildingHeightAt(i.face[0], i.face[1]) ? i.face : [i.x, i.z]; if (!g?.ready) return toast('Still loading the streets, try again in a moment'); const r = g.setWaypoint(f[0], f[1], i.name); toast(r ? `Follow the yellow line to ${i.name}` : `Look for the yellow pin over ${i.name}`); },
+});
+{ // ---- city picker: the page reloads with the other city
+  document.title = `${CITY.name} 3D — City Explorer`; document.getElementById('hudCity').textContent = `${CITY.name.toUpperCase()} 3D — 1:1 scale`;
+  const panel = document.getElementById('cityPick'), btn = document.getElementById('btnCity'), list = document.getElementById('cityList'), show = on => { panel.style.display = on ? 'block' : 'none'; btn.setAttribute('aria-expanded', on); if (on) document.getElementById('teleport').style.display = 'none'; };
+  for (const c of Object.values(CITIES)){
+    const a = document.createElement('a'), here = c.id === CITY.id, n = document.createElement('b'), d = document.createElement('div'); a.href = cityUrl(c.id); n.textContent = c.name + (here ? ' (you are here)' : ''); d.textContent = c.note; d.style.cssText = 'font-size:11px;opacity:.8;margin-top:2px'; a.append(n, d);
+    a.style.cssText = `display:block;text-decoration:none;background:${here ? '#2a4f8f' : '#1a2f55'};color:#dfeaff;border:1px solid ${here ? '#ffc233' : '#3a5f9e'};border-radius:8px;padding:9px 12px;font-size:13px;min-width:170px`;
+    if (here){ a.setAttribute('aria-current', 'page'); a.onclick = e => { e.preventDefault(); show(false); }; } list.appendChild(a);
   }
+  btn.onclick = () => { show(panel.style.display === 'none'); btn.blur(); };
 }
 addEventListener('keydown', e => {
+  if (e.code === 'Escape') document.getElementById('cityPick').style.display = 'none';
   if (e.code === 'KeyT'){
     const tp = document.getElementById('teleport');
-    tp.style.display = tp.style.display === 'none' ? 'block' : 'none';
+    tp.style.display = tp.style.display === 'none' ? 'block' : 'none'; if (tp.style.display !== 'none') finder.refresh();
   }
   // number keys 1-9, 0, -, = teleport to spots 1-12
   const keyMap = {Digit1:0, Digit2:1, Digit3:2, Digit4:3, Digit5:4, Digit6:5,
@@ -1168,6 +1169,10 @@ const cgrid = new Float32Array(ccols * crows); // building height per cell (0 = 
       }
     }
   }
+}
+for (const b of LANDMARKS.solids){          // walls of landmark models: turned boxes
+  const c = Math.cos(b.ry), n = Math.sin(b.ry), r = Math.hypot(b.w, b.d) / 2;
+  for (let z = b.z - r; z <= b.z + r; z += CGRID) for (let x = b.x - r; x <= b.x + r; x += CGRID){ const X = Math.floor((x - BOUNDS.minX) / CGRID), Z = Math.floor((z - BOUNDS.minZ) / CGRID), dx = BOUNDS.minX + (X + .5) * CGRID - b.x, dz = BOUNDS.minZ + (Z + .5) * CGRID - b.z; if (Math.abs(dx * c - dz * n) < b.w / 2 && Math.abs(dx * n + dz * c) < b.d / 2) cgrid[Z * ccols + X] = Math.max(cgrid[Z * ccols + X], b.h); }
 }
 function buildingHeightAt(x, z){
   const cx = Math.floor((x - BOUNDS.minX) / CGRID);
@@ -1273,7 +1278,7 @@ async function exportGLB(){
   const glb = await exporter.parseAsync(city, {binary:true});
   const blob = new Blob([glb], {type:'model/gltf-binary'});
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = 'kuala_lumpur_center.glb'; a.click();
+  a.href = URL.createObjectURL(blob); a.download = CITY.file + '.glb'; a.click();
   toast('GLB exported — Blender: File > Import > glTF', 4000);
 }
 
@@ -1369,14 +1374,7 @@ mini.setAttribute('aria-label', 'Minimap — click to enlarge or shrink');
 mini.title = 'Click to enlarge';
 document.body.appendChild(mini);
 const mg = mini.getContext('2d');
-const mapBlips = [
-  {name:'KLCC', x:10, z:-13, c:'#ffd25e'},
-  {name:'M118', x:-1219, z:1780, c:'#e0a0ff'},
-  {name:'KLTw', x:-883, z:546, c:'#7fe0ff'},
-  {name:'X106', x:775, z:1775, c:'#9fd0ff'},
-  {name:'Jamek', x:-1780, z:989, c:'#ffd27f'},
-  {name:'SAS', x:-1926, z:1011, c:'#7fe08f'},
-];
+const mapBlips = CITY.blips;
 let mapBig = false;
 function sizeMini(){
   const css = isTouch ? (mapBig ? Math.min(innerWidth, innerHeight) - 24 : 108) : (mapBig ? 440 : 220);
@@ -1425,9 +1423,9 @@ let _drawCallReported = false, _last = 0;
 let _fps = 0, _fpsFrames = 0, _fpsT = performance.now();
 // dev/verification hooks (no gameplay effect)
 const governor = new Governor({ renderer, sun, maxRatio: renderer.getPixelRatio() });
-s.buildings = s.glass = s.roads = s.roads_c = s.green = s.water = s.paved = s.bare = null; roads3d = null;      // all built: free the raw data
+s.buildings = s.glass = s.roads = s.roads_c = s.green = s.water = s.paved = s.bare = s.tarmac = null; roads3d = null;      // all built: free the raw data
 window.__kl = {
-  data: DATA, governor,
+  noTrees: LANDMARKS.noTrees, nameTaken: (x, z) => !!names?.taken(x, z), finder, data: DATA, governor, city_id: CITY.id,
   THREE, scene, city, camera: cam, renderer,
   setView(x, y, z, yawV, pitchV){
     cam.position.set(x, y, z);
