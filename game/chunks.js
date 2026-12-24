@@ -2,25 +2,47 @@
 // Each source mesh is split into square tiles; every tile gets a bounding sphere so three.js frustum-culls the ones behind the camera,
 // and a per-tile distance cut hides tiles beyond the quality's far limit. Triangles never change: only which tiles are drawn.
 import * as THREE from 'three';
+import { LITE } from '../render/util.js';
 
-const TILE = 320;
+const TILE = LITE ? 420 : 320;       // fewer, larger pieces on phones: fewer draw calls
 // split one non-indexed triangle mesh into tiles by triangle centroid. Returns the new group; the source mesh is hidden.
+// Tiles are indexed (corners shared with the previous triangle are reused) and use small number formats: bytes for normals,
+// half floats for colours and facade data. That is less than half the memory of the plain triangles.
+const free = function(){ this.array = null; }, half = THREE.DataUtils.toHalfFloat;
+function pick(X, keep, n, s){ const o = new Float32Array(n * s); for (let i = 0, k = 0; i < n; i++) for (let a = keep[i] * s, e = a + s; a < e; a++) o[k++] = X[a]; return o; }
+function bytes(X, keep, n){ const o = new Int8Array(n * 4); for (let i = 0; i < n; i++){ const a = keep[i] * 3, k = i * 4; o[k] = X[a] * 127; o[k + 1] = X[a + 1] * 127; o[k + 2] = X[a + 2] * 127; } return o; }
+// S numbers per corner are written (3 are read); neighbours mostly repeat the last value, so remember it
+function halves(X, keep, n, S){ const o = new Uint16Array(n * S); let v0 = 0, v1 = 0, v2 = 0, h0 = 0, h1 = 0, h2 = 0; for (let i = 0, k = 0; i < n; i++, k += S){ const a = keep[i] * 3, x = X[a], y = X[a + 1], z = X[a + 2]; if (x !== v0){ v0 = x; h0 = half(x); } if (y !== v1){ v1 = y; h1 = half(y); } if (z !== v2){ v2 = z; h2 = half(z); } o[k] = h0; o[k + 1] = h1; o[k + 2] = h2; } return o; }
 export function chunkMesh(src, tile = TILE){
   let geo = src.geometry; if (geo.index){ geo = geo.toNonIndexed(); }
-  const pos = geo.getAttribute('position');
-  const attrs = Object.keys(geo.attributes), n = pos.count / 3, buckets = new Map();
-  for (let t = 0; t < n; t++){
-    const i = t * 3, cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3, cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3, k = Math.floor(cx / tile) + ',' + Math.floor(cz / tile);
-    let b = buckets.get(k); if (!b){ b = []; buckets.set(k, b); } b.push(t);
-  }
+  const names = Object.keys(geo.attributes).filter(a => a === 'position' || a === 'normal' || (a === 'uv' ? !src.material.userData.noUv : a === 'color' ? src.material.vertexColors : a === 'aInfo')), A = Object.fromEntries(names.map(a => [a, geo.getAttribute(a).array])), pos = A.position, n = pos.length / 9;
+  const N = A.normal, U = A.uv, C = A.color, I = A.aInfo, cell = new Int32Array(n), id = new Map(), count = [];
+  for (let t = 0; t < n; t++){ const o = t * 9, k = Math.floor((pos[o] + pos[o + 3] + pos[o + 6]) / 3 / tile) * 4096 + Math.floor((pos[o + 2] + pos[o + 5] + pos[o + 8]) / 3 / tile); let c = id.get(k); if (c === undefined){ c = count.length; id.set(k, c); count.push(0); } cell[t] = c; count[c]++; }
+  const start = new Int32Array(count.length + 1); count.forEach((c, i) => { start[i + 1] = start[i] + c; }); const at = start.slice(), order = new Int32Array(n); for (let t = 0; t < n; t++) order[at[cell[t]]++] = t;
   const group = new THREE.Group(); group.name = (src.name || src.material?.name || 'chunks') + '_tiles'; group.userData.noDrape = true; const tiles = [];
-  for (const [, ts] of buckets){
+  for (let c = 0; c < count.length; c++){
+    const nt = count[c], keep = new Int32Array(nt * 3), idx = nt * 3 > 65535 ? new Uint32Array(nt * 3) : new Uint16Array(nt * 3); let nv = 0, prev = -1;
+    for (let q = 0; q < nt; q++){
+      const t = order[start[c] + q];
+      for (let v = 0; v < 3; v++){
+        const a = t * 3 + v, pa = a * 3, x = pos[pa], y = pos[pa + 1], z = pos[pa + 2]; let hit = -1;
+        if (prev >= 0) for (let w = 0; w < 3; w++){
+          const b = prev * 3 + w, pb = b * 3; if (pos[pb] !== x || pos[pb + 1] !== y || pos[pb + 2] !== z) continue;
+          if (N && (N[pa] !== N[pb] || N[pa + 1] !== N[pb + 1] || N[pa + 2] !== N[pb + 2])) continue; if (U && (U[a * 2] !== U[b * 2] || U[a * 2 + 1] !== U[b * 2 + 1])) continue; if (C && (C[pa] !== C[pb] || C[pa + 1] !== C[pb + 1] || C[pa + 2] !== C[pb + 2])) continue;
+          hit = idx[(q - 1) * 3 + w]; break;
+        }
+        if (hit < 0){ hit = nv; keep[nv++] = a; } idx[q * 3 + v] = hit;
+      }
+      prev = t;
+    }
     const g = new THREE.BufferGeometry();
-    for (const a of attrs){ const A = geo.getAttribute(a), sz = A.itemSize, out = new Float32Array(ts.length * 3 * sz); let o = 0; for (const t of ts) for (let v = 0; v < 3; v++){ const i = t * 3 + v; for (let c = 0; c < sz; c++) out[o++] = A.array[i * sz + c]; } g.setAttribute(a, new THREE.BufferAttribute(out, sz)); }
-    g.computeBoundingBox(); g.computeBoundingSphere(); const m = new THREE.Mesh(g, src.material); m.castShadow = src.castShadow; m.receiveShadow = src.receiveShadow; m.userData.noDrape = true; m.frustumCulled = true;
-    const c = g.boundingSphere.center; m.userData.cx = c.x; m.userData.cz = c.z; m.userData.r = g.boundingSphere.radius; group.add(m); tiles.push(m);
+    g.setAttribute('position', new THREE.BufferAttribute(pick(pos, keep, nv, 3), 3)); if (N) g.setAttribute('normal', new THREE.BufferAttribute(bytes(N, keep, nv), 4, true)); if (U) g.setAttribute('uv', new THREE.BufferAttribute(pick(U, keep, nv, 2), 2));
+    if (C) g.setAttribute('color', new THREE.Float16BufferAttribute(halves(C, keep, nv, 3), 3)); if (I) g.setAttribute('aInfo', new THREE.Float16BufferAttribute(halves(I, keep, nv, 4), 4));
+    g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingBox(); g.computeBoundingSphere(); if (LITE) for (const a of [g.index, ...Object.values(g.attributes)]) a.onUpload(free);       // the graphics chip has its copy
+    const m = new THREE.Mesh(g, src.material); m.castShadow = src.castShadow; m.receiveShadow = src.receiveShadow; m.userData.noDrape = true; m.frustumCulled = true;
+    const b = g.boundingSphere.center; m.userData.cx = b.x; m.userData.cz = b.z; m.userData.r = g.boundingSphere.radius; group.add(m); tiles.push(m);
   }
-  src.visible = false; src.parent.add(group); src.geometry.dispose(); src.geometry = new THREE.BufferGeometry();      // the tiles are copies: free the original
+  src.visible = false; src.parent.add(group); src.geometry.dispose(); src.geometry = new THREE.BufferGeometry();
   return { group, tiles, tris: n };
 }
 
@@ -35,7 +57,7 @@ export class InstCull {
   }
 }
 export class Lod {
-  constructor(game){ this.g = game; this.sets = []; this.far = { low: 800, medium: 1500, high: 3200 }; this.tick = 0; }
+  constructor(game){ this.g = game; this.sets = []; this.far = { low: 950, medium: 1500, high: 3200 }; this.tick = 0; }
   addMesh(mesh, farScale = 1){ if (!mesh) return; const r = chunkMesh(mesh); if (r){ r.farScale = farScale; this.sets.push(r); } return r; }
   addGround(){ let n = 0; for (const m of [...(this.g.ground?.group.children ?? [])]) if (m.isMesh && !m.isInstancedMesh && m.visible) n += this.addMesh(m, .3).tris; return n; }      // kerbs, pavements, lines
   build(){
@@ -53,11 +75,11 @@ export class Lod {
     this.g.kl.scene.updateMatrixWorld(true); console.log('[lod] chunked', this.sets.length, 'meshes,', this.sets.reduce((a, s) => a + s.tiles.length, 0), 'tiles,', tris, 'triangles');
   }
   update(px, pz, py = 0){
-    const q0 = this.g.state.s.settings.quality, up = 1 + Math.min(1.6, Math.max(0, py - 40) / 180);
-    this.g.kl.foliage?.update(px, py, pz, { low: 70, medium: 120, high: 210 }[q0] ?? 120, ({ low: 500, medium: 1100, high: 2200 }[q0] ?? 1100) * up);
+    const q0 = this.g.state.s.settings.quality, reach = this.g.kl.governor?.reach ?? 1, up = (1 + Math.min(1.6, Math.max(0, py - 40) / 180)) * reach;
+    this.g.kl.foliage?.update(px, py, pz, { low: 70, medium: 120, high: 210 }[q0] ?? 120, ({ low: 700, medium: 1100, high: 2200 }[q0] ?? 1100) * up);
     const qd = { low: 260, medium: 420, high: 700 }[this.g.state.s.settings.quality] ?? 420; for (const c of this.inst ?? []) c.update(px, pz, c.m === this.g.kl.lamps?.poolInst ? qd * (1 + (up - 1) * 4) : qd);     // lamp glow carries far when seen from the air
-    if ((this.tick++ & 7) !== 0) return; const q = this.g.state.s.settings.quality, F = (this.far[q] ?? 2200) * up;
+    const jump = Math.hypot(px - (this.px ?? 1e9), pz - (this.pz ?? 1e9)) > 40; if ((this.tick++ & 7) !== 0 && !jump) return; this.px = px; this.pz = pz; /* at once after a teleport */ const q = this.g.state.s.settings.quality, F = (this.far[q] ?? 2200) * up;
     for (const s of this.sets) for (const m of s.tiles){ const d = Math.hypot(m.userData.cx - px, m.userData.cz - pz) - m.userData.r; m.visible = d < F * s.farScale; }
   }
-  stats(){ let vis = 0, all = 0, tri = 0; for (const s of this.sets) for (const m of s.tiles){ all++; if (m.visible){ vis++; tri += m.geometry.getAttribute('position').count / 3; } } return { tiles: all, visible: vis, visibleTris: tri }; }
+  stats(){ let vis = 0, all = 0, tri = 0; for (const s of this.sets) for (const m of s.tiles){ all++; if (m.visible){ vis++; tri += m.geometry.index.count / 3; } } return { tiles: all, visible: vis, visibleTris: tri }; }
 }

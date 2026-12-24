@@ -8,7 +8,8 @@ in `index.html` are gone. Points that will bite if missed:
 - **Double-sided ground pieces must be wound upward** (`faceUp`), or they render dark.
 - **`__kl.buildingInfo(x, z)`** gives base, top, height and box of the building with a corner there. `null` = replaced by a landmark.
 - The hidden or background browser tab is throttled to about 1 fps. Time frames with `readPixels`, not the fps counter.
-- Deploying needs the new `data/kl_scene.bin` and `data/kl_terrain.bin` force-added on `gh-pages`.
+- **The page loads `data/kl_city.bin`** (in git), not `kl_scene.bin` / `kl_terrain.bin`. Run `tools/pack_city.py` after changing the map.
+- On phones the arrays of drawn geometry are freed after upload (`onUpload` in `game/chunks.js`), so do not read them later.
 
 # Handoff: KL 3D — street racing game (in progress)
 

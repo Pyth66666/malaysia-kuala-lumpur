@@ -8,6 +8,7 @@
 //  * piers every ~32 m: one column (two under wide decks) with a crosshead under the deck
 //  * tunnels are not drawn
 import * as THREE from 'three';
+import { Grow } from '../render/util.js';
 
 const ROAD_COL = { big: [1.0, 1.0, 1.02], small: [1.18, 1.17, 1.14], foot: [2.3, 2.16, 1.92] };   // tint of the scanned asphalt; footpaths are pale concrete
 const FOOT = new Set(['footway', 'path', 'pedestrian', 'steps', 'cycleway', 'track', 'corridor']);
@@ -15,10 +16,9 @@ const MAJOR = new Set(['motorway', 'trunk', 'primary', 'secondary', 'motorway_li
 const C_DECK = [0.60, 0.59, 0.56], C_SOFFIT = [0.36, 0.36, 0.35], C_PARAPET = [0.78, 0.77, 0.73], C_PIER = [0.55, 0.54, 0.51], C_WALL = [0.62, 0.58, 0.52];
 
 export function buildRoads3D(R){
-  const roads = [], roadsC = [], centers = [], centersH = [], centersInfo = [];
-  const sPos = [], sCol = [];
-  const tri = (a, b, c, col) => { sPos.push(...a, ...b, ...c); for (let k = 0; k < 3; k++) sCol.push(...col); };
-  const quad = (a, b, c, d, col) => { tri(a, b, c, col); tri(a, c, d, col); };
+  const roads = new Grow(), roadsC = new Grow(), centers = [], centersH = [], centersInfo = [];
+  const sPos = new Grow(), sCol = new Grow();
+  const quad = (a, b, c, d, col) => { sPos.quad(a, b, c, d); sCol.rgb(col, 6); };
 
   let elevatedLen = 0, piers = 0;
   for (const w of R.ways){
@@ -46,7 +46,7 @@ export function buildRoads3D(R){
       const y0 = H(i) + 0.1, y1 = H(i + 1) + 0.1;
       const [l0x, l0z] = Lp(i), [l1x, l1z] = Lp(i + 1), [r0x, r0z] = Rp(i), [r1x, r1z] = Rp(i + 1);
       roads.push(l0x, y0, l0z, l1x, y1, l1z, r1x, y1, r1z, l0x, y0, l0z, r1x, y1, r1z, r0x, y0, r0z);
-      for (let k = 0; k < 6; k++) roadsC.push(...col);
+      roadsC.rgb(col, 6);
 
       // ---- structure under / beside raised road -------------------------------------------------
       const h0 = H(i), h1 = H(i + 1);
@@ -125,12 +125,12 @@ export function buildRoads3D(R){
   }
 
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(sPos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(sCol, 3));
+  g.setAttribute('position', new THREE.BufferAttribute(sPos.done(), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(sCol.done(), 3));
   g.computeVertexNormals();
   const structure = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }));
   structure.name = 'RoadStructures';
   structure.castShadow = structure.receiveShadow = true;
-  return { roads: new Float32Array(roads), roads_c: new Float32Array(roadsC), centers, centersH, centersInfo, structure,
+  return { roads: roads.done(), roads_c: roadsC.done(), centers, centersH, centersInfo, structure,
            stats: { elevatedKm: +(elevatedLen / 1000).toFixed(1), piers } };
 }

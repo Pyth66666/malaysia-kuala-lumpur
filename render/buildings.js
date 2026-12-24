@@ -8,7 +8,7 @@
 // 82 % of the footprints have no height in OSM (the scene file gives them a flat 10 m). Those get 2 to 4 storeys instead,
 // similar within a block. Every height that OSM does record is kept exactly.
 import * as THREE from 'three';
-import { canvas, canvasTex, hash1, hash2, lin, rng, scan, NOISE } from './util.js';
+import { canvas, canvasTex, Grow, hash1, hash2, lin, LITE, rng, scan, NOISE } from './util.js';
 
 const PAINT = ['#efe6d0', '#f2efe6', '#e6ddc6', '#dcdad2', '#f0ead8', '#d9a95a', '#e4c2b2', '#b9cbd0', '#c5d2bd', '#c4835f', '#e6cc82', '#efe9dc', '#cfc8b8'];
 const STYLE = {
@@ -24,7 +24,7 @@ const STYLE = {
 const SIGN = ['KEDAI JAYA', 'MEI HOE 美和', 'RESTORAN SERI', 'KLINIK AMAN', 'KIM SENG 金成', 'FARMASI KITA', 'KOPITIAM 茶室', 'DOBI MAWAR', 'EMAS WAH LEE', 'KEDAI BUKU', 'SIN FATT 新发', 'SALUN AYU', 'HARDWARE HUAT', 'NASI KANDAR', 'OPTIK CAHAYA', 'TAI HING 大兴'];   // invented names
 // ---- facade textures: 4 bays x 4 floors, albedo + (roughness, metalness) + bump + a glass mask ---------------------------
 function facade(style){
-  const N = 4, S = 128, W = N * S, K = style === 'front' ? 2 : 1, c = canvas(W * K), o = canvas(W), b = canvas(W), e = canvas(W), g = c.getContext('2d'), r = o.getContext('2d'), h = b.getContext('2d'), m = e.getContext('2d'), R = rng(style.length * 977 + style.charCodeAt(0));
+  const N = 4, S = 128, W = N * S, K = style === 'front' && !LITE ? 2 : 1, c = canvas(W * K), o = canvas(W), b = canvas(W), e = canvas(W), g = c.getContext('2d'), r = o.getContext('2d'), h = b.getContext('2d'), m = e.getContext('2d'), R = rng(style.length * 977 + style.charCodeAt(0));
   g.scale(K, K);
   const all = (col, rough, height) => { g.fillStyle = col; g.fillRect(0, 0, W, W); r.fillStyle = rough; r.fillRect(0, 0, W, W); h.fillStyle = height; h.fillRect(0, 0, W, W); m.fillStyle = '#000'; m.fillRect(0, 0, W, W); };
   const box = (x, y, w, d, col, rough, height) => { g.fillStyle = col; g.fillRect(x, y, w, d); if (rough){ r.fillStyle = rough; r.fillRect(x, y, w, d); } if (height){ h.fillStyle = height; h.fillRect(x, y, w, d); } };
@@ -103,7 +103,7 @@ function facade(style){
 
 export function facadeMaterial(style){
   const T = facade(style), glassy = style === 'curtain';
-  const m = new THREE.MeshStandardMaterial({ map: T.map, roughnessMap: T.orm, metalnessMap: T.orm, roughness: 1, metalness: 1, bumpMap: T.bump, bumpScale: style === 'curtain' ? .6 : 2.2, emissiveMap: T.mask, emissive: 0xffffff, emissiveIntensity: 0, vertexColors: true, envMapIntensity: glassy ? 1.5 : 1.1 });
+  const m = new THREE.MeshStandardMaterial({ map: T.map, roughnessMap: T.orm, metalnessMap: T.orm, roughness: 1, metalness: 1, bumpMap: LITE ? null : T.bump, bumpScale: style === 'curtain' ? .6 : 2.2, emissiveMap: T.mask, emissive: 0xffffff, emissiveIntensity: 0, vertexColors: true, envMapIntensity: glassy ? 1.5 : 1.1 });
   m.name = 'facade_' + style; m.userData.night = style === 'front' ? .85 : glassy ? .5 : .55;
   const lit = { shop: .32, low: .3, condo: .42, ribbon: .3, curtain: .34, front: .7 }[style];
   m.onBeforeCompile = sh => {
@@ -139,7 +139,7 @@ float st = kn(vRP.xz * 0.21) * 0.6 + kn(vRP.xz * 0.9) * 0.4; diffuseColor.rgb *=
   };
   flat.customProgramCacheKey = () => 'kl-roof-flat';
   // sun-bleached: less saturated and lighter than the scan, with darker weathered patches
-  const tile = new THREE.MeshStandardMaterial({ map: scan('clay_roof_tiles_02_col'), normalMap: scan('clay_roof_tiles_02_nor', false), vertexColors: true, roughness: .9, side: THREE.DoubleSide }); tile.name = 'roof_tile';
+  const tile = new THREE.MeshStandardMaterial({ map: scan('clay_roof_tiles_02_col'), normalMap: LITE ? null : scan('clay_roof_tiles_02_nor', false), vertexColors: true, roughness: .9, side: THREE.DoubleSide }); tile.name = 'roof_tile';
   tile.onBeforeCompile = sh => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRP = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRP;${NOISE}`).replace('#include <map_fragment>', `#include <map_fragment>
@@ -152,9 +152,9 @@ diffuseColor.rgb *= mix(vec3(0.58, 0.60, 0.60), vec3(1.0), smoothstep(0.22, 0.66
 
 // ---- footprints ---------------------------------------------------------------------------------------------------------
 // Recover buildings from the triangle soup: consecutive wall quads whose edges join up, then that building's roof triangles.
-export function parseBuildings(B, C){
+export function parseBuildings(B, glass){          // glass: 1 per triangle of a glass tower
   const out = []; let cur = null, inRoof = false; const n = B.length / 9;
-  const start = o => { cur = { ring: [[B[o], B[o + 2]]], h: 0, roof: [], glass: C[o + 2] >= C[o], tri0: o / 9 }; out.push(cur); inRoof = false; };
+  const start = o => { cur = { ring: [[B[o], B[o + 2]]], h: 0, roof: [], glass: !!glass[o / 9], tri0: o / 9 }; out.push(cur); inRoof = false; };
   for (let t = 0; t < n; t++){
     const o = t * 9, y0 = B[o + 1], y1 = B[o + 4], y2 = B[o + 7];
     if (y0 === y1 && y1 === y2 && y0 > .01){ if (cur){ inRoof = true; cur.roof.push(t); cur.h = Math.max(cur.h, y0); } continue; }
@@ -177,12 +177,18 @@ export function obb(r){
   let o = { cx: am * ux - bm * uz, cz: am * uz + bm * ux, ux, uz, w: a1 - a0, d: b1 - b0, area: best.area }; if (o.d > o.w) o = { ...o, ux: -uz, uz: ux, w: o.d, d: o.w }; return o;       // w is always the long side
 }
 
+const ORDER = [0, 2, 1, 0, 3, 2];
 class Buf {
-  constructor(){ this.p = []; this.n = []; this.u = []; this.c = []; this.i = []; }
+  constructor(){ this.p = new Grow(); this.n = new Grow(); this.u = new Grow(); this.c = new Grow(); this.i = new Grow(); }
   // quad a-b along the wall, from height y0 to y1, facing (nx, nz)
   wall(ax, az, bx, bz, y0, y1, nx, nz, u0, u1, v0, v1, col, seed, base, top){
-    const P = [[ax, y0, az, u1, v0], [bx, y0, bz, u0, v0], [bx, y1, bz, u0, v1], [ax, y1, az, u1, v1]];           // seen from outside, b is on the left
-    for (const k of [0, 2, 1, 0, 3, 2]){ const q = P[k]; this.p.push(q[0], q[1], q[2]); this.n.push(nx, 0, nz); this.u.push(q[3], q[4]); this.c.push(col[0], col[1], col[2]); this.i.push(seed, q[1] - base, top - base); }
+    // corners 0 a-low, 1 b-low, 2 b-high, 3 a-high; seen from outside, b is on the left (hence u1 at a)
+    const p = this.p.room(18), n = this.n.room(18), u = this.u.room(12), c = this.c.room(18), f = this.i.room(18), Q = this.p.a, N = this.n.a, U = this.u.a, C = this.c.a, F = this.i.a, H = top - base;
+    for (let k = 0; k < 6; k++){
+      const q = ORDER[k], b = q === 1 || q === 2, hi = q > 1, o = k * 3, y = hi ? y1 : y0;
+      Q[p + o] = b ? bx : ax; Q[p + o + 1] = y; Q[p + o + 2] = b ? bz : az; N[n + o] = nx; N[n + o + 1] = 0; N[n + o + 2] = nz; U[u + k * 2] = b ? u0 : u1; U[u + k * 2 + 1] = hi ? v1 : v0;
+      C[c + o] = col[0]; C[c + o + 1] = col[1]; C[c + o + 2] = col[2]; F[f + o] = seed; F[f + o + 1] = y - base; F[f + o + 2] = H;
+    }
   }
   tri(a, b, c, ua, ub, uc, col){
     let nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), ny = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L;
@@ -190,7 +196,7 @@ class Buf {
     for (const [q, u] of [[a, ua], [b, ub], [c, uc]]){ this.p.push(...q); this.n.push(nx, ny, nz); this.u.push(...u); this.c.push(col[0], col[1], col[2]); }
   }
   mesh(mat){
-    if (!this.p.length) return null; const g = new THREE.BufferGeometry(), F = (a, k) => new THREE.BufferAttribute(new Float32Array(a), k);
+    if (!this.p.length) return null; const g = new THREE.BufferGeometry(), F = (a, k) => new THREE.BufferAttribute(a.done(), k);
     g.setAttribute('position', F(this.p, 3)); g.setAttribute('normal', F(this.n, 3)); g.setAttribute('uv', F(this.u, 2)); g.setAttribute('color', F(this.c, 3)); if (this.i.length) g.setAttribute('aInfo', F(this.i, 3));
     const m = new THREE.Mesh(g, mat); m.name = mat.name; m.castShadow = m.receiveShadow = true; m.userData.noDrape = true; return m;
   }
@@ -198,7 +204,7 @@ class Buf {
 const TILE = ['#e8d6cc', '#d8b9a8', '#c9a898', '#b8aca4', '#a89f98', '#f0dfd2', '#9aa0a2'].map(lin), FLAT = ['#b9b6ae', '#a5a39c', '#c9c6bd', '#8f8e89', '#b3aa9b', '#9ca19c'].map(lin), WHITE = [1, 1, 1];
 
 export function buildCity(s, groundAt){
-  const B = s.buildings, list = parseBuildings(B, s.buildings_c), bufs = {}, roofF = new Buf(), roofT = new Buf(), at = new Map(); for (const k in STYLE) bufs[k] = new Buf();
+  const B = s.buildings, list = parseBuildings(B, s.glass), bufs = {}, roofF = new Buf(), roofT = new Buf(), at = new Map(); for (const k in STYLE) bufs[k] = new Buf();
   const kept = [], stats = { buildings: list.length, gables: 0, guessed: 0 };
   for (const b of list){
     const r = b.ring; if (r.length < 4) continue; let a2 = 0; for (let i = 0; i < r.length - 1; i++) a2 += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1];

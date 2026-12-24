@@ -8,7 +8,7 @@ import { Phone } from './phone.js';
 import { Hud } from './hud.js';
 import { Interact } from './interact.js';
 import { RoadGraph } from './route.js';
-import { loadPlaces, doorFor } from './places.js';
+import { doorFor } from './places.js';
 import { injectCss } from './ui.js';
 import { Street } from './street.js';
 import { GroundLayer } from './ground.js';
@@ -17,6 +17,7 @@ import { Lod } from './chunks.js';
 import { People } from './people.js';
 import { Weather } from './weather.js';
 import { Sites } from './sites.js';
+import { LITE } from '../render/util.js';
 
 const SHOP = [
   { id: 'red', kind: 'clothes', icon: '👕', name: 'Red shirt', price: 30, look: { shirt: '#d63b3b' } },
@@ -25,9 +26,11 @@ const SHOP = [
   { id: 'apartment', kind: 'upgrades', icon: '🏠', name: 'Apartment (spawn point)', price: 2500 },
 ];
 
+const PICK = LITE ? 'Tap 📱 to pick a job' : 'Press P to open your phone and pick a job';
+
 export class Game {
   constructor(kl, jobModules){
-    injectCss(); this.kl = kl; this.state = new GameState(); this.input = new Input(); this.audio = new GameAudio(); this.audio.setVolume(this.state.s.settings.volume);
+    injectCss(); this.kl = kl; this.state = new GameState(); { const q = this.state.s.settings; if (!q.chosen) q.quality = LITE ? 'low' : 'medium'; } this.input = new Input(); this.audio = new GameAudio(); this.audio.setVolume(this.state.s.settings.volume);
     this.rng = mulberry(Date.now() & 0xffff); this.mode = 'roam'; this.jobs = jobModules; this.activeJob = null; this.routeInfo = null; this.busy = false;
     this.shop = SHOP; this.player = new Player(kl, this.input, this.state.s.look); this.player.setVisible(false); this.player.active = false;
     this.phone = new Phone(this); this.hud = new Hud(this); this.interact = new Interact(this);
@@ -36,29 +39,30 @@ export class Game {
     this.routeLine = null; this.graph = null; this.places = []; this.t = 0; this.roadsForMap = null;
   }
   async init(){
-    const [roads, places] = await Promise.all([fetch('./data/kl_roads.json').then(r => r.json()), loadPlaces()]);
+    const [roads, places] = await Promise.all([this.kl.data.roads, this.kl.data.places.then(p => p.places)]);
     this.roadsForMap = roads.ways; this.graph = new RoadGraph(roads, 'drive'); this.places = places;
     for (const j of this.jobs){                       // snap each job site to its real OSM place (position + building outline)
       const pl = this.places.find(p => p.id === j.meta.place.osmId); if (pl){ j.meta.place.x = pl.x; j.meta.place.z = pl.z; j.meta.place.outline = pl.o; }
     }
     this.ground = new GroundLayer(this); this.ground.build(); this.setQuality(this.state.s.settings.quality, false);
-    this.detail = await new BuildingDetail(this).load();
-    this.lod = new Lod(this); this.lod.build();
-    this.people = new People(this).build();
+    const next = () => new Promise(r => setTimeout(r, 0)); await next();      // let the page answer touches between the heavy steps
+    this.lod = new Lod(this); this.lod.build(); await next();
+    this.people = new People(this).build(); await next();
     this.weather = new Weather(this).build();
     this.street = new Street(this); this.street.build();
     this.kl.signalStop = (x, z, dx, dz) => this.street.mustStop(x, z, dx, dz, performance.now() / 1000);
     for (const j of this.jobs){ const door = doorFor({ x: j.meta.place.x, z: j.meta.place.z, o: j.meta.place.outline }, this.graph); this.interact.addDoor(j, door); }
     this.sites = new Sites(this); try { this.sites.build(); } catch (e) { console.warn('[sites]', e); }
+    new BuildingDetail(this).load().then(d => { this.detail = d; });      // signs, awnings and roof equipment arrive after the city is usable
   }
   get ready(){ return !!this.graph; }
   // quality tiers: low / medium / high change pixel ratio, shadows, detail radius, street trees, lane dashes
   setQuality(q, rebuild = true){
-    this.state.s.settings.quality = q; this.state.save(); const r = this.kl.renderer;
-    r.setPixelRatio({ low: 0.75, medium: Math.min(devicePixelRatio || 1, 1), high: Math.min(devicePixelRatio || 1, 2) }[q] ?? 1); r.setSize(innerWidth, innerHeight);
-    r.shadowMap.enabled = q !== 'low'; this.kl.scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
+    const S = this.state.s.settings, r = this.kl.renderer, had = r.shadowMap.enabled, dpr = devicePixelRatio || 1; S.quality = q; if (rebuild) S.chosen = true; this.state.save();
+    this.kl.governor.setBase(LITE ? { low: Math.min(dpr, S.chosen ? 1 : 1.25), medium: Math.min(dpr, 1.5), high: Math.min(dpr, 2) }[q] : { low: 0.75, medium: Math.min(dpr, 1), high: Math.min(dpr, 2) }[q]);
+    r.shadowMap.enabled = q !== 'low' || (LITE && !S.chosen); if (had !== r.shadowMap.enabled) this.kl.scene.traverse(o => { if (o.material) for (const m of [o.material].flat()) m.needsUpdate = true; });
     if (rebuild){ if (this.people) this.people.list = []; if (this.detail) this.detail.update(this.player.pos.x, this.player.pos.z, true); if (this.ground){ this.ground.dispose(); this.ground.build(); } }
-    this.toast('Graphics: ' + q);
+    if (rebuild) this.toast('Graphics: ' + q);
   }
   toast(t, ms){ this.hud.toast(t, ms); }
   setMode(m, keepHud = false){
@@ -73,7 +77,7 @@ export class Game {
   start(){        // from free-roam into the game: stand on the street at the player's spawn (or current explorer position)
     this.audio.start(); this.audio.ambienceOn(); this.audio.ambienceLevel(0.05);
     const s = this.state.s.spawn, p = this.kl.camera.position; const x = this.mode === 'roam' && Math.abs(p.x) < 4000 ? s.x : s.x, z = s.z;
-    this.setMode('walk'); this.player.place(x, z, Math.PI * 0.9); this.hud.setObjective('Press P to open your phone and pick a job'); this.toast('Welcome to KL Life! WASD to walk, drag to look, P for phone', 4000);
+    this.setMode('walk'); this.player.place(x, z, Math.PI * 0.9); this.hud.setObjective(PICK); this.toast(LITE ? 'Welcome to KL Life! Joystick to walk, drag to look, tap 📱 for jobs' : 'Welcome to KL Life! WASD to walk, drag to look, P for phone', 4000);
     if (!this.state.s.tutorial){ this.state.s.tutorial = true; this.state.save(); }
   }
   stop(){ this.cancelJob(); this.setMode('roam'); this.audio.engineOff(); }
@@ -87,13 +91,13 @@ export class Game {
     this.busy = true; this.player.frozen = true;
     this.hud.fadeOut(250).then(() => {
       this.player.place(d.x + d.nx * 2.2, d.z + d.nz * 2.2, Math.atan2(-d.nx, -d.nz));          // 2.2 m from the door, facing it
-      this.player.frozen = false; this.busy = false; this.toast(`Teleported to ${p.name}. Press E to start`, 3500);
+      this.player.frozen = false; this.busy = false; this.toast(`Teleported to ${p.name}. ${LITE ? 'Tap' : 'Press'} E to start`, 3500);
       return this.hud.fadeIn(350);
     });
   }
   setWaypoint(x, z){ this.waypoint = { x, z }; const pp = this.player.pos, walk = this.walkGraph ??= new RoadGraph({ ways: this.roadsForMap }, 'walk'); const r = walk.route(pp.x, pp.z, x, z); if (r){ this.routeInfo = r; this.drawRoute(r.pts); this.hud.setObjective('Following waypoint'); } }
-  cancelJob(){ this.activeJob = null; this.waypoint = null; this.routeInfo = null; this.clearRoute(); this.hud.setObjective('Press P to open your phone and pick a job'); }
-  finishJob(){ this.activeJob = null; this.routeInfo = null; this.clearRoute(); this.hud.setObjective('Shift done! Press P for more jobs'); }
+  cancelJob(){ this.activeJob = null; this.waypoint = null; this.routeInfo = null; this.clearRoute(); this.hud.setObjective(PICK); }
+  finishJob(){ this.activeJob = null; this.routeInfo = null; this.clearRoute(); this.hud.setObjective(LITE ? 'Shift done! Tap 📱 for more jobs' : 'Shift done! Press P for more jobs'); }
   clearRoute(){ if (this.routeLine){ this.kl.scene.remove(this.routeLine); this.routeLine.geometry.dispose(); this.routeLine = null; } }
   // ribbon draped on the real road surface (height above ground + groundAt)
   drawRoute(pts){
@@ -129,7 +133,7 @@ export class Game {
     if (this.phone.open){ this.input.clearEdges(); }
     if (this.mode === 'walk'){
       this.player.update(dt); this.player.updateCamera(dt, this.kl.camera, this.kl.cameraObj);
-      const near = this.interact.update(dt, t); this.hud.setPrompt(near && !this.busy ? `Press E · Enter ${near.job.meta.place.name}` : '');
+      const near = this.interact.update(dt, t); this.hud.setPrompt(near && !this.busy ? `${LITE ? 'Tap' : 'Press'} E · Enter ${near.job.meta.place.name}` : '');
       if (near && !this.busy && this.input.pressed('interact')) this.interact.enter(near);
       this.hud.setCompass(this.player.camYaw);
       if (this.routeInfo && this.activeJob){ const p = this.activeJob.meta.place, d = Math.hypot(p.x - this.player.pos.x, p.z - this.player.pos.z); this.hud.setObjective(`${this.activeJob.meta.icon} ${this.activeJob.meta.place.name} · ${d > 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'}`); }

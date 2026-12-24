@@ -20,6 +20,7 @@ body.game #hud,body.game #mode,body.game #topBtns,body.game #teleport,body.game 
 #gE{right:24px;bottom:150px;width:74px;height:74px}#gRun{right:116px;bottom:44px;width:60px;height:60px}
 #gGas{right:22px;bottom:24px;width:84px;height:110px;border-radius:22px;background:rgba(79,209,139,.55)}#gBrk{right:118px;bottom:24px;width:84px;height:84px;border-radius:22px;background:rgba(255,107,94,.55)}
 #gL{left:22px;bottom:30px;width:80px;height:80px}#gR{left:120px;bottom:30px;width:80px;height:80px}#gHB{left:70px;bottom:124px;width:70px;height:70px}
+@media (max-width:520px){#gObj{max-width:42vw;font-size:12px;padding:8px 12px}#gMoney{font-size:14px;padding:6px 11px}#gToast{bottom:34%;width:max-content;max-width:78vw;text-align:center}}
 .g-ov{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:rgba(5,10,16,.55)}
 #gFade{position:fixed;inset:0;z-index:90;background:#000;opacity:0;pointer-events:none;transition:opacity .45s}
 #gPhone{width:min(380px,96vw);height:min(720px,94vh);background:#0b121b;border-radius:34px;border:5px solid #26303d;box-shadow:0 20px 60px #000a;display:flex;flex-direction:column;overflow:hidden}

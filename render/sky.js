@@ -12,7 +12,11 @@ export const SKY_FRAGMENT = `
     uniform vec3 dayTop, dayHorizon, nightTop, nightHorizon, sunDir, moonDir;
     float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719))) * 43758.5453); }
     ${NOISE}
+    #ifdef LITE
+    float fbm(vec2 p){ return kn(p) * 0.50 + kn(p * 2.3 + 7.1) * 0.30 + kn(p * 6.1 + 3.7) * 0.20; }
+    #else
     float fbm(vec2 p){ return kn(p) * 0.44 + kn(p * 2.03 + 7.1) * 0.25 + kn(p * 4.1 + 3.7) * 0.15 + kn(p * 8.3 + 1.9) * 0.09 + kn(p * 17.0) * 0.07; }
+    #endif
     vec3 disp(vec3 c){ return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2)); }       // uniforms are linear; this shader writes display colour
     void main(){
       vec3 dir = normalize(vDir); float h = clamp(dir.y, 0.0, 1.0);
@@ -25,7 +29,11 @@ export const SKY_FRAGMENT = `
       if (h > 0.015){                                                           // cumulus, sampled on a flat layer so they shrink toward the horizon
         vec2 cp = dir.xz / (h + 0.16) * 1.9 + vec2(uTime * 0.0035, uTime * 0.0012);
         float n = fbm(cp), cover = mix(0.50, 0.30, uStorm), c = smoothstep(cover, cover + 0.15, n) * smoothstep(0.015, 0.14, h);
+        #ifdef LITE
+        float lit = clamp(1.25 - (n - cover) * 1.6, 0.0, 1.0);
+        #else
         float lit = clamp(0.62 + (n - fbm(cp + sunDir.xz * 0.16)) * 3.2, 0.0, 1.0);
+        #endif
         vec3 cl = mix(vec3(0.70, 0.74, 0.79), vec3(1.0, 0.995, 0.98), lit); cl = mix(cl, mix(vec3(0.52, 0.40, 0.50), vec3(1.0, 0.70, 0.50), lit), uDusk); cl = mix(cl, cl * 0.62, uStorm);
         dayCol = mix(dayCol, cl, c * 0.92); nightCol = mix(nightCol, vec3(0.20, 0.17, 0.18), c * 0.45);      // city glow under the clouds
       }
