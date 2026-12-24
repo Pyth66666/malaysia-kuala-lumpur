@@ -23,7 +23,7 @@ async function shift(good, n){
   await page.evaluate(() => { const d = __game.interact.doors.find(d => d.job.meta.id === 'doctor'); __game.acceptJob(d.job); __game.player.place(d.door.x, d.door.z, 0); });
   await sleep(1500); await shot(n + '_0door'); await page.keyboard.press('KeyE'); await sleep(2500); await shot(n + '_1title');
   await page.click('#dStart'); await sleep(800); await shot(n + '_2queue');
-  for (let guard = 0; guard < 80; guard++){
+  for (let guard = 0; guard < 300; guard++){
     const st = await page.evaluate(() => window.__job && window.__job.state()); if (!st || st.over) break;
     if (st.cur){
       const cur = st.cur;
