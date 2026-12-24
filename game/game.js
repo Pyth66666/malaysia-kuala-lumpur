@@ -13,7 +13,6 @@ import { injectCss } from './ui.js';
 import { Street } from './street.js';
 import { GroundLayer } from './ground.js';
 import { BuildingDetail } from './detail.js';
-import { applyRealScale } from './walls.js';
 import { Lod } from './chunks.js';
 import { People } from './people.js';
 import { Weather } from './weather.js';
@@ -43,7 +42,6 @@ export class Game {
       const pl = this.places.find(p => p.id === j.meta.place.osmId); if (pl){ j.meta.place.x = pl.x; j.meta.place.z = pl.z; j.meta.place.outline = pl.o; }
     }
     this.ground = new GroundLayer(this); this.ground.build(); this.setQuality(this.state.s.settings.quality, false);
-    if (!this.kl.wallsFixed && this.kl.walls){ const w = this.kl.walls; applyRealScale(null, null, w.shortGeo, w.tallGeo, w.shortMat, w.tallMat); this.kl.wallsFixed = true; }
     this.detail = await new BuildingDetail(this).load();
     this.lod = new Lod(this); this.lod.build();
     this.people = new People(this).build();
@@ -121,7 +119,7 @@ export class Game {
     if (this.sites) this.sites.update(Math.min(dt, 0.1), !!this.kl.getState().night);
     if (this.weather){ const c = this.mode === 'roam' ? this.kl.camera.position : this.kl.camera.position; this.weather.update(Math.min(dt, 0.1), c.x, c.y, c.z); }
     if (this.people){ this.people.update(Math.min(dt, 0.1), this.mode === 'roam' ? this.kl.camera.position.x : this.player.pos.x, this.mode === 'roam' ? this.kl.camera.position.z : this.player.pos.z); }
-    if (this.lod){ this.lod.update(this.mode === 'roam' ? this.kl.camera.position.x : this.player.pos.x, this.mode === 'roam' ? this.kl.camera.position.z : this.player.pos.z); }
+    if (this.lod){ const c = this.kl.camera.position, far = Math.hypot(c.x - this.player.pos.x, c.z - this.player.pos.z) > 60, p = this.mode === 'roam' || far ? c : this.player.pos; this.lod.update(p.x, p.z, this.mode === 'roam' ? Math.max(0, c.y - this.kl.groundAt(c.x, c.z)) : 0); }
     if (this.detail){ const cx = this.mode === 'roam' ? this.kl.camera.position.x : this.player.pos.x, cz = this.mode === 'roam' ? this.kl.camera.position.z : this.player.pos.z; this.detail.update(cx, cz); this.detail.tick(); }
     this.t = t; if (this.street){ this.street.update(performance.now() / 1000, this.mode === 'roam' ? this.kl.camera.position.x : this.player.pos.x, this.mode === 'roam' ? this.kl.camera.position.z : this.player.pos.z); }
     if (this.mode === 'roam') return false;

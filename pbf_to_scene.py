@@ -9,7 +9,7 @@ import json, math, zlib, osmium as o
 from array import array
 
 LAT0, LON0 = 3.1578, 101.7117  # KLCC (Petronas Towers) origin
-BBOX = (3.1280, 101.6750, 3.1700, 101.7150)
+BBOX = (3.1280, 101.6750, 3.1700, 101.7320)
 
 def mpl(lat): return 111132.92 - 559.82*math.cos(2*math.radians(lat)) + 1.175*math.cos(4*math.radians(lat))
 def mplon(lat): return 111412.84*math.cos(math.radians(lat)) - 93.5*math.cos(3*math.radians(lat))
@@ -246,7 +246,7 @@ class KLHandler(o.SimpleHandler):
 
 print("Pass 1: collecting ways & assembling areas…")
 h = KLHandler()
-h.apply_file("data/malaysia-singapore-brunei.osm.pbf", locations=True)
+h.apply_file("data/kl.osm.pbf", locations=True)
 print("pass 1 done")
 
 # ---- write binary + meta ----

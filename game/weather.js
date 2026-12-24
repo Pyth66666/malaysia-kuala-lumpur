@@ -30,7 +30,7 @@ roughnessFactor = mix(roughnessFactor, 0.06 + 0.1 * (1.0 - pud), wetK);`)
           .replace('#include <color_fragment>', `#include <color_fragment>
 { float pw = smoothstep(0.52, 0.66, wn(vWP.xz * 0.23) * 0.65 + wn(vWP.xz * 0.9) * 0.35); diffuseColor.rgb *= 1.0 - uWet * (0.32 + 0.3 * pw); }`);
       };
-      m.customProgramCacheKey = (() => { const o = m.customProgramCacheKey; return () => (o ? o.call(m) : '') + 'wet'; })(); m.envMapIntensity = 0.0; m.needsUpdate = true; this.mats.push(m);
+      m.customProgramCacheKey = (() => { const o = m.customProgramCacheKey; return () => (o ? o.call(m) : '') + 'wet'; })(); m.needsUpdate = true; this.mats.push(m);
     }
     this.ripples = null; console.log('[weather] built, wet materials:', this.mats.length); return this;
   }
@@ -63,10 +63,10 @@ roughnessFactor = mix(roughnessFactor, 0.06 + 0.1 * (1.0 - pud), wetK);`)
       this.rain.geometry.setDrawRange(0, n * 2); pos.needsUpdate = true; this.rain.material.opacity = 0.55 * k;
       // storm look: darker, cooler, closer fog
       if (!this.saveEnv){ this.saveEnv = { fog: sc.fog.clone(), expo: kl.renderer.toneMappingExposure }; }
-      const night = !!kl.getState().night; sc.fog.near = THREE.MathUtils.lerp(night ? 900 : 1500, 120, k); sc.fog.far = THREE.MathUtils.lerp(night ? 5200 : 6500, 1400, k);
+      const night = !!kl.getState().night; sc.fog.near = THREE.MathUtils.lerp((night ? kl.NIGHT : kl.DAY).fogNear, 120, k); sc.fog.far = THREE.MathUtils.lerp((night ? kl.NIGHT : kl.DAY).fogFar, 1400, k);
       sc.fog.color.lerp(new THREE.Color(night ? 0x14181f : 0x7d8791), Math.min(1, k * 0.08));
       this.nextFlash -= dt; if (this.nextFlash < 0){ this.flash = 1; this.nextFlash = 7 + Math.random() * 14; if (this.sound) this.g.audio.noise(1.2, 90, 0.35); } this.flash = Math.max(0, this.flash - dt * 4);
       const amb = sc.getObjectByProperty('isAmbientLight', true); if (amb && this.flash > 0) amb.intensity += this.flash * 1.2 * dt * 8 * 0;
-    } else if (this.saveEnv){ const night = !!kl.getState().night; sc.fog.near = night ? 900 : 1500; sc.fog.far = night ? 5200 : 6500; this.saveEnv = null; }
+    } else if (this.saveEnv){ const night = !!kl.getState().night; sc.fog.near = (night ? kl.NIGHT : kl.DAY).fogNear; sc.fog.far = (night ? kl.NIGHT : kl.DAY).fogFar; this.saveEnv = null; }
   }
 }

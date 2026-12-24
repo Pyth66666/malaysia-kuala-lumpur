@@ -6,7 +6,7 @@ Item: {id, t: building tag, h, mh (min_height), lv, rf (roof shape), rc (roof co
 import json, math, os, sys
 import osmium as o
 LAT0, LON0 = 3.1578, 101.7117
-BBOX = (3.1280, 101.6750, 3.1700, 101.7150)
+BBOX = (3.1280, 101.6750, 3.1700, 101.7320)
 def mpl(lat): return 111132.92 - 559.82*math.cos(2*math.radians(lat)) + 1.175*math.cos(4*math.radians(lat))
 def mplon(lat): return 111412.84*math.cos(math.radians(lat)) - 93.5*math.cos(3*math.radians(lat))
 MLAT, MLON = mpl(LAT0), mplon(LAT0)
@@ -44,7 +44,7 @@ class H(o.SimpleHandler):
         for k, src in (('rf', 'roof:shape'), ('rc', 'roof:colour'), ('c', 'building:colour'), ('n', 'name'), ('am', 'amenity'), ('sh', 'shop'), ('rl', 'religion'), ('rm', 'roof:material')):
             if t.get(src): d[k] = t.get(src)
         s.out.append(d)
-h = H(); h.apply_file(os.path.join(os.path.dirname(__file__), '..', 'data', 'malaysia-singapore-brunei.osm.pbf'), locations=True)
+h = H(); h.apply_file(os.path.join(os.path.dirname(__file__), '..', 'data', 'kl.osm.pbf'), locations=True)
 from collections import Counter
 print('buildings', len(h.out), Counter(d['t'] for d in h.out).most_common(14), 'parts', sum(1 for d in h.out if d.get('part')))
 out = os.path.join(os.path.dirname(__file__), '..', 'data', 'kl_buildings.json')

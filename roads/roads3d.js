@@ -9,7 +9,8 @@
 //  * tunnels are not drawn
 import * as THREE from 'three';
 
-const ROAD_COL = { big: [0.40, 0.40, 0.43], small: [0.60, 0.60, 0.62] };
+const ROAD_COL = { big: [1.0, 1.0, 1.02], small: [1.18, 1.17, 1.14], foot: [2.3, 2.16, 1.92] };   // tint of the scanned asphalt; footpaths are pale concrete
+const FOOT = new Set(['footway', 'path', 'pedestrian', 'steps', 'cycleway', 'track', 'corridor']);
 const MAJOR = new Set(['motorway', 'trunk', 'primary', 'secondary', 'motorway_link', 'trunk_link', 'primary_link', 'secondary_link']);
 const C_DECK = [0.60, 0.59, 0.56], C_SOFFIT = [0.36, 0.36, 0.35], C_PARAPET = [0.78, 0.77, 0.73], C_PIER = [0.55, 0.54, 0.51], C_WALL = [0.62, 0.58, 0.52];
 
@@ -38,7 +39,7 @@ export function buildRoads3D(R){
       const cos = Math.max(0.5, x * b[0] + z * b[1]);   // miter length, capped at 2x
       nx[i] = x / cos; nz[i] = z / cos;
     }
-    const col = (MAJOR.has(hw) || w.w >= 10) ? ROAD_COL.big : ROAD_COL.small;
+    const col = FOOT.has(hw) ? ROAD_COL.foot : (MAJOR.has(hw) || w.w >= 10) ? ROAD_COL.big : ROAD_COL.small;
     const Lp = i => [P[2 * i] + nx[i] * half, P[2 * i + 1] + nz[i] * half];
     const Rp = i => [P[2 * i] - nx[i] * half, P[2 * i + 1] - nz[i] * half];
     for (let i = 0; i < n - 1; i++){
@@ -76,9 +77,8 @@ export function buildRoads3D(R){
     }
 
     // ---- piers along the elevated stretches -----------------------------------------------------
-    if (!Y) continue;
     let acc = 16;
-    for (let i = 0; i < n - 1; i++){
+    for (let i = 0; Y && i < n - 1; i++){
       const x0 = P[2 * i], z0 = P[2 * i + 1], x1 = P[2 * i + 2], z1 = P[2 * i + 3];
       const L = Math.hypot(x1 - x0, z1 - z0); if (L < 0.01) continue;
       const ux = (x1 - x0) / L, uz = (z1 - z0) / L;
@@ -100,7 +100,7 @@ export function buildRoads3D(R){
       acc = (acc + L) % 32;
     }
 
-    if (MAJOR.has(hw) && w.w >= 5){
+    if ((MAJOR.has(hw) || hw === 'tertiary') && w.w >= 5){            // roads with lane lines, lamps and traffic
       const flat = []; for (let i = 0; i < n; i++) flat.push(P[2 * i], -P[2 * i + 1]);   // legacy format: (x, north)
       centers.push(flat); centersH.push(Y ? Array.from(Y) : null); centersInfo.push({ w: w.w, oneway: !!w.o, hw });
     }

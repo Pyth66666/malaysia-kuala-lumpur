@@ -1,0 +1,86 @@
+// The land itself. OSM leaves most ground untagged, so what covers it is worked out from what is near: paving beside roads
+// and buildings, tropical grass everywhere else. Beyond the mapped area the land continues as hazy suburb and forest.
+import * as THREE from 'three';
+import { canvas, canvasTex, rng, scan, NOISE } from './util.js';
+
+const VARY = sh => {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP;${NOISE}`);
+};
+
+// 0 = paved, 255 = planted, painted once from the road and building outlines
+export function coverMask(ways, buildings, box, water = []){
+  const S = 2048, W = box.maxX - box.minX, D = box.maxZ - box.minZ, k = S / Math.max(W, D), c = canvas(S), g = c.getContext('2d', { willReadFrequently: true }), X = x => (x - box.minX) * k, Z = z => (z - box.minZ) * k;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, S, S); g.strokeStyle = g.fillStyle = '#000'; g.lineJoin = g.lineCap = 'round';
+  const foot = { footway: 1, path: 1, steps: 1, cycleway: 1, track: 1, pedestrian: 1 };
+  for (const w of ways){ if (w.t) continue; g.lineWidth = ((w.w || 5) + (foot[w.h] ? 1 : w.h === 'service' ? 5 : 8.5)) * k; g.beginPath(); for (let i = 0; i < w.p.length; i += 2) g.lineTo(X(w.p[i]), Z(w.p[i + 1])); g.stroke(); }
+  for (const b of buildings){ g.lineWidth = (b.area > 900 ? 11 : 6) * k; g.beginPath(); for (const [x, z] of b.ring) g.lineTo(X(x), Z(z)); g.closePath(); g.fill(); g.stroke(); }
+  g.lineWidth = 5 * k; for (let i = 0; i < water.length; i += 9){ g.beginPath(); for (let v = 0; v < 9; v += 3) g.lineTo(X(water[i + v]), Z(water[i + v + 2])); g.closePath(); g.fill(); g.stroke(); }      // nothing grows in the lakes and rivers
+  const s = canvas(S / 4), q = s.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(c, 0, 0, S / 4, S / 4); g.globalAlpha = .55; g.imageSmoothingEnabled = true; g.drawImage(s, 0, 0, S, S); g.globalAlpha = 1;       // soften the edges a little
+  const px = g.getImageData(0, 0, S, S).data, t = new THREE.CanvasTexture(c); t.flipY = false; t.anisotropy = 4;
+  return { tex: t, k: k / S, planted: (x, z) => { const i = X(x) | 0, j = Z(z) | 0; return i < 0 || j < 0 || i >= S || j >= S ? 0 : px[(j * S + i) * 4] / 255; } };
+}
+
+export function groundMaterial(mask, box){
+  const m = new THREE.MeshStandardMaterial({ map: scan('concrete_pavement_col'), roughness: .96 }); m.name = 'land';
+  m.onBeforeCompile = sh => {
+    VARY(sh); Object.assign(sh.uniforms, { tLawn: { value: scan('lawn_col') }, tMask: { value: mask.tex }, uBox: { value: new THREE.Vector3(box.minX, box.minZ, mask.k) } });
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tLawn, tMask; uniform vec3 uBox;').replace('#include <map_fragment>', `
+vec2 wp = vWP.xz; float n1 = kn(wp / 37.0), n2 = kn(wp / 9.0), n3 = kn(wp / 2.1);
+float green = texture2D(tMask, (wp - uBox.xy) * uBox.z).r; green = smoothstep(0.38, 0.62, green + (n2 - 0.5) * 0.35 + (n3 - 0.5) * 0.12);
+vec3 pave = texture2D(map, wp / 5.2).rgb; pave = mix(vec3(dot(pave, vec3(0.333))), pave, 0.45) * 1.75; pave *= 0.68 + 0.42 * n1 + 0.14 * (n2 - 0.5); pave *= 1.0 - 0.28 * smoothstep(0.6, 0.85, kn(wp / 4.6 + 31.0));
+vec3 lawn = mix(texture2D(tLawn, wp / 4.3).rgb, texture2D(tLawn, wp.yx / 17.0).rgb, 0.45) * mix(vec3(0.74, 0.72, 0.66), vec3(1.10, 0.98, 0.98), n1 * 0.6 + n2 * 0.4);
+diffuseColor.rgb *= mix(pave, lawn, green);`);
+  };
+  m.customProgramCacheKey = () => 'kl-land'; return m;
+}
+export function lawnMaterial(){
+  const m = new THREE.MeshStandardMaterial({ map: scan('lawn_col'), roughness: .97, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.name = 'lawn';
+  m.onBeforeCompile = sh => { VARY(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+vec2 wp = vWP.xz; float n1 = kn(wp / 33.0), n2 = kn(wp / 7.0); diffuseColor.rgb *= mix(texture2D(map, wp / 3.6).rgb, texture2D(map, wp.yx / 15.0).rgb, 0.4) * mix(vec3(0.84, 0.80, 0.74), vec3(1.18, 1.05, 1.02), n1 * 0.6 + n2 * 0.4);`); };
+  m.customProgramCacheKey = () => 'kl-lawn'; return m;
+}
+// Scanned asphalt with tyre-polished lanes, oil and repairs varied in world space. `scale` keeps big roads darker.
+export function asphaltMaterial(){
+  const m = new THREE.MeshStandardMaterial({ map: scan('asphalt_02_col'), normalMap: scan('asphalt_02_nor', false), normalScale: new THREE.Vector2(.8, .8), roughness: .88, vertexColors: true, side: THREE.DoubleSide }); m.name = 'asphalt';
+  m.onBeforeCompile = sh => { VARY(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+{ vec2 wp = vWP.xz; vec3 t2 = texture2D(map, vec2(wp.x * 0.61 - wp.y * 0.79, wp.x * 0.79 + wp.y * 0.61) / 11.3).rgb; float mx = smoothstep(0.35, 0.65, kn(wp / 6.1 + 17.0)); diffuseColor.rgb = mix(diffuseColor.rgb, t2 * vColor, mx); vec3 avg = texture2D(map, vMapUv, 7.0).rgb * vColor; diffuseColor.rgb = max(diffuseColor.rgb, avg * 0.66);      // the scan has one strong crack: soften it so it does not repeat down the road
+  float path = smoothstep(1.7, 2.0, vColor.r); diffuseColor.rgb = mix(diffuseColor.rgb, avg * (0.94 + 0.12 * kn(wp * 1.7)) * (1.0 - 0.10 * step(0.965, fract((wp.x + wp.y * 0.37) / 2.4))), path);
+  float a = kn(wp / 23.0), b = kn(wp / 5.3), c = kn(wp / 1.1 + 9.0); diffuseColor.rgb *= (0.66 + 0.42 * a + 0.20 * (b - 0.5)) * (1.0 - 0.22 * smoothstep(0.74, 0.86, b) - 0.10 * smoothstep(0.7, 0.9, c)); }`); };
+  m.customProgramCacheKey = () => 'kl-asphalt'; return m;
+}
+export function pavingMaterial(color = 0xffffff){
+  const m = new THREE.MeshStandardMaterial({ map: scan('concrete_pavement_col'), color, roughness: .94, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.name = 'paving';
+  m.onBeforeCompile = sh => { VARY(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+vec2 wp = vWP.xz; vec3 t = texture2D(map, wp / 3.4).rgb; t = mix(vec3(dot(t, vec3(0.333))), t, 0.5); diffuseColor.rgb *= t * (1.55 + 0.5 * kn(wp / 19.0)) * (1.0 - 0.2 * smoothstep(0.62, 0.85, kn(wp / 3.1)));`); };
+  m.customProgramCacheKey = () => 'kl-paving'; return m;
+}
+// Brown-green river water (the Klang carries silt) with small moving ripples; reflections come from the environment map.
+export function waterMaterial(){
+  const m = new THREE.MeshStandardMaterial({ color: 0x4b5a45, roughness: .09, metalness: .05, envMapIntensity: 1.15, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); m.name = 'water'; m.userData.time = { value: 0 };
+  m.onBeforeCompile = sh => { VARY(sh); sh.uniforms.uWT = m.userData.time; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uWT;')
+    .replace('#include <normal_fragment_maps>', `
+vec2 wp = vWP.xz; float d = 0.35, fade = 1.0 / (1.0 + length(vViewPosition) * 0.012);
+#define WV(p) (kn((p) * 0.9 + vec2(uWT * 0.5, uWT * 0.2)) * 0.6 + kn((p) * 2.3 - vec2(uWT * 0.4, uWT * 0.6)) * 0.4)
+float w0 = WV(wp), wx = WV(wp + vec2(d, 0.0)), wz = WV(wp + vec2(0.0, d)); normal = normalize((viewMatrix * vec4(normalize(vec3((w0 - wx) * 0.5 * fade, 1.0, (w0 - wz) * 0.5 * fade)), 0.0)).xyz);`)
+    .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.75 + 0.5 * kn(vWP.xz / 27.0);'); };
+  m.customProgramCacheKey = () => 'kl-water'; return m;
+}
+
+// Land outside the map: a coarse ring out to 8.5 km that carries the edge heights outward and rises into the Titiwangsa
+// foothills in the north-east. Rooftops and tree cover are a painted texture: nothing here is a real mapped building.
+export function hinterland(box, groundAt){
+  const c = canvas(1024), g = c.getContext('2d'), R = rng(404); g.fillStyle = '#4c6236'; g.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 5200; i++){ const v = R(); g.fillStyle = `rgba(${44 + v * 40 | 0},${66 + v * 42 | 0},${30 + v * 20 | 0},.75)`; g.beginPath(); g.arc(R() * 1024, R() * 1024, 3 + R() * 9, 0, 7); g.fill(); }
+  for (let b = 0; b < 95; b++){ const x = R() * 1024, y = R() * 1024, a = R() * 3.14; g.save(); g.translate(x, y); g.rotate(a); g.strokeStyle = '#8b8a84'; g.lineWidth = 2; for (let r = -3; r <= 3; r++){ g.beginPath(); g.moveTo(-46, r * 13 - 5); g.lineTo(46, r * 13 - 5); g.stroke(); for (let q = -44; q < 44; q += 5.2){ if (R() < .16) continue; g.fillStyle = ['#a5664c', '#b57a5c', '#8f5a48', '#bdb8ac', '#d8d4c8', '#9b8f84'][R() * 6 | 0]; g.fillRect(q, r * 13, 4.2, 6); } } g.restore(); }
+  // the same suburbs by night: scattered house and street lights
+  const e = canvas(1024), k = e.getContext('2d'); k.fillStyle = '#000'; k.fillRect(0, 0, 1024, 1024); for (let i = 0; i < 5200; i++){ const v = R(); k.fillStyle = v < .75 ? `rgba(255,190,110,${.25 + R() * .75})` : `rgba(215,230,255,${.25 + R() * .6})`; k.fillRect(R() * 1024, R() * 1024, 1.6, 1.6); }
+  const t = canvasTex(c), n = 72, E = 8400, cx = (box.minX + box.maxX) / 2, cz = (box.minZ + box.maxZ) / 2, geo = new THREE.PlaneGeometry(E * 2, E * 2, n, n).rotateX(-Math.PI / 2).translate(cx, 0, cz), p = geo.getAttribute('position'), uv = geo.getAttribute('uv');
+  const hn = (x, z) => Math.sin(x * .0011 + 2) * Math.cos(z * .0013) * .5 + Math.sin(x * .0031 + z * .0021) * .3 + Math.sin(z * .0057 - x * .0043) * .2;
+  for (let i = 0; i < p.count; i++){
+    const x = p.getX(i), z = p.getZ(i), dx = Math.max(box.minX - x, 0, x - box.maxX), dz = Math.max(box.minZ - z, 0, z - box.maxZ), d = Math.hypot(dx, dz), ne = Math.max(0, ((x - cx) - (z - cz)) / (Math.hypot(x - cx, z - cz) || 1)) / 1.42;
+    const far = Math.min(1, d / 5200); p.setY(i, groundAt(x, z) * (1 - far * .6) - (d > 0 ? 1.5 : 14) + far * far * (24 + 26 * hn(x, z)) + Math.pow(Math.max(0, ne - .25) / .75, 1.4) * Math.pow(Math.max(0, far - .35) / .65, 1.6) * (430 + 210 * hn(x * 1.7, z * 1.7)));
+    uv.setXY(i, x / 1150, z / 1150);
+  }
+  geo.computeVertexNormals(); const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: t, roughness: 1, emissive: 0xffffff, emissiveMap: canvasTex(e), emissiveIntensity: 0 })); m.material.userData.night = 1.6; m.name = 'Hinterland'; m.userData.noDrape = true; m.receiveShadow = false; return m;
+}

@@ -1,3 +1,15 @@
+# Update, 2026-12-24: render rebuild
+
+The city is now drawn by the modules in `render/` (see "Rendering" in `README.md`); `game/walls.js` and the procedural textures
+in `index.html` are gone. Points that will bite if missed:
+- **Data tools read `data/kl.osm.pbf`**, a small cut made once by `tools/make_clip.py`. The map now reaches lon 101.732 (TRX, Ampang).
+- **`groundAt()` equals the drawn ground mesh** (20 m grid). Flat shapes must go through `conform()` or they sink into slopes.
+- **Merging geometry:** expand the index first (`toNonIndexed`). Skipping that is what scrambled the old building details.
+- **Double-sided ground pieces must be wound upward** (`faceUp`), or they render dark.
+- **`__kl.buildingInfo(x, z)`** gives base, top, height and box of the building with a corner there. `null` = replaced by a landmark.
+- The hidden or background browser tab is throttled to about 1 fps. Time frames with `readPixels`, not the fps counter.
+- Deploying needs the new `data/kl_scene.bin` and `data/kl_terrain.bin` force-added on `gh-pages`.
+
 # Handoff: KL 3D — street racing game (in progress)
 
 Read this first, then `README.md`. Written 2026-11-28 by the previous agent (Claude).

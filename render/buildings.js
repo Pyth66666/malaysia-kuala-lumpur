@@ -1,0 +1,253 @@
+// Every ordinary building in the city, rebuilt from the OSM footprints in kl_scene.bin.
+//
+// The scene file stores each building as wall quads followed by roof triangles, so the buildings can be recovered one by
+// one. Each then gets a facade style, a paint colour, windows that fit its walls exactly, a shopfront floor where it is
+// low-rise, and either a tiled gable roof or a flat concrete one. References: photos of Jalan Petaling, Jalan Tun Tan Cheng
+// Lock and Jalan Sultan Ismail (Wikimedia Commons).
+//
+// 82 % of the footprints have no height in OSM (the scene file gives them a flat 10 m). Those get 2 to 4 storeys instead,
+// similar within a block. Every height that OSM does record is kept exactly.
+import * as THREE from 'three';
+import { canvas, canvasTex, hash1, hash2, lin, rng, scan, NOISE } from './util.js';
+
+const PAINT = ['#efe6d0', '#f2efe6', '#e6ddc6', '#dcdad2', '#f0ead8', '#d9a95a', '#e4c2b2', '#b9cbd0', '#c5d2bd', '#c4835f', '#e6cc82', '#efe9dc', '#cfc8b8'];
+const STYLE = {
+  // bay and floor sizes in metres; `paint` is the colour range for the walls (or the tint of the glass)
+  shop:    { bay: 2.9, floor: 3.3, paint: PAINT },
+  low:     { bay: 3.6, floor: 3.6, paint: ['#e9e4d6', '#dedbd2', '#d3cdbf', '#efece4', '#c9c8c2', '#e2d3b4', '#c7b196'] },
+  condo:   { bay: 3.4, floor: 3.1, paint: ['#f1ede3', '#e9dcc0', '#e4c8ab', '#d5d5d0', '#f5f3ee', '#dfd2bd', '#cdbfa8'] },
+  ribbon:  { bay: 3.0, floor: 3.8, paint: ['#e9e5da', '#d6c7ab', '#c2c4c3', '#b08f6c', '#f0eee8', '#a9a8a2', '#cbb79a'] },
+  curtain: { bay: 3.0, floor: 4.0, paint: ['#c4d2d8', '#9fbad0', '#c9a672', '#93a1aa', '#b4c9c2', '#e2e9eb', '#a7b8c6', '#8595a2'] },
+  front:   { bay: 2.9, floor: 3.6, paint: ['#ffffff'] },
+};
+
+const SIGN = ['KEDAI JAYA', 'MEI HOE 美和', 'RESTORAN SERI', 'KLINIK AMAN', 'KIM SENG 金成', 'FARMASI KITA', 'KOPITIAM 茶室', 'DOBI MAWAR', 'EMAS WAH LEE', 'KEDAI BUKU', 'SIN FATT 新发', 'SALUN AYU', 'HARDWARE HUAT', 'NASI KANDAR', 'OPTIK CAHAYA', 'TAI HING 大兴'];   // invented names
+// ---- facade textures: 4 bays x 4 floors, albedo + (roughness, metalness) + bump + a glass mask ---------------------------
+function facade(style){
+  const N = 4, S = 128, W = N * S, K = style === 'front' ? 2 : 1, c = canvas(W * K), o = canvas(W), b = canvas(W), e = canvas(W), g = c.getContext('2d'), r = o.getContext('2d'), h = b.getContext('2d'), m = e.getContext('2d'), R = rng(style.length * 977 + style.charCodeAt(0));
+  g.scale(K, K);
+  const all = (col, rough, height) => { g.fillStyle = col; g.fillRect(0, 0, W, W); r.fillStyle = rough; r.fillRect(0, 0, W, W); h.fillStyle = height; h.fillRect(0, 0, W, W); m.fillStyle = '#000'; m.fillRect(0, 0, W, W); };
+  const box = (x, y, w, d, col, rough, height) => { g.fillStyle = col; g.fillRect(x, y, w, d); if (rough){ r.fillStyle = rough; r.fillRect(x, y, w, d); } if (height){ h.fillStyle = height; h.fillRect(x, y, w, d); } };
+  const WALL = 'rgb(0,225,0)', GLASS = 'rgb(0,22,150)', FRAME = 'rgb(0,110,90)';
+  const glass = (x, y, w, d, top, bot) => { const gr = g.createLinearGradient(0, y, 0, y + d); gr.addColorStop(0, top); gr.addColorStop(1, bot); g.fillStyle = gr; g.fillRect(x, y, w, d); r.fillStyle = GLASS; r.fillRect(x, y, w, d); h.fillStyle = '#4a4a4a'; h.fillRect(x, y, w, d); m.fillStyle = '#fff'; m.fillRect(x, y, w, d); };
+  const shade = (x, y, w, d, a) => { g.fillStyle = `rgba(20,16,12,${a})`; g.fillRect(x, y, w, d); };
+
+  if (style === 'shop'){
+    all('#f6f4ef', WALL, '#a0a0a0');
+    for (let f = 0; f < N; f++) for (let k = 0; k < N; k++){
+      const x = k * S, y = f * S, t = (k + f * 3) % 4;                      // tall casement pairs, timber shutters, or an arched head
+      box(x, y + S - 9, S, 9, '#e2ddd0', WALL, '#d0d0d0'); shade(x, y, S, 5, .28);
+      const wx = x + 30, ww = 68, wy = y + 30, wh = 72;
+      box(wx - 7, wy - 9, ww + 14, wh + 17, '#fbfaf6', WALL, '#c4c4c4');
+      if (t === 1){ g.fillStyle = '#fbfaf6'; g.beginPath(); g.ellipse(wx + ww / 2, wy - 6, ww / 2 + 7, 17, 0, Math.PI, 0); g.fill(); }
+      glass(wx, wy, ww, wh, '#4c5a62', '#20282d'); shade(wx, wy, ww, 9, .5);
+      if (t === 2){ for (const q of [0, ww / 2 + 1]){ box(wx + q, wy, ww / 2 - 1, wh, '#6f7d68', 'rgb(0,190,0)', '#8a8a8a'); m.fillStyle = '#000'; m.fillRect(wx + q, wy, ww / 2 - 1, wh); for (let l = 4; l < wh; l += 6) shade(wx + q + 4, wy + l, ww / 2 - 9, 2, .35); } }
+      else { for (const q of [0, 1, 2, 3]) box(wx + q * ww / 3 - 2, wy, 4, wh, '#e9e6dc', FRAME, '#9a9a9a'); box(wx, wy + wh * .33, ww, 4, '#e9e6dc', FRAME, '#9a9a9a'); }
+      box(wx - 10, wy + wh + 5, ww + 20, 7, '#ddd7c8', WALL, '#e0e0e0'); shade(wx - 8, wy + wh + 12, ww + 16, 5, .25);
+    }
+  } else if (style === 'low'){
+    all('#f1efea', WALL, '#a0a0a0');
+    for (let f = 0; f < N; f++) for (let k = 0; k < N; k++){
+      const x = k * S, y = f * S; box(x, y, S, 12, '#dcd9d1', WALL, '#d8d8d8'); shade(x, y + 12, S, 7, .35);
+      glass(x + 8, y + 36, S - 16, 56, '#5a6a74', '#29343b'); shade(x + 8, y + 36, S - 16, 8, .45);
+      for (const q of [8, 45, 82, S - 12]) box(x + q, y + 36, 4, 56, '#c9cac8', FRAME, '#9a9a9a');
+      box(x + 4, y + 92, S - 8, 6, '#d8d4ca', WALL, '#dedede'); shade(x + 6, y + 98, S - 12, 5, .22);
+      if (R() < .35){ box(x + 50, y + 102, 30, 17, '#d9d9d4', 'rgb(0,140,60)', '#ffffff'); shade(x + 54, y + 105, 13, 11, .5); shade(x + 50, y + 119, 30, 4, .4); }   // wall-mounted air conditioner
+    }
+  } else if (style === 'condo'){
+    all('#f4f2ed', WALL, '#a8a8a8');
+    for (let f = 0; f < N; f++) for (let k = 0; k < N; k++){
+      const x = k * S, y = f * S;
+      if (k % 2 === 0){                                                      // recessed balcony with a rail
+        shade(x + 10, y + 10, S - 20, S - 22, .62); glass(x + 20, y + 26, S - 40, S - 44, '#48565e', '#1c2429');
+        box(x + S / 2 - 2, y + 26, 4, S - 44, '#d0d0cc', FRAME, '#707070'); h.fillStyle = '#202020'; h.fillRect(x + 10, y + 10, S - 20, 16);
+        box(x + 6, y + S - 46, S - 12, 5, '#e9e7e1', FRAME, '#f0f0f0'); for (let q = 12; q < S - 10; q += 9) box(x + q, y + S - 42, 3, 30, '#dfdcd4', FRAME, '#e0e0e0');
+        box(x + 2, y + S - 13, S - 4, 13, '#efece5', WALL, '#ffffff');
+      } else {                                                               // bedroom window
+        glass(x + 34, y + 34, 60, 56, '#56656d', '#262f35'); shade(x + 34, y + 34, 60, 8, .5); box(x + 62, y + 34, 4, 56, '#dedcd6', FRAME, '#9a9a9a');
+        box(x + 28, y + 90, 72, 6, '#e6e3db', WALL, '#dcdcdc'); if (R() < .6){ box(x + 48, y + 101, 30, 17, '#dcdcd8', 'rgb(0,140,60)', '#fff'); shade(x + 52, y + 104, 13, 11, .45); }
+        box(x, y + S - 5, S, 5, '#e2dfd7', WALL, '#cfcfcf');
+      }
+    }
+  } else if (style === 'ribbon'){
+    all('#efede8', 'rgb(0,170,0)', '#b0b0b0');
+    for (let f = 0; f < N; f++){ const y = f * S; glass(0, y + 44, W, 66, '#52636e', '#222c33'); shade(0, y + 44, W, 10, .55); shade(0, y + 110, W, 4, .3); box(0, y + 20, W, 2, '#d6d3cb');
+      for (let k = 0; k < N * 2; k++) box(k * S / 2 - 2, y + 44, 4, 66, '#8e9598', FRAME, '#8c8c8c'); }
+    for (let k = 0; k < N; k++) box(k * S - 6, 0, 12, W, '#e6e3dc', WALL, '#e8e8e8');
+  } else if (style === 'curtain'){
+    all('#b9c2c7', FRAME, '#808080');
+    for (let f = 0; f < N; f++) for (let k = 0; k < N * 2; k++){
+      const x = k * S / 2, y = f * S, v = R() * 26 | 0;
+      glass(x + 2, y + 5, S / 2 - 4, S - 32, `rgb(${168 + v},${186 + v},${198 + v})`, `rgb(${118 + v},${138 + v},${152 + v})`);
+      box(x + 2, y + S - 25, S / 2 - 4, 22, `rgb(${150 + v},${164 + v},${172 + v})`, 'rgb(0,60,120)', '#606060');
+      box(x - 1, y, 3, S, '#d3d9dc', FRAME, '#d8d8d8');
+    }
+    for (let f = 0; f < N; f++){ box(0, f * S + S - 28, W, 3, '#cdd3d6', FRAME, '#c8c8c8'); box(0, f * S, W, 4, '#cdd3d6', FRAME, '#c8c8c8'); }
+  } else {                                                                  // street-level shopfronts; one row, four kinds
+    all('#d8d2c5', WALL, '#a0a0a0');
+    const boards = ['#7c2320', '#1f4d6b', '#d7a02a', '#2f5b3a', '#e9e4d8', '#83302b', '#33393f', '#c8571f'];
+    for (let f = 0; f < N; f++) for (let k = 0; k < N; k++){
+      const x = k * S, y = f * S, t = (k * 3 + f * 5) % 7; shade(x, y, S, S, .06);
+      box(x + 4, y + 8, S - 8, 26, boards[(k * 5 + f * 3) % 8], 'rgb(0,120,20)', '#e8e8e8'); { const pale = '#e9e4d8 #d7a02a'.includes(boards[(k * 5 + f * 3) % 8]); g.fillStyle = pale ? '#7a1712' : '#fff3d6'; g.font = `bold ${S * .125 | 0}px 'Segoe UI', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(SIGN[f * N + k], x + S / 2, y + 21.5, S - 18); }
+      shade(x + 4, y + 34, S - 8, 8, .5);
+      if (t < 2){ box(x + 8, y + 42, S - 16, S - 46, t ? '#8f9698' : '#a49a86', 'rgb(0,110,150)', '#707070'); for (let l = 46; l < S - 6; l += 5) shade(x + 8, y + l, S - 16, 2, .3); }       // roller shutter
+      else { glass(x + 8, y + 42, S - 16, S - 48, '#4e4a40', '#1d1a16'); for (let q = 0; q < 14; q++){ g.fillStyle = `hsla(${20 + R() * 40},${12 + R() * 22}%,${40 + R() * 34}%,.34)`; g.fillRect(x + 12 + R() * (S - 34), y + 60 + R() * 48, 5 + R() * 12, 5 + R() * 10); }
+        for (const q of [8, 46, 82, S - 12]) box(x + q, y + 42, 4, S - 48, '#b9b6ab', FRAME, '#9a9a9a'); }
+      box(x - 6, y, 12, S, '#e4dfd2', WALL, '#ffffff');
+    }
+  }
+  // fine paint and dirt variation
+  for (let i = 0; i < 5000; i++){ g.fillStyle = R() < .5 ? 'rgba(60,50,38,.05)' : 'rgba(255,255,255,.05)'; g.fillRect(R() * W, R() * W, 1 + R() * 3, 1 + R() * 7); }
+  return { map: canvasTex(c), orm: canvasTex(o, false), bump: canvasTex(b, false), mask: canvasTex(e, false), N };
+}
+
+export function facadeMaterial(style){
+  const T = facade(style), glassy = style === 'curtain';
+  const m = new THREE.MeshStandardMaterial({ map: T.map, roughnessMap: T.orm, metalnessMap: T.orm, roughness: 1, metalness: 1, bumpMap: T.bump, bumpScale: style === 'curtain' ? .6 : 2.2, emissiveMap: T.mask, emissive: 0xffffff, emissiveIntensity: 0, vertexColors: true, envMapIntensity: glassy ? 1.5 : 1.1 });
+  m.name = 'facade_' + style; m.userData.night = style === 'front' ? .85 : glassy ? .5 : .55;
+  const lit = { shop: .32, low: .3, condo: .42, ribbon: .3, curtain: .34, front: .7 }[style];
+  m.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aInfo;\nvarying vec3 vInfo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vInfo;${NOISE}`)
+      // each window is its own cell: glass brightness, curtains and lights differ from pane to pane, so the tile never repeats
+      .replace('#include <color_fragment>', `#include <color_fragment>
+vec2 cellP = vMapUv * ${T.N.toFixed(1)}; vec2 cellI = floor(cellP); float cellFade = 1.0 - smoothstep(0.35, 0.9, max(fwidth(cellP.x), fwidth(cellP.y)));
+float cellH = kh(cellI + vInfo.x * 517.0); float gMask = texture2D(emissiveMap, vMapUv).r;
+diffuseColor.rgb *= mix(1.0, mix(0.95, 0.62 + 0.75 * cellH, cellFade), gMask);
+${glassy ? '' : `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.59, 0.52) * (0.55 + 0.45 * cellH), gMask * cellFade * step(0.72, fract(cellH * 7.3)) * step(fract(cellP.y), 0.7));`}
+float metres = vInfo.y, below = vInfo.z - vInfo.y;
+float streak = kn(vec2(cellP.x * 5.0 + vInfo.x * 90.0, metres * 0.22)) * 0.6 + kn(vec2(cellP.x * 1.3, metres * 0.11 + vInfo.x * 31.0)) * 0.4;
+float dirt = smoothstep(0.42, 0.95, streak) * ${glassy ? '0.10' : '0.42'} * (0.45 + 0.55 * exp(-below * 0.25)) * (1.0 - gMask * 0.8);
+diffuseColor.rgb *= mix(vec3(1.0), vec3(0.50, 0.46, 0.40), dirt);
+diffuseColor.rgb *= 0.62 + 0.38 * smoothstep(-0.2, 3.2, metres);`)
+      .replace('#include <emissivemap_fragment>', `
+float on = mix(${lit.toFixed(2)}, step(1.0 - ${lit.toFixed(2)}, fract(cellH * 13.7)), cellFade);
+vec3 lamp = mix(vec3(1.0, 0.72, 0.42), vec3(0.86, 0.93, 1.0), step(${glassy ? '0.35' : '0.72'}, fract(cellH * 31.1)));
+vec2 pane = fract(cellP); float inside = mix(1.0, (0.50 + 0.50 * smoothstep(0.0, 0.9, pane.y)) * (0.72 + 0.42 * kn(pane * vec2(7.0, 5.0) + cellH * 91.0)), cellFade);      // ceiling light falls off toward the floor, over furniture and goods
+totalEmissiveRadiance *= gMask * on * lamp * inside * (0.30 + 0.70 * fract(cellH * 5.1));`);
+  };
+  m.customProgramCacheKey = () => 'kl-facade-' + style;
+  return m;
+}
+
+export function roofMaterials(){
+  const flat = new THREE.MeshStandardMaterial({ map: scan('concrete_floor_worn_001_col'), bumpMap: null, vertexColors: true, roughness: .95 }); flat.name = 'roof_flat'; flat.color.setScalar(3.4);
+  flat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRP = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRP;${NOISE}`).replace('#include <color_fragment>', `#include <color_fragment>
+float st = kn(vRP.xz * 0.21) * 0.6 + kn(vRP.xz * 0.9) * 0.4; diffuseColor.rgb *= mix(vec3(0.70, 0.68, 0.63), vec3(1.05), smoothstep(0.15, 0.8, st));`);
+  };
+  flat.customProgramCacheKey = () => 'kl-roof-flat';
+  // sun-bleached: less saturated and lighter than the scan, with darker weathered patches
+  const tile = new THREE.MeshStandardMaterial({ map: scan('clay_roof_tiles_02_col'), normalMap: scan('clay_roof_tiles_02_nor', false), vertexColors: true, roughness: .9, side: THREE.DoubleSide }); tile.name = 'roof_tile';
+  tile.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRP = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRP;${NOISE}`).replace('#include <map_fragment>', `#include <map_fragment>
+diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.4, 0.4, 0.2))), diffuseColor.rgb, 0.62) * 1.7 + 0.012;
+diffuseColor.rgb *= mix(vec3(0.58, 0.60, 0.60), vec3(1.0), smoothstep(0.22, 0.66, kn(vRP.xz * 0.35) * 0.6 + kn(vRP.xz * 1.7) * 0.4));`);
+  };
+  tile.customProgramCacheKey = () => 'kl-roof-tile';
+  return { flat, tile };
+}
+
+// ---- footprints ---------------------------------------------------------------------------------------------------------
+// Recover buildings from the triangle soup: consecutive wall quads whose edges join up, then that building's roof triangles.
+export function parseBuildings(B, C){
+  const out = []; let cur = null, inRoof = false; const n = B.length / 9;
+  const start = o => { cur = { ring: [[B[o], B[o + 2]]], h: 0, roof: [], glass: C[o + 2] >= C[o], tri0: o / 9 }; out.push(cur); inRoof = false; };
+  for (let t = 0; t < n; t++){
+    const o = t * 9, y0 = B[o + 1], y1 = B[o + 4], y2 = B[o + 7];
+    if (y0 === y1 && y1 === y2 && y0 > .01){ if (cur){ inRoof = true; cur.roof.push(t); cur.h = Math.max(cur.h, y0); } continue; }
+    if (!(y0 < .01 && y1 < .01)) continue;                                   // second triangle of a wall quad
+    const last = cur && cur.ring[cur.ring.length - 1];
+    if (!cur || inRoof || Math.abs(last[0] - B[o]) > .02 || Math.abs(last[1] - B[o + 2]) > .02) start(o);
+    cur.ring.push([B[o + 3], B[o + 5]]); cur.h = Math.max(cur.h, y2);
+  }
+  return out;
+}
+// smallest rectangle around a ring, tested along each of its edges
+export function obb(r){
+  let best = null;
+  for (let i = 0; i < r.length - 1; i++){
+    const dx = r[i + 1][0] - r[i][0], dz = r[i + 1][1] - r[i][1], L = Math.hypot(dx, dz); if (L < 1) continue; const ux = dx / L, uz = dz / L;
+    let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (const [x, z] of r){ const a = x * ux + z * uz, b = -x * uz + z * ux; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); }
+    const area = (a1 - a0) * (b1 - b0); if (!best || area < best.area) best = { area, ux, uz, a0, a1, b0, b1 };
+  }
+  if (!best) return null; const { ux, uz, a0, a1, b0, b1 } = best, am = (a0 + a1) / 2, bm = (b0 + b1) / 2;
+  let o = { cx: am * ux - bm * uz, cz: am * uz + bm * ux, ux, uz, w: a1 - a0, d: b1 - b0, area: best.area }; if (o.d > o.w) o = { ...o, ux: -uz, uz: ux, w: o.d, d: o.w }; return o;       // w is always the long side
+}
+
+class Buf {
+  constructor(){ this.p = []; this.n = []; this.u = []; this.c = []; this.i = []; }
+  // quad a-b along the wall, from height y0 to y1, facing (nx, nz)
+  wall(ax, az, bx, bz, y0, y1, nx, nz, u0, u1, v0, v1, col, seed, base, top){
+    const P = [[ax, y0, az, u1, v0], [bx, y0, bz, u0, v0], [bx, y1, bz, u0, v1], [ax, y1, az, u1, v1]];           // seen from outside, b is on the left
+    for (const k of [0, 2, 1, 0, 3, 2]){ const q = P[k]; this.p.push(q[0], q[1], q[2]); this.n.push(nx, 0, nz); this.u.push(q[3], q[4]); this.c.push(col[0], col[1], col[2]); this.i.push(seed, q[1] - base, top - base); }
+  }
+  tri(a, b, c, ua, ub, uc, col){
+    let nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), ny = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L;
+    if (ny < 0){ [b, c] = [c, b]; [ub, uc] = [uc, ub]; nx = -nx; ny = -ny; nz = -nz; }
+    for (const [q, u] of [[a, ua], [b, ub], [c, uc]]){ this.p.push(...q); this.n.push(nx, ny, nz); this.u.push(...u); this.c.push(col[0], col[1], col[2]); }
+  }
+  mesh(mat){
+    if (!this.p.length) return null; const g = new THREE.BufferGeometry(), F = (a, k) => new THREE.BufferAttribute(new Float32Array(a), k);
+    g.setAttribute('position', F(this.p, 3)); g.setAttribute('normal', F(this.n, 3)); g.setAttribute('uv', F(this.u, 2)); g.setAttribute('color', F(this.c, 3)); if (this.i.length) g.setAttribute('aInfo', F(this.i, 3));
+    const m = new THREE.Mesh(g, mat); m.name = mat.name; m.castShadow = m.receiveShadow = true; m.userData.noDrape = true; return m;
+  }
+}
+const TILE = ['#e8d6cc', '#d8b9a8', '#c9a898', '#b8aca4', '#a89f98', '#f0dfd2', '#9aa0a2'].map(lin), FLAT = ['#b9b6ae', '#a5a39c', '#c9c6bd', '#8f8e89', '#b3aa9b', '#9ca19c'].map(lin), WHITE = [1, 1, 1];
+
+export function buildCity(s, groundAt){
+  const B = s.buildings, list = parseBuildings(B, s.buildings_c), bufs = {}, roofF = new Buf(), roofT = new Buf(), at = new Map(); for (const k in STYLE) bufs[k] = new Buf();
+  const kept = [], stats = { buildings: list.length, gables: 0, guessed: 0 };
+  for (const b of list){
+    const r = b.ring; if (r.length < 4) continue; let a2 = 0; for (let i = 0; i < r.length - 1; i++) a2 += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1];
+    const area = Math.abs(a2) / 2, sg = a2 > 0 ? 1 : -1, H = hash2(r[0][0], r[0][1]), block = hash1(Math.floor(r[0][0] / 70) * 7919 + Math.floor(r[0][1] / 70) * 104729);
+    let h = b.h; if (h === 10){ stats.guessed++; const fl = area > 1500 ? 3 : 2 + (block > .3) + (block > .8 && H > .4); h = +(fl * 3.4 + .4 + H * .7).toFixed(2); }
+    // the scene file is also the collision and minimap data, so write the new height back
+    if (h !== b.h){ for (let t = b.tri0, e = b.roof.length ? b.roof[b.roof.length - 1] : b.tri0 + (r.length - 1) * 2 - 1; t <= e; t++) for (const k of [1, 4, 7]) if (B[t * 9 + k] === b.h) B[t * 9 + k] = h; }
+    let lo = 1e9, hi = -1e9; for (const [x, z] of r){ const g = groundAt(x, z); lo = Math.min(lo, g); hi = Math.max(hi, g); }
+    const base = Math.min(hi, lo + 3), top = base + h, box = obb(r); if (!box) continue; const rect = area / box.area;
+    const style = b.glass ? (H < .55 ? 'curtain' : H < .85 ? 'ribbon' : 'condo') : h > 24 ? (H < .62 ? 'condo' : 'ribbon') : area < 900 ? 'shop' : 'low', S = STYLE[style];
+    const paint = lin(S.paint[Math.floor(hash1(H * 1e9) * S.paint.length)]), street = h > 5.5 && h < 90 && area > 60, fh = street ? S === STYLE.shop ? 3.5 : 4 : 0;
+    kept.push({ ring: r, area }); const info = { base, top, h, style, box, rect, area, gable: false }; for (const [x, z] of r) at.set(Math.round(x * 2) + ',' + Math.round(z * 2), info);
+    for (let i = 0; i < r.length - 1; i++){
+      const [ax, az] = r[i], [bx, bz] = r[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < .05) continue; const nx = (bz - az) / L * sg, nz = -(bx - ax) / L * sg;
+      if (base - lo > .1){ const [pa, pb] = sg > 0 ? [r[i], r[i + 1]] : [r[i + 1], r[i]]; bufs[style].wall(...pa, ...pb, lo - .6, base, nx, nz, .002, .002, .03, .035, paint, H, base, top); }   // plinth on sloping sites
+      // terraces are split into shop-lots about 6 m wide, each with its own paint
+      const units = style === 'shop' && L > 9 ? Math.round(L / 6.2) : 1, floors = Math.max(1, Math.round((h - fh) / S.floor));
+      for (let q = 0; q < units; q++){
+        const t0 = q / units, t1 = (q + 1) / units, x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0, x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1, l = L / units;
+        const H2 = units > 1 ? hash2(x0 + z1, z0) : H, col = units > 1 ? lin(PAINT[Math.floor(H2 * PAINT.length)]) : paint, bays = l < 1.7 ? 0 : Math.max(1, Math.round(l / S.bay)), u0 = Math.floor(H2 * 8);
+        const [pa, pb] = sg > 0 ? [[x0, z0], [x1, z1]] : [[x1, z1], [x0, z0]];                                 // keep a common winding
+        if (fh){ const vb = Math.floor(H2 * 4); bufs.front.wall(...pa, ...pb, base - .02, base + fh, nx, nz, u0 / 4, (u0 + bays) / 4, vb / 4, (vb + 1) / 4, WHITE, H2, base, top); }
+        const yb = base + fh, vb = 0;
+        bufs[style].wall(...pa, ...pb, yb, top, nx, nz, u0 / 4, (u0 + bays) / 4, vb / 4, floors / 4, col, H2, base, top);
+      }
+    }
+    // ---- roof: tiled gable on small rectangular low-rise, otherwise flat concrete with a parapet lip
+    const gable = rect > .8 && h < 16 && box.d > 3.5 && box.d < 24 && area > 35 && area < 1600 && !b.glass && hash1(H * 7e8) < (area < 500 ? .78 : .45);
+    if (gable){
+      info.gable = true; stats.gables++;
+      // a single deep shop-lot has its ridge parallel to the street (across the narrow side); a row has it along its length
+      let { cx, cz, ux, uz, w, d } = box; if (w / d > 2 && d < 9){ [ux, uz] = [-uz, ux]; [w, d] = [d, w]; }
+      const rise = Math.min(4.2, d * .26), e = .55, hw = w / 2 + .15, hd = d / 2 + e, ye = top - e * rise / (d / 2), yr = top + rise, col = TILE[Math.floor(hash1(block * 1e9 + (H * 3 | 0)) * TILE.length)], sl = Math.hypot(hd, yr - ye);
+      const P = (a, c, y) => [cx + ux * a - uz * c, y, cz + uz * a + ux * c], U = (a, v) => [a / 2.4, v / 2.4];
+      for (const k of [-1, 1]){ const A = P(-hw, hd * k, ye), Bq = P(hw, hd * k, ye), Cq = P(hw, 0, yr), D = P(-hw, 0, yr); roofT.tri(A, Bq, Cq, U(-hw, 0), U(hw, 0), U(hw, sl), col); roofT.tri(A, Cq, D, U(-hw, 0), U(hw, sl), U(-hw, sl), col); }
+      for (const k of [-1, 1]){ const a = P(w / 2 * k, -d / 2, top), c = P(w / 2 * k, d / 2, top), m = P(w / 2 * k, 0, yr - .12), nx = ux * k, nz = uz * k, bf = bufs[style], seed = H, pts = (c[2] - a[2]) * nx - (c[0] - a[0]) * nz > 0 ? [a, m, c] : [a, c, m];        // plastered gable end
+        for (const q of pts){ bf.p.push(...q); bf.n.push(nx, 0, nz); bf.u.push(.002, .03); bf.c.push(...paint); bf.i.push(seed, q[1] - base, h); } }
+    }
+    const fc = FLAT[Math.floor(hash1(H * 5e8) * FLAT.length)];
+    for (const t of b.roof){ const o = t * 9, q = [0, 3, 6].map(k => [B[o + k], top - (gable ? .1 : 0), B[o + k + 2]]); roofF.tri(...q, ...q.map(v => [v[0] / 5, v[2] / 5]), fc); }
+    if (!gable && h > 5 && area > 220) for (let i = 0; i < r.length - 1; i++){                                 // parapet, 0.9 m high, seen from both sides
+      const [ax, az] = r[i], [bx, bz] = r[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 3) continue; const nx = (bz - az) / L * sg, nz = -(bx - ax) / L * sg, [pa, pb] = sg > 0 ? [[ax, az], [bx, bz]] : [[bx, bz], [ax, az]];
+      bufs[style].wall(...pa, ...pb, top, top + .9, nx, nz, .002, .002, .03, .035, paint, H, base, top); const k = .25; bufs[style].wall(pb[0] - nx * k, pb[1] - nz * k, pa[0] - nx * k, pa[1] - nz * k, top, top + .9, -nx, -nz, .002, .002, .03, .035, paint, H, base, top);
+      const c0 = [pa[0], top + .9, pa[1]], c1 = [pb[0], top + .9, pb[1]], c2 = [pb[0] - nx * k, top + .9, pb[1] - nz * k], c3 = [pa[0] - nx * k, top + .9, pa[1] - nz * k]; roofF.tri(c0, c1, c2, [0, 0], [1, 0], [1, .1], fc); roofF.tri(c0, c2, c3, [0, 0], [1, .1], [0, .1], fc);
+    }
+  }
+  const RM = roofMaterials(), walls = []; for (const k in bufs){ const m = bufs[k].mesh(facadeMaterial(k)); if (m) walls.push(m); }
+  const roofs = [roofF.mesh(RM.flat), roofT.mesh(RM.tile)].filter(Boolean); stats.triangles = [...walls, ...roofs].reduce((a, m) => a + m.geometry.getAttribute('position').count / 3, 0);
+  // building at (or within half a metre of) a footprint corner
+  const infoAt = (x, z) => { const X = Math.round(x * 2), Z = Math.round(z * 2); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++){ const v = at.get((X + i) + ',' + (Z + j)); if (v) return v; } return null; };
+  return { walls, roofs, infoAt, stats, list: kept };
+}
