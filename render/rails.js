@@ -1,7 +1,7 @@
 // KL's rail lines at their real level (data/kl_rails.json): the monorail on its concrete beam, LRT and MRT viaducts, KTM
 // tracks on the ground. Tunnels are not drawn. Stations and trains ride at the height of the line.
 import * as THREE from 'three';
-import { canvas, canvasTex, faceUp } from './util.js';
+import { canvas, canvasTex, faceUp, Grow } from './util.js';
 
 const UP = { monorail: 9.5, light_rail: 9, subway: 11, rail: 7.5 };
 // join ways that share an end into long chains, then give every 10 m sample a smooth height
@@ -37,7 +37,7 @@ function livery(kind){                                  // side of one carriage:
 
 export function buildRails(data, places, groundAt){
   const group = new THREE.Group(); group.name = 'Railways'; group.userData.noDrape = true;
-  const conc = [], steel = [], bed = [], C = chains(data.lines, groundAt), quad = (o, a, b, c, d) => o.push(...a, ...b, ...c, ...a, ...c, ...d);
+  const conc = new Grow(), steel = new Grow(), bed = new Grow(), C = chains(data.lines, groundAt), quad = (o, a, b, c, d) => o.quad(a, b, c, d);
   const at = (p, off, dy) => [p.x + p.nx * off, p.y + dy, p.z + p.nz * off];
   // extrude a cross-section [[offset, height], ...] along two samples
   const sweep = (o, p, q, sec) => { for (let i = 0; i < sec.length; i++){ const a = sec[i], b = sec[(i + 1) % sec.length]; quad(o, at(p, a[0], a[1]), at(q, a[0], a[1]), at(q, b[0], b[1]), at(p, b[0], b[1])); } };
@@ -49,12 +49,12 @@ export function buildRails(data, places, groundAt){
     else { for (const o of [-.72, .72]) sweep(steel, p, q, RAIL(o)); if (high) sweep(conc, p, q, DECK); else quad(bed, at(p, -2.1, -.16), at(q, -2.1, -.16), at(q, 2.1, -.16), at(p, 2.1, -.16)); }
     if (high && i % 3 === 1){ const under = p.y - (c.t === 'monorail' ? 1.5 : 1.7); post(p.x, p.z, p.g - .5, under, c.t === 'monorail' ? .55 : .85); if (c.t !== 'monorail') sweep(conc, { ...p, y: under, x: p.x - p.nz * .8, z: p.z + p.nx * .8 }, { ...p, y: under, x: p.x + p.nz * .8, z: p.z - p.nx * .8 }, [[-1.9, 0], [1.9, 0], [.9, -1.1], [-.9, -1.1]]); }
   }
-  const mesh = (P, mat, name, cast) => { if (!P.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); if (name === 'bed') faceUp(g); else g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.name = 'Rail_' + name; m.castShadow = cast; m.receiveShadow = true; m.userData.noDrape = true; group.add(m); };
+  const mesh = (P, mat, name, cast) => { if (!P.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P.done(), 3)); if (name === 'bed') faceUp(g); else g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.name = 'Rail_' + name; m.castShadow = cast; m.receiveShadow = true; m.userData.noDrape = true; group.add(m); };
   const cm = new THREE.MeshStandardMaterial({ color: 0xa9a69d, roughness: .9, side: THREE.DoubleSide });
   mesh(conc, cm, 'viaduct', true); mesh(steel, new THREE.MeshStandardMaterial({ color: 0x8c8f93, roughness: .35, metalness: .85, side: THREE.DoubleSide }), 'steel', false); mesh(bed, new THREE.MeshStandardMaterial({ color: 0x6f685c, roughness: 1, side: THREE.DoubleSide }), 'bed', false);
 
   // ---- stations: platforms and a curved canopy, aligned to the line they are on
-  const seen = [], slab = [], roof = [];
+  const seen = [], slab = new Grow(), roof = new Grow();
   for (const p of places.filter(p => p.k === 'station')){
     let best = null; for (const c of C) for (const q of c.S){ const d = Math.hypot(q.x - p.x, q.z - p.z); if (q.show && d < 45 && (!best || d < best.d)) best = { d, q, c }; }
     if (!best || seen.some(s => Math.hypot(s.x - best.q.x, s.z - best.q.z) < 110)) continue; const { q, c } = best; seen.push(q); const half = c.t === 'monorail' ? 27 : 45, dx = q.nz, dz = -q.nx, E = s => ({ ...q, x: q.x + dx * s, z: q.z + dz * s });

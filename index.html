@@ -134,22 +134,23 @@ import { buildJamek, JAMEK } from './landmarks/jamek.js';
 import { buildX106, X106 } from './landmarks/x106.js';
 import { buildRoads3D } from './roads/roads3d.js';
 import { DAY, NIGHT, SKY_FRAGMENT, environment } from './render/sky.js';
-import { conform, faceUp } from './render/util.js';
+import { conform, faceUp, LITE } from './render/util.js';
 import { buildCity } from './render/buildings.js';
 import { coverMask, groundMaterial, lawnMaterial, asphaltMaterial, pavingMaterial, waterMaterial, hinterland } from './render/ground.js';
 import { Foliage } from './render/foliage.js';
 import { saloon, bus } from './render/vehicles.js';
+import { Governor } from './render/governor.js';
 import { buildRails } from './render/rails.js';
 const landmarkRigs = [];   // detailed landmark models: {setNight(on), update(t)}
 
 // ================= renderer =================
-const renderer = new THREE.WebGLRenderer({antialias:true});
+const renderer = new THREE.WebGLRenderer({antialias: true, powerPreference: 'high-performance'});
 window.renderer = renderer;  // expose for debugging (renderer.info.render.calls)
 renderer.setSize(innerWidth, innerHeight);
 const IS_TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-renderer.setPixelRatio(Math.min(devicePixelRatio, IS_TOUCH ? 1.5 : 2));   // phones: fewer pixels = smooth fps
+renderer.setPixelRatio(Math.min(devicePixelRatio, LITE ? 1.25 : 2));   // phones: fewer pixels = smooth fps
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = LITE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 document.body.appendChild(renderer.domElement);
@@ -208,46 +209,31 @@ scene.environment = envMap;
 const winMats = [];   // facades whose windows light up at night
 
 // ================= load city =================
+// Every data file starts downloading at once; each is parsed a single time and shared with the game.
+const getJson = f => fetch(`./data/${f}.json`).then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); });
+const DATA = { roads: getJson('kl_roads'), places: getJson('kl_places'), rails: getJson('kl_rails'), woods: getJson('kl_woods') };
+for (const p of Object.values(DATA)) p.catch(() => {});      // handled where they are used
+const step = t => new Promise(r => { document.getElementById('loading').textContent = t; setTimeout(r, 0); });      // let the page draw its progress
+// data/kl_city.bin (tools/pack_city.py): outlines, land areas and terrain, unpacked to the triangle lists the page works with
 async function loadScene(){
-  const loading = document.getElementById('loading');
-  function setProgress(pct, msg){
-    loading.textContent = msg || `Loading Kuala Lumpur… ${pct}%`;
+  const res = await fetch('./data/kl_city.bin'); if (!res.ok) throw new Error('city data not found');
+  const reader = res.body.getReader(), parts = [], total = 2.9e6; let got = 0;
+  for (;;){ const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.byteLength; document.getElementById('loading').textContent = `Loading Kuala Lumpur… ${Math.min(99, Math.round(got / total * 100))}%`; }
+  const buf = new Uint8Array(got); let p = 0; for (const c of parts){ buf.set(c, p); p += c.byteLength; }
+  const hl = new DataView(buf.buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + hl))), T = { uint16: Uint16Array, uint32: Uint32Array, int16: Int16Array, int32: Int32Array };
+  const A = k => new T[head[k][0]](buf.buffer, 4 + hl + head[k][1], head[k][2]), num = A('num'), hgt = A('hgt'), nroof = A('nroof'), dx = A('dx'), dz = A('dz'), roof = A('roof');
+  let tris = 0; for (let b = 0; b < num.length; b++) tris += (num[b] - 1) * 2 + nroof[b];
+  const B = new Float32Array(tris * 9), glass = new Uint8Array(tris); let o = 0, i = 0, k = 0, x = 0, z = 0;
+  for (let b = 0; b < num.length; b++){
+    const n = num[b], X = new Float64Array(n), Z = new Float64Array(n), h = (hgt[b] >> 1) / 100, g = hgt[b] & 1; for (let c = 0; c < n; c++, i++){ x += dx[i]; z += dz[i]; X[c] = x / 100; Z[c] = z / 100; }
+    glass.fill(g, o / 9, o / 9 + (n - 1) * 2 + nroof[b]);
+    for (let c = 0; c + 1 < n; c++){ B.set([X[c], 0, Z[c], X[c+1], 0, Z[c+1], X[c+1], h, Z[c+1], X[c], 0, Z[c], X[c+1], h, Z[c+1], X[c], h, Z[c]], o); o += 18; }
+    for (let t = 0; t < nroof[b]; t++, k += 3){ B.set([X[roof[k]], h, Z[roof[k]], X[roof[k+1]], h, Z[roof[k+1]], X[roof[k+2]], h, Z[roof[k+2]]], o); o += 9; }
   }
-  setProgress(0);
-  try {
-    const metaRes = await fetch('./data/kl_scene_meta.json');
-    if (!metaRes.ok) throw new Error('scene binary meta not found');
-    const meta = await metaRes.json();
-    const binRes = await fetch('./data/kl_scene.bin');
-    if (!binRes.ok) throw new Error('scene binary not found');
-    // uncompressed size from the meta (Content-Length is the gzip size when the host compresses)
-    const total = Math.max(0, ...Object.values(meta.arrays || {}).map(a => a.byteOffset + a.byteLength))
-                  || parseInt(binRes.headers.get('Content-Length') || '0', 10);
-    const reader = binRes.body.getReader();
-    const chunks = []; let loaded = 0;
-    while (true){
-      const {done, value} = await reader.read();
-      if (done) break;
-      chunks.push(value); loaded += value.byteLength;
-      if (total) setProgress(Math.round(loaded / total * 100));
-    }
-    const buf = new Uint8Array(loaded); let pos = 0;
-    for (const c of chunks){ buf.set(c, pos); pos += c.byteLength; }
-    const buffer = buf.buffer;
-    const s = {};
-    for (const k of ['centers','rails','stations']){
-      s[k] = (meta.polylines && meta.polylines[k]) || [];
-    }
-    for (const [key, info] of Object.entries(meta.arrays || {})){
-      s[key] = new Float32Array(buffer, info.byteOffset, info.byteLength / 4);
-    }
-    return s;
-  } catch (err){
-    // fall back to legacy JSON
-    const res = await fetch('./data/kl_scene.json');
-    if (!res.ok) throw err;
-    return await res.json();
-  }
+  const s = { buildings: B, glass, centers: [] };
+  for (const f of ['green', 'water', 'bare', 'paved']){ const d = A(f), r = new Float32Array(d.length / 2 * 3), y = { green: .05, water: -.6, bare: .04, paved: .14 }[f]; let X = 0, Z = 0; for (let v = 0; v < d.length / 2; v++){ X += d[v*2]; Z += d[v*2+1]; r[v*3] = X / 100; r[v*3+1] = y; r[v*3+2] = Z / 100; } s[f] = r; }
+  const { grid } = head, d = A('terrain'), H = new Float32Array(d.length); let first = 0; for (let j = 0; j < grid.nz; j++){ let v = first; for (let q = 0; q < grid.nx; q++){ v += d[j * grid.nx + q]; if (!q) first = v; H[j * grid.nx + q] = v / 100; } } s.terrain = { ...grid, h: H };
+  return s;
 }
 const s = await loadScene();
 const city = new THREE.Group(); city.name = 'KualaLumpur';
@@ -288,7 +274,7 @@ const city = new THREE.Group(); city.name = 'KualaLumpur';
     }
     return false;
   };
-  const B = Float32Array.from(s.buildings), C = Float32Array.from(s.buildings_c), n = B.length / 9;
+  const B = s.buildings, C = s.glass, n = B.length / 9;
   const keep = new Uint8Array(n); let kept = 0;
   for (let t = 0; t < n; t++){
     const o = t * 9, cx = (B[o] + B[o+3] + B[o+6]) / 3, cz = (B[o+2] + B[o+5] + B[o+8]) / 3;
@@ -302,21 +288,17 @@ const city = new THREE.Group(); city.name = 'KualaLumpur';
     if (!drop){ keep[t] = 1; kept++; }
   }
   if (kept < n){
-    const nb = new Float32Array(kept * 9), nc = new Float32Array(kept * 9);
-    for (let t = 0, k = 0; t < n; t++) if (keep[t]){ nb.set(B.subarray(t * 9, t * 9 + 9), k); nc.set(C.subarray(t * 9, t * 9 + 9), k); k += 9; }
-    s.buildings = nb; s.buildings_c = nc;
+    const nb = new Float32Array(kept * 9), nc = new Uint8Array(kept);
+    for (let t = 0, k = 0; t < n; t++) if (keep[t]){ nb.set(B.subarray(t * 9, t * 9 + 9), k * 9); nc[k++] = C[t]; }
+    s.buildings = nb; s.glass = nc;
   }
   console.info(`landmarks: replaced ${n - kept} OSM building triangles with detailed models`);
 }
 
 // ---- terrain: bare-ground heights from the Copernicus GLO-30 DEM (tools/make_terrain.py) -----
 // Scene y = metres relative to the ground at KLCC. Without the files the city stays flat.
-const TERRAIN = await (async () => {
-  try {
-    const meta = await (await fetch('./data/kl_terrain.json')).json();
-    const r = await fetch('./data/' + meta.binary);
-    if (!r.ok) throw new Error('terrain grid missing');
-    const src = new Float32Array(await r.arrayBuffer()), { minX, minZ, step, nx, nz } = meta;
+const TERRAIN = (() => {
+    const meta = s.terrain, src = meta.h, { minX, minZ, step, nx, nz } = meta;
     // resample to the 20 m grid of the visible ground mesh, so whatever is placed with groundAt() touches it exactly
     const S = 20, X = Math.floor((nx - 1) * step / S) + 1, Z = Math.floor((nz - 1) * step / S) + 1, h = new Float32Array(X * Z);
     for (let j = 0; j < Z; j++) for (let i = 0; i < X; i++){
@@ -324,7 +306,6 @@ const TERRAIN = await (async () => {
       h[j * X + i] = (src[o] * (1 - fi) + src[o + 1] * fi) * (1 - fj) + (src[o + nx] * (1 - fi) + src[o + nx + 1] * fi) * fj;
     }
     return { ...meta, step: S, nx: X, nz: Z, h };
-  } catch (e){ console.warn('terrain: flat ground (' + e.message + ')'); return null; }
 })();
 function groundAt(x, z){
   if (!TERRAIN) return 0;
@@ -361,15 +342,15 @@ const GRID = TERRAIN ? { x: TERRAIN.minX, z: TERRAIN.minZ, s: 20 } : { x: 0, z: 
 // 3D road network (bridges, stacked flyovers, ramps, tunnels) replaces the flat road ribbons when present
 let roads3d = null, roadWays = [];
 try {
-  const r = await fetch('./data/kl_roads.json');
-  if (r.ok){
-    const J = await r.json(); roadWays = J.ways; roads3d = buildRoads3D(J);
+  {
+    const J = await DATA.roads; roadWays = J.ways; roads3d = buildRoads3D(J);
     s.roads = roads3d.roads; s.roads_c = roads3d.roads_c; s.centers = roads3d.centers;
     console.info('roads3d:', roads3d.stats.elevatedKm, 'km elevated,', roads3d.stats.piers, 'piers');
   }
 } catch (e){ console.warn('roads3d unavailable, using flat roads', e); }
 
 // --- buildings: facades, shopfronts and roofs rebuilt per footprint (render/buildings.js) ---
+await step('Building the city…');
 const built = buildCity(s, groundAt);
 console.info('buildings:', JSON.stringify(built.stats));
 city.add(...built.walls, ...built.roofs); winMats.push(...built.walls.map(m => m.material));
@@ -497,7 +478,7 @@ function scatterTrees(){
   const out = [], pos = s.green, n = pos.length / 9, areas = new Float64Array(n), R = (() => { let a = 4242; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; })();
   const clear = (x, z, r) => { for (const [a, b] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) if (buildingHeightAt(x + a, z + b) > 0.5) return false; return true; };
   let total = 0; for (let t = 0; t < n; t++){ const o = t * 9; total += Math.abs((pos[o+3]-pos[o])*(pos[o+8]-pos[o+2]) - (pos[o+6]-pos[o])*(pos[o+5]-pos[o+2])) / 2; areas[t] = total; }
-  const nPark = Math.min(7000, total / 260);
+  const nPark = Math.min(LITE ? 4000 : 7000, total / 260);
   for (let i = 0; i < nPark; i++){
     const pick = R() * total; let lo = 0, hi = n - 1; while (lo < hi){ const mid = (lo + hi) >> 1; areas[mid] < pick ? lo = mid + 1 : hi = mid; }
     const o = lo * 9; let u = R(), v = R(); if (u + v > 1){ u = 1 - u; v = 1 - v; }
@@ -510,14 +491,14 @@ function scatterTrees(){
     const p = w.p, xs = p.filter((_, i) => !(i % 2)), zs = p.filter((_, i) => i % 2), inside = (x, z) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i+1] > z) !== (p[j+1] > z) && x < (p[j] - p[i]) * (z - p[i+1]) / (p[j+1] - p[i+1]) + p[i]) c = !c; return c; };
     for (let x = Math.max(BOUNDS.minX, Math.min(...xs)); x < Math.min(BOUNDS.maxX, Math.max(...xs)); x += 9) for (let z = Math.max(BOUNDS.minZ, Math.min(...zs)); z < Math.min(BOUNDS.maxZ, Math.max(...zs)); z += 9){ const px = x + R() * 8, pz = z + R() * 8; if (inside(px, pz) && cover.planted(px, pz) > 0.55 && clear(px, pz, 3)) out.push([px, groundAt(px, pz), pz, 'rain', 0.95 + R() * 0.8]); }
   }
-  for (let x = LANDB.minX; x < LANDB.maxX; x += 19) for (let z = LANDB.minZ; z < LANDB.maxZ; z += 19){
+  for (let x = LANDB.minX; x < LANDB.maxX; x += LITE ? 26 : 19) for (let z = LANDB.minZ; z < LANDB.maxZ; z += LITE ? 26 : 19){
     const px = x + R() * 17, pz = z + R() * 17, d = cover.planted(px, pz); if (d < 0.75 || R() > (px > BOUNDS.minX + 150 && px < BOUNDS.maxX - 150 && pz > BOUNDS.minZ + 150 && pz < BOUNDS.maxZ - 150 ? 0.34 : 0.05) || !clear(px, pz, 4)) continue;
     out.push([px, groundAt(px, pz), pz, 'rain', 0.7 + R() * 0.75]);
   }
   for (const [x, z] of MERDEKA_TREES) out.push([x, groundAt(x, z), z, 'rain', 0.8 + R() * 0.35]);   // mapped one by one in OSM
   return out;
 }
-const WOODS = await fetch('./data/kl_woods.json').then(r => r.json()).then(j => j.woods).catch(() => []);
+const WOODS = await DATA.woods.then(j => j.woods).catch(() => []);
 const foliage = new Foliage(scene);   // filled later, once the collision grid exists
 
 // ================= traffic (instanced cars) =================
@@ -546,7 +527,7 @@ function bake(parts){
 }
 const cars = [];
 const carParent = new THREE.Group(); carParent.name = 'Traffic';
-const MAX_CARS = IS_TOUCH ? 160 : 260;
+const MAX_CARS = LITE ? 110 : 260;
 const carColors = [0xf2f2f0, 0x22252a, 0xa9adb3, 0xe9e9e6, 0x8c1f28, 0x63676d, 0x24405e, 0xcfd2d6, 0x17181b, 0x7d2f2a, 0xf0f0ee, 0x4b5a66];   // mostly white, silver and black, as on KL roads
 const wheelMat = new THREE.MeshStandardMaterial({color:0x141416, roughness:0.9});
 const glassMat = new THREE.MeshStandardMaterial({color:0x14191d, roughness:0.06, metalness:0.2, envMapIntensity:1.3});
@@ -554,7 +535,7 @@ const headlightMat = new THREE.MeshStandardMaterial({color:0xfff6d8, emissive:0x
 const taillightMat = new THREE.MeshStandardMaterial({color:0x55080a, emissive:0xff2a1a, emissiveIntensity:0});
 
 const { body: carBodyGeo, glass: glassGeo, wheels: wheelGeoB, head: hlGeo, tail: tlGeo } = saloon();
-const bodyMat = new THREE.MeshPhysicalMaterial({color:0xffffff, roughness:0.42, metalness:0.35, clearcoat:0.9, clearcoatRoughness:0.08});
+const bodyMat = LITE ? new THREE.MeshStandardMaterial({color:0xffffff, roughness:0.28, metalness:0.35}) : new THREE.MeshPhysicalMaterial({color:0xffffff, roughness:0.42, metalness:0.35, clearcoat:0.9, clearcoatRoughness:0.08});
 const bodyInst = new THREE.InstancedMesh(carBodyGeo, bodyMat, MAX_CARS);
 bodyInst.castShadow = true; bodyInst.receiveShadow = true;
 const glassInst = new THREE.InstancedMesh(glassGeo, glassMat, MAX_CARS);
@@ -705,7 +686,7 @@ const streetLights = [];
 const trains = [];   // kept for the terrain pass: trains are placed by their own line
 let updateTrains = () => {};
 try {
-  const [lines, places] = await Promise.all(['kl_rails', 'kl_places'].map(f => fetch(`./data/${f}.json`).then(r => r.json())));
+  const [lines, places] = await Promise.all([DATA.rails, DATA.places]);
   const rails = buildRails(lines, places.places, groundAt); city.add(rails.group); updateTrains = rails.update;
   console.info('rails:', rails.chains.length, 'lines,', rails.stations, 'stations,', rails.trains.length, 'trains');
 } catch (e){ console.warn('rails unavailable', e); }
@@ -779,7 +760,7 @@ const skyMat = new THREE.ShaderMaterial({
     moonDir: {value: new THREE.Vector3(600, 700, -500).normalize()},
   },
   vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-  fragmentShader: SKY_FRAGMENT
+  defines: LITE ? { LITE: '' } : {}, fragmentShader: SKY_FRAGMENT
 });
 const sky = new THREE.Mesh(skyGeo, skyMat);
 scene.add(sky);
@@ -1440,10 +1421,13 @@ function drawMinimap(){
   mg.fillStyle = '#cfd6e4'; mg.font = 'bold 12px system-ui';
   mg.fillText('N', nx - 4, ny + 4);
 }
-let _drawCallReported = false;
+let _drawCallReported = false, _last = 0;
 let _fps = 0, _fpsFrames = 0, _fpsT = performance.now();
 // dev/verification hooks (no gameplay effect)
+const governor = new Governor({ renderer, sun, maxRatio: renderer.getPixelRatio() });
+s.buildings = s.glass = s.roads = s.roads_c = s.green = s.water = s.paved = s.bare = null; roads3d = null;      // all built: free the raw data
 window.__kl = {
+  data: DATA, governor,
   THREE, scene, city, camera: cam, renderer,
   setView(x, y, z, yawV, pitchV){
     cam.position.set(x, y, z);
@@ -1475,6 +1459,7 @@ import('./game/game.js').then(async ({ Game }) => {
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   const t = clock.elapsedTime;
+  governor.tick(performance.now() - (_last || performance.now()), cam.position.x, cam.position.z); _last = performance.now();
   _fpsFrames++;
   const now = performance.now();
   if (now - _fpsT >= 1000){ _fps = _fpsFrames * 1000 / (now - _fpsT); _fpsFrames = 0; _fpsT = now; }

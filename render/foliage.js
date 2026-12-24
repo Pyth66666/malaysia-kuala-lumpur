@@ -1,7 +1,7 @@
 // Trees. Rain trees (Samanea saman) and angsanas line KL's roads: wide, flat-topped crowns on forked trunks. Royal palms
 // stand in formal rows. Near trees have a branching trunk and leaf-cluster cards; far ones become crossed billboards.
 import * as THREE from 'three';
-import { canvas, rng, lin } from './util.js';
+import { canvas, LITE, rng, lin } from './util.js';
 
 // atlas: [0] leaf cluster, [1] whole crown for billboards, [2] palm frond, [3] solid patch for bark
 function atlas(){
@@ -47,7 +47,7 @@ function billboard(w, h, y0){ const m = new Mesh3(), W = w / 2; for (const a of 
 
 export class Foliage {
   constructor(scene){
-    this.scene = scene; this.sets = {}; this.street = []; this.fixed = []; this.center = [1e9, 1e9, 1e9]; this.map = atlas();
+    this.scene = scene; this.sets = {}; this.street = this.fixed = new Float32Array(0); this.center = [1e9, 1e9, 1e9]; this.map = atlas();
     const mat = new THREE.MeshStandardMaterial({ map: this.map, vertexColors: true, alphaTest: .42, roughness: .92, side: THREE.DoubleSide, envMapIntensity: .55 }); mat.name = 'foliage';
     mat.onBeforeCompile = sh => {                       // cards are lit as one round crown, not as separate flat sheets, and leaves let some sun through
       sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); nonPerturbedNormal = normal;')
@@ -57,19 +57,26 @@ export class Foliage {
     this.geos = { rain: rainTree(), palm: royalPalm(), far: billboard(10.5, 9.2, -.3) };
   }
   // pts: [x, y, z, kind, scale]; kind 'rain' | 'palm'
-  setFixed(pts){ this.fixed = pts; this.dirty = true; }
-  setStreet(pts){ this.street = pts; this.dirty = true; }
+  pack(pts){ const a = new Float32Array(pts.length * 5); pts.forEach((p, i) => a.set([p[0], p[1], p[2], p[3] === 'palm' ? 1 : 0, p[4]], i * 5)); return a; }
+  setFixed(pts){ this.fixed = this.pack(pts); this.dirty = true; }
+  setStreet(pts){ this.street = this.pack(pts); this.dirty = true; }
   rebuild(){
-    for (const k in this.sets){ this.scene.remove(this.sets[k]); this.sets[k].dispose(); } const all = [...this.fixed, ...this.street], T = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(); this.trees = T; this.n = all.length;
-    for (const [x, y, z, kind, s] of all){ const h = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1, v = .78 + h * .42; M.compose(P.set(x, y, z), Q.setFromAxisAngle(Y, h * 6.28), S.set(s, s * (.88 + (h * 7 % 1) * .3), s)); T.push({ x, z, kind, m: M.toArray(), c: [v * (.92 + (h * 13 % 1) * .22), v, v * .9] }); }
+    for (const k in this.sets){ this.scene.remove(this.sets[k]); this.sets[k].dispose(); } const all = new Float32Array(this.fixed.length + this.street.length); all.set(this.fixed); all.set(this.street, this.fixed.length); this.trees = all; this.n = all.length / 5;
+    const n = this.n, h = this.hash = new Float32Array(n); for (let i = 0; i < n; i++) h[i] = Math.abs(Math.sin(all[i * 5] * 12.9898 + all[i * 5 + 2] * 78.233) * 43758.5453) % 1;
     const mk = (k, n) => { const im = new THREE.InstancedMesh(this.geos[k], this.mat, Math.max(1, n)); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * 3), 3); im.count = 0; im.frustumCulled = false; im.userData.noDrape = true; im.castShadow = k !== 'far'; im.receiveShadow = k !== 'far'; im.name = 'Trees_' + k; this.scene.add(im); this.sets[k] = im; };
-    mk('rain', 1400); mk('palm', 400); mk('far', all.length); this.dirty = false; this.center = [1e9, 1e9, 1e9];
+    mk('rain', LITE ? 420 : 1400); mk('palm', LITE ? 120 : 400); mk('far', Math.min(n, LITE ? 9000 : 40000)); this.dirty = false; this.center = [1e9, 1e9, 1e9];
   }
   // near/far split around the viewer; from high up everything is a billboard
   update(x, y, z, near, far){
     if (this.dirty) this.rebuild(); if (!this.trees || Math.hypot(x - this.center[0], z - this.center[2]) + Math.abs(y - this.center[1]) * .6 < 14 && this.lf === far) return; this.center = [x, y, z]; this.lf = far;
     const S = this.sets, n = { rain: 0, palm: 0, far: 0 }, N2 = near * near, F2 = far * far;
-    for (const t of this.trees){ const d = (t.x - x) ** 2 + (t.z - z) ** 2 + y * y * .5; if (d > F2) continue; let k = d < N2 ? t.kind : 'far'; if (k !== 'far' && n[k] >= S[k].instanceMatrix.count) k = 'far'; if (k === 'far' && t.kind === 'palm' && d > N2 * 9) continue; S[k].instanceMatrix.array.set(t.m, n[k] * 16); S[k].instanceColor.array.set(t.c, n[k] * 3); n[k]++; }
-    for (const k in S){ S[k].count = n[k]; S[k].instanceMatrix.needsUpdate = S[k].instanceColor.needsUpdate = true; } this.stats = n;
+    const T = this.trees, H = this.hash, cap = S.far.instanceMatrix.count, up = y * y * .5;
+    for (let i = 0, o = 0; o < T.length; i++, o += 5){
+      const dx = T[o] - x, dz = T[o + 2] - z, d = dx * dx + dz * dz + up; if (d > F2) continue; const kind = T[o + 3] ? 'palm' : 'rain'; let k = d < N2 ? kind : 'far'; if (k !== 'far' && n[k] >= S[k].instanceMatrix.count) k = 'far'; if (k === 'far' && ((kind === 'palm' && d > N2 * 9) || n.far >= cap)) continue;
+      const h = H[i], a = h * 6.28, s = T[o + 4], c = Math.cos(a) * s, q = Math.sin(a) * s, v = .78 + h * .42, M = S[k].instanceMatrix.array, C = S[k].instanceColor.array, m = n[k] * 16, w = n[k] * 3;      // rotation about y, scale, position
+      M[m] = c; M[m + 1] = M[m + 3] = M[m + 4] = M[m + 6] = M[m + 7] = M[m + 9] = M[m + 11] = 0; M[m + 2] = -q; M[m + 5] = s * (.88 + (h * 7 % 1) * .3); M[m + 8] = q; M[m + 10] = c; M[m + 12] = T[o]; M[m + 13] = T[o + 1]; M[m + 14] = T[o + 2]; M[m + 15] = 1;
+      C[w] = v * (.92 + (h * 13 % 1) * .22); C[w + 1] = v; C[w + 2] = v * .9; n[k]++;
+    }
+    for (const k in S){ S[k].count = n[k]; for (const [a, z] of [[S[k].instanceMatrix, 16], [S[k].instanceColor, 3]]){ a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, n[k]) * z); a.needsUpdate = true; } } this.stats = n;
   }
 }

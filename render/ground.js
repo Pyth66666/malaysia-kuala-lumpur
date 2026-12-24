@@ -1,16 +1,17 @@
 // The land itself. OSM leaves most ground untagged, so what covers it is worked out from what is near: paving beside roads
 // and buildings, tropical grass everywhere else. Beyond the mapped area the land continues as hazy suburb and forest.
 import * as THREE from 'three';
-import { canvas, canvasTex, rng, scan, NOISE } from './util.js';
+import { canvas, canvasTex, LITE, rng, scan, NOISE } from './util.js';
 
 const VARY = sh => {
+  if (LITE) sh.fragmentShader = '#define LITE\n' + sh.fragmentShader;
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP;${NOISE}`);
 };
 
 // 0 = paved, 255 = planted, painted once from the road and building outlines
 export function coverMask(ways, buildings, box, water = []){
-  const S = 2048, W = box.maxX - box.minX, D = box.maxZ - box.minZ, k = S / Math.max(W, D), c = canvas(S), g = c.getContext('2d', { willReadFrequently: true }), X = x => (x - box.minX) * k, Z = z => (z - box.minZ) * k;
+  const S = LITE ? 1024 : 2048, W = box.maxX - box.minX, D = box.maxZ - box.minZ, k = S / Math.max(W, D), c = canvas(S), g = c.getContext('2d', { willReadFrequently: true }), X = x => (x - box.minX) * k, Z = z => (z - box.minZ) * k;
   g.fillStyle = '#fff'; g.fillRect(0, 0, S, S); g.strokeStyle = g.fillStyle = '#000'; g.lineJoin = g.lineCap = 'round';
   const foot = { footway: 1, path: 1, steps: 1, cycleway: 1, track: 1, pedestrian: 1 };
   for (const w of ways){ if (w.t) continue; g.lineWidth = ((w.w || 5) + (foot[w.h] ? 1 : w.h === 'service' ? 5 : 8.5)) * k; g.beginPath(); for (let i = 0; i < w.p.length; i += 2) g.lineTo(X(w.p[i]), Z(w.p[i + 1])); g.stroke(); }
@@ -22,27 +23,35 @@ export function coverMask(ways, buildings, box, water = []){
 }
 
 export function groundMaterial(mask, box){
-  const m = new THREE.MeshStandardMaterial({ map: scan('concrete_pavement_col'), roughness: .96 }); m.name = 'land';
+  const m = new THREE.MeshStandardMaterial({ map: scan('concrete_pavement_col'), roughness: .96 }); m.name = 'land'; m.userData.noUv = true;
   m.onBeforeCompile = sh => {
     VARY(sh); Object.assign(sh.uniforms, { tLawn: { value: scan('lawn_col') }, tMask: { value: mask.tex }, uBox: { value: new THREE.Vector3(box.minX, box.minZ, mask.k) } });
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tLawn, tMask; uniform vec3 uBox;').replace('#include <map_fragment>', `
-vec2 wp = vWP.xz; float n1 = kn(wp / 37.0), n2 = kn(wp / 9.0), n3 = kn(wp / 2.1);
+vec2 wp = vWP.xz; float n1 = kn(wp / 37.0), n2 = kn(wp / 9.0);
+#ifdef LITE
+float n3 = 0.5;
+#else
+float n3 = kn(wp / 2.1);
+#endif
 float green = texture2D(tMask, (wp - uBox.xy) * uBox.z).r; green = smoothstep(0.38, 0.62, green + (n2 - 0.5) * 0.35 + (n3 - 0.5) * 0.12);
-vec3 pave = texture2D(map, wp / 5.2).rgb; pave = mix(vec3(dot(pave, vec3(0.333))), pave, 0.45) * 1.75; pave *= 0.68 + 0.42 * n1 + 0.14 * (n2 - 0.5); pave *= 1.0 - 0.28 * smoothstep(0.6, 0.85, kn(wp / 4.6 + 31.0));
+vec3 pave = texture2D(map, wp / 5.2).rgb; pave = mix(vec3(dot(pave, vec3(0.333))), pave, 0.45) * 1.75; pave *= 0.68 + 0.42 * n1 + 0.14 * (n2 - 0.5); 
+#ifndef LITE
+pave *= 1.0 - 0.28 * smoothstep(0.6, 0.85, kn(wp / 4.6 + 31.0));
+#endif
 vec3 lawn = mix(texture2D(tLawn, wp / 4.3).rgb, texture2D(tLawn, wp.yx / 17.0).rgb, 0.45) * mix(vec3(0.74, 0.72, 0.66), vec3(1.10, 0.98, 0.98), n1 * 0.6 + n2 * 0.4);
 diffuseColor.rgb *= mix(pave, lawn, green);`);
   };
   m.customProgramCacheKey = () => 'kl-land'; return m;
 }
 export function lawnMaterial(){
-  const m = new THREE.MeshStandardMaterial({ map: scan('lawn_col'), roughness: .97, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.name = 'lawn';
+  const m = new THREE.MeshStandardMaterial({ map: scan('lawn_col'), roughness: .97, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.name = 'lawn'; m.userData.noUv = true;
   m.onBeforeCompile = sh => { VARY(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
 vec2 wp = vWP.xz; float n1 = kn(wp / 33.0), n2 = kn(wp / 7.0); diffuseColor.rgb *= mix(texture2D(map, wp / 3.6).rgb, texture2D(map, wp.yx / 15.0).rgb, 0.4) * mix(vec3(0.84, 0.80, 0.74), vec3(1.18, 1.05, 1.02), n1 * 0.6 + n2 * 0.4);`); };
   m.customProgramCacheKey = () => 'kl-lawn'; return m;
 }
 // Scanned asphalt with tyre-polished lanes, oil and repairs varied in world space. `scale` keeps big roads darker.
 export function asphaltMaterial(){
-  const m = new THREE.MeshStandardMaterial({ map: scan('asphalt_02_col'), normalMap: scan('asphalt_02_nor', false), normalScale: new THREE.Vector2(.8, .8), roughness: .88, vertexColors: true, side: THREE.DoubleSide }); m.name = 'asphalt';
+  const m = new THREE.MeshStandardMaterial({ map: scan('asphalt_02_col'), normalMap: LITE ? null : scan('asphalt_02_nor', false), normalScale: new THREE.Vector2(.8, .8), roughness: .88, vertexColors: true, side: THREE.DoubleSide }); m.name = 'asphalt';
   m.onBeforeCompile = sh => { VARY(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
 { vec2 wp = vWP.xz; vec3 t2 = texture2D(map, vec2(wp.x * 0.61 - wp.y * 0.79, wp.x * 0.79 + wp.y * 0.61) / 11.3).rgb; float mx = smoothstep(0.35, 0.65, kn(wp / 6.1 + 17.0)); diffuseColor.rgb = mix(diffuseColor.rgb, t2 * vColor, mx); vec3 avg = texture2D(map, vMapUv, 7.0).rgb * vColor; diffuseColor.rgb = max(diffuseColor.rgb, avg * 0.66);      // the scan has one strong crack: soften it so it does not repeat down the road
   float path = smoothstep(1.7, 2.0, vColor.r); diffuseColor.rgb = mix(diffuseColor.rgb, avg * (0.94 + 0.12 * kn(wp * 1.7)) * (1.0 - 0.10 * step(0.965, fract((wp.x + wp.y * 0.37) / 2.4))), path);
@@ -50,14 +59,14 @@ export function asphaltMaterial(){
   m.customProgramCacheKey = () => 'kl-asphalt'; return m;
 }
 export function pavingMaterial(color = 0xffffff){
-  const m = new THREE.MeshStandardMaterial({ map: scan('concrete_pavement_col'), color, roughness: .94, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.name = 'paving';
+  const m = new THREE.MeshStandardMaterial({ map: scan('concrete_pavement_col'), color, roughness: .94, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.name = 'paving'; m.userData.noUv = true;
   m.onBeforeCompile = sh => { VARY(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
 vec2 wp = vWP.xz; vec3 t = texture2D(map, wp / 3.4).rgb; t = mix(vec3(dot(t, vec3(0.333))), t, 0.5); diffuseColor.rgb *= t * (1.55 + 0.5 * kn(wp / 19.0)) * (1.0 - 0.2 * smoothstep(0.62, 0.85, kn(wp / 3.1)));`); };
   m.customProgramCacheKey = () => 'kl-paving'; return m;
 }
 // Brown-green river water (the Klang carries silt) with small moving ripples; reflections come from the environment map.
 export function waterMaterial(){
-  const m = new THREE.MeshStandardMaterial({ color: 0x4b5a45, roughness: .09, metalness: .05, envMapIntensity: 1.15, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); m.name = 'water'; m.userData.time = { value: 0 };
+  const m = new THREE.MeshStandardMaterial({ color: 0x4b5a45, roughness: .09, metalness: .05, envMapIntensity: 1.15, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); m.name = 'water'; m.userData.time = { value: 0 }; m.userData.noUv = true;
   m.onBeforeCompile = sh => { VARY(sh); sh.uniforms.uWT = m.userData.time; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uWT;')
     .replace('#include <normal_fragment_maps>', `
 vec2 wp = vWP.xz; float d = 0.35, fade = 1.0 / (1.0 + length(vViewPosition) * 0.012);

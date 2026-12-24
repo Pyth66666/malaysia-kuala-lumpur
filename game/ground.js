@@ -3,7 +3,7 @@
 // All geometry is merged: 3 road meshes + 1 instanced tree mesh. Authored from kl_roads.json; heights = groundAt + way height.
 import * as THREE from 'three';
 import { pavingMaterial } from '../render/ground.js';
-import { faceUp } from '../render/util.js';
+import { faceUp, Grow } from '../render/util.js';
 
 const SW = { motorway: 0, trunk: 3, primary: 3.2, secondary: 3, tertiary: 2.6, residential: 2.1, unclassified: 2.0, living_street: 2.2, trunk_link: 0, primary_link: 0, secondary_link: 0, tertiary_link: 0, motorway_link: 0 };
 const KEY = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2);
@@ -23,8 +23,8 @@ export class GroundLayer {
     for (const s of nb.values()){ if (s.nei.size < 3) continue; nj++; const r = Math.min(15, Math.max(4.5, s.r + 2.2)), k = Math.floor(s.x / 24) + ',' + Math.floor(s.z / 24); (jgrid.get(k) ?? jgrid.set(k, []).get(k)).push([s.x, s.z, r * r]); }
     const inJ = (x, z) => { const gx = Math.floor(x / 24), gz = Math.floor(z / 24); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of jgrid.get((gx + a) + ',' + (gz + b)) ?? []) if ((x - j[0]) ** 2 + (z - j[1]) ** 2 < j[2]) return true; return false; };
 
-    const sw = { p: [], uv: [] }, kb = { p: [] }, ln = { p: [] }, treeAt = [];
-    const quad = (o, a, b, c, d) => o.p.push(...a, ...b, ...c, ...a, ...c, ...d);
+    const sw = { p: new Grow() }, kb = { p: new Grow() }, ln = { p: new Grow() }, treeAt = [];
+    const quad = (o, a, b, c, d) => o.p.quad(a, b, c, d);
     let sAcc, segs = 0;
     for (const w of ways){
       const P = w.p, n = P.length / 2, half = (w.w || 6) / 2, Y = w.y ?? null, swd = SW[w.h] || 2, big = w.h === 'primary' || w.h === 'secondary' || w.h === 'trunk' || w.h === 'tertiary';
@@ -46,14 +46,13 @@ export class GroundLayer {
             const top = v => [v[0], v[1] + T, v[2]];
             // pavement top (uv: along road / across road in 3 m tiles)
             const u0 = (sAcc + t0 * L) / 3, u1 = (sAcc + t1 * L) / 3, vv = swd / 3; const A = top(e0), B = top(e1), C = top(o1), D = top(o0);
-            sw.p.push(...A, ...B, ...C, ...A, ...C, ...D); const flip = side > 0 ? 1 : 0;
-            sw.uv.push(u0, 0, u1, 0, u1, vv, u0, 0, u1, vv, u0, vv);
+            sw.p.quad(A, B, C, D); const flip = side > 0 ? 1 : 0;
             // kerb face (road edge up to pavement) + a thin kerb-stone top strip
             quad(kb, r0, r1, B, A);
             // the back of the pavement ramps down into the ground; open ends at junctions get a dropped kerb
             const g0 = at(t0, side, half + swd + .8), g1 = at(t1, side, half + swd + .8), low3 = v => [v[0], v[1] - .06, v[2]], W = .8 / 3;
-            sw.p.push(...D, ...C, ...low3(g1), ...D, ...low3(g1), ...low3(g0)); sw.uv.push(u0, vv, u1, vv, u1, vv + W, u0, vv, u1, vv + W, u0, vv + W);
-            for (const [t, a, b, on, k] of [[t0, A, D, first, -1], [t1, B, C, last, 1]]) if (on){ const s1 = t + k * .7 / L, e = low3(at(s1, side, half)), o = low3(at(s1, side, half + swd)); sw.p.push(...a, ...b, ...o, ...a, ...o, ...e); sw.uv.push(u0, 0, u0, vv, u0 + .2, vv, u0, 0, u0 + .2, vv, u0 + .2, 0); }
+            sw.p.quad(D, C, low3(g1), low3(g0));
+            for (const [t, a, b, on, k] of [[t0, A, D, first, -1], [t1, B, C, last, 1]]) if (on){ const s1 = t + k * .7 / L, e = low3(at(s1, side, half)), o = low3(at(s1, side, half + swd)); sw.p.quad(a, b, o, e); }
             // edge line on the carriageway
             if ((w.w || 6) >= 8){ const l0 = at(t0, side, half - 0.35), l1 = at(t1, side, half - 0.35), m0 = at(t0, side, half - 0.5), m1 = at(t1, side, half - 0.5); const up = 0.135; quad(ln, [l0[0], l0[1] + up, l0[2]], [l1[0], l1[1] + up, l1[2]], [m1[0], m1[1] + up, m1[2]], [m0[0], m0[1] + up, m0[2]]); }
           }
@@ -67,8 +66,8 @@ export class GroundLayer {
         sAcc += L; segs++;
       }
     }
-    const geoOf = (o, uv) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.p, 3)); if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g; };
-    const pav = new THREE.Mesh(faceUp(geoOf(sw, sw.uv)), pavingMaterial(0xf4efe6));
+    const nTri = [sw, kb, ln].map(o => o.p.length / 9), geoOf = o => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(o.p.done(), 3)); g.computeVertexNormals(); return g; };
+    const pav = new THREE.Mesh(faceUp(geoOf(sw)), pavingMaterial(0xf4efe6));
     const kerb = new THREE.Mesh(geoOf(kb), new THREE.MeshStandardMaterial({ color: 0x9d9a92, roughness: 0.95, side: THREE.DoubleSide }));
     const lines = new THREE.Mesh(faceUp(geoOf(ln)), new THREE.MeshStandardMaterial({ color: 0xeeeee6, roughness: 0.75, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     for (const m of [pav, kerb, lines]){ m.receiveShadow = true; m.userData.noDrape = true; m.frustumCulled = false; this.group.add(m); }
@@ -77,7 +76,7 @@ export class GroundLayer {
     const bh = kl.buildingHeightAt, ok = treeAt.filter(t => [[0, 0], [3.2, 0], [-3.2, 0], [0, 3.2], [0, -3.2]].every(([a, b]) => bh(t[0] + a, t[2] + b) < 2.2) && !inJ(t[0], t[2])).slice(0, low ? 1500 : 5000), nt = ok.length;
     kl.foliage?.setStreet(ok.map(t => [t[0], t[1], t[2], Math.sin(t[0] * .011) * Math.cos(t[2] * .013) > .62 ? 'palm' : 'rain', .55 + t[3] * .75]));
     if (this.g.lod) this.g.lod.addGround();
-    this.stats = { waysWithPavement: ways.length, junctions: nj, pavementTris: sw.p.length / 9, kerbTris: kb.p.length / 9, lineTris: ln.p.length / 9, streetTrees: nt, ms: Math.round(performance.now() - t0) };
+    this.stats = { waysWithPavement: ways.length, junctions: nj, pavementTris: nTri[0], kerbTris: nTri[1], lineTris: nTri[2], streetTrees: nt, ms: Math.round(performance.now() - t0) };
     console.log('[ground]', this.stats); return this.stats;
   }
 }

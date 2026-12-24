@@ -62,6 +62,7 @@ python tools/make_buildings.py  # data/kl_buildings.json: outlines with tags
 python tools/make_places.py     # data/kl_places.json: signals, crossings, stations, shops
 python tools/make_woods.py      # data/kl_woods.json: forest outlines
 python tools/make_terrain.py    # data/kl_terrain.*: bare ground from the Copernicus GLO-30 DEM
+python tools/pack_city.py       # data/kl_city.bin: footprints, land and terrain, packed for the page (run this last)
 ```
 
 To cover a different area, change `BBOX` in each script and the box in `make_clip.py`.
@@ -76,7 +77,11 @@ To cover a different area, change `BBOX` in each script and the box in `make_cli
 | `rails.js` | viaducts, stations and trains |
 | `sky.js` | sky, clouds, reflections, and the day and night light levels |
 | `vehicles.js` | cars and buses |
+| `governor.js` | keeps the frame rate up: lowers sharpness, then shadows, then view distance, and undoes steps that do not help |
 | `util.js` | shared helpers; `conform()` cuts flat shapes along the terrain grid so they lie on it exactly |
+
+**Phones** get a lighter version automatically (`LITE` in `util.js`): smaller textures, simpler shaders, fewer trees and cars,
+and geometry freed from memory once the graphics chip has it. Add `?lite=1` or `?lite=0` to the address to force it on or off.
 
 **What is real and what is not.** Positions, outlines, streets, rail levels, forests and every recorded height come from
 OpenStreetMap. OSM has no height for about two thirds of the buildings (almost all low-rise), so those get 2 to 4 storeys.
