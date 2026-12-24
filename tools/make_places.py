@@ -6,7 +6,7 @@ import json, math, os, sys
 import osmium as o
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 LAT0, LON0 = 3.1578, 101.7117
-BBOX = (3.1280, 101.6750, 3.1700, 101.7150)
+BBOX = (3.1280, 101.6750, 3.1700, 101.7320)
 def mpl(lat): return 111132.92 - 559.82*math.cos(2*math.radians(lat)) + 1.175*math.cos(4*math.radians(lat))
 def mplon(lat): return 111412.84*math.cos(math.radians(lat)) - 93.5*math.cos(3*math.radians(lat))
 MLAT, MLON = mpl(LAT0), mplon(LAT0)
@@ -57,7 +57,7 @@ class H(o.SimpleHandler):
         cx = round(sum(p[0] for p in o_)/len(o_), 1); cz = round(sum(p[1] for p in o_)/len(o_), 1)
         s.out.append({'k': k, 'id': f'w{w.id}', 'x': cx, 'z': cz, 'name': t.get('name',''), 'tags': {a: t[a] for a in KEEP if a in t}, 'o': o_ if k not in ('pedway',) or len(o_) < 400 else o_[::2]})
 
-h = H(); pbf = os.path.join(os.path.dirname(__file__), '..', 'data', 'malaysia-singapore-brunei.osm.pbf')
+h = H(); pbf = os.path.join(os.path.dirname(__file__), '..', 'data', 'kl.osm.pbf')
 h.apply_file(pbf, locations=True)
 from collections import Counter
 c = Counter(p['k'] for p in h.out); print('nodes scanned', h.n, dict(c))

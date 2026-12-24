@@ -50,26 +50,37 @@ Do not use `python -m http.server` — it serves `.js` as `text/plain` and break
 
 ### Regenerate the scene data
 
-```
-pip install osmium
-python pbf_to_scene.py
-```
-
-Edit `BBOX` in `pbf_to_scene.py` to cover a different area.
-
-Two more generated layers sit on top of the scene:
+Cut KL out of the country extract once (about two minutes); every other step then takes seconds.
 
 ```
-python tools/make_roads3d.py   # data/kl_roads.json: bridges, stacked flyovers, ramps, tunnels
-pip install tifffile imagecodecs
-python tools/make_terrain.py   # data/kl_terrain.*: bare ground from the Copernicus GLO-30 DEM
+pip install osmium tifffile imagecodecs
+python tools/make_clip.py       # data/kl.osm.pbf  (not in git)
+python pbf_to_scene.py          # data/kl_scene.bin: footprints, land, water
+python tools/make_roads3d.py    # data/kl_roads.json: roads with bridge, ramp and tunnel heights
+python tools/make_rails.py      # data/kl_rails.json: monorail, LRT, MRT, KTM with their level
+python tools/make_buildings.py  # data/kl_buildings.json: outlines with tags
+python tools/make_places.py     # data/kl_places.json: signals, crossings, stations, shops
+python tools/make_woods.py      # data/kl_woods.json: forest outlines
+python tools/make_terrain.py    # data/kl_terrain.*: bare ground from the Copernicus GLO-30 DEM
 ```
 
-`make_roads3d.py` reads each highway's OSM `bridge`, `layer` and `tunnel` tags. A deck that
-crosses a lower road or railway sits at layer x 6.5 m; heights then spread along the connected
-network at a 5.5 % grade, so approach ramps and links between stacked decks climb like the real
-ones. The page draws the decks with soffits, parapets, embankments and piers, hides tunnels and
-runs traffic on the right level.
+To cover a different area, change `BBOX` in each script and the box in `make_clip.py`.
+
+### Rendering (`render/`)
+
+| File | Draws |
+|------|-------|
+| `buildings.js` | every ordinary building: facade style, paint, fitted windows, shopfronts, tiled or flat roofs |
+| `ground.js` | land, lawns, asphalt, paving, water, and the land beyond the map |
+| `foliage.js` | rain trees and royal palms, with billboards in the distance |
+| `rails.js` | viaducts, stations and trains |
+| `sky.js` | sky, clouds, reflections, and the day and night light levels |
+| `vehicles.js` | cars and buses |
+| `util.js` | shared helpers; `conform()` cuts flat shapes along the terrain grid so they lie on it exactly |
+
+**What is real and what is not.** Positions, outlines, streets, rail levels, forests and every recorded height come from
+OpenStreetMap. OSM has no height for about two thirds of the buildings (almost all low-rise), so those get 2 to 4 storeys.
+Facade styles, paint colours, shop names, roof equipment, most single trees and the land outside the map are invented.
 
 ## Project layout
 

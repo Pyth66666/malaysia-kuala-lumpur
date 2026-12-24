@@ -18,8 +18,8 @@ import json, math, heapq, sys
 import osmium as o
 
 LAT0, LON0 = 3.1578, 101.7117
-BBOX = (3.1280, 101.6750, 3.1700, 101.7150)
-PBF = sys.argv[1] if len(sys.argv) > 1 else 'data/malaysia-singapore-brunei.osm.pbf'
+BBOX = (3.1280, 101.6750, 3.1700, 101.7320)
+PBF = sys.argv[1] if len(sys.argv) > 1 else 'data/kl.osm.pbf'
 DECK = 6.5        # metres per layer
 GRADE = 0.055     # ramp gradient
 def mpl(lat): return 111132.92 - 559.82*math.cos(2*math.radians(lat)) + 1.175*math.cos(4*math.radians(lat))

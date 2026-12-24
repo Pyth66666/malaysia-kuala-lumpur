@@ -12,7 +12,7 @@ const PORT = 8787;
 const MIME = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
   '.json': 'application/json', '.css': 'text/css', '.png': 'image/png',
-  '.ico': 'image/x-icon', '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream',
+  '.ico': 'image/x-icon', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream',
   '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.map': 'application/json',
   '.pbf': 'application/octet-stream',
 };

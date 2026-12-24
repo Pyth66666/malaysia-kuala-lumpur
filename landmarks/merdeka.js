@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SAS_OUTLINE, PADANG, SQUARE, TREES, FOUNTAIN } from './merdeka_data.js';
 import { rng, noiseTex } from './facade.js';
+import { lawnMaterial, pavingMaterial } from '../render/ground.js';
+import { scan } from '../render/util.js';
 import { prism, polyCap, circle, strut, lathe, box } from './geom.js';
 
 export const MERDEKA = {
@@ -119,7 +121,8 @@ export function buildMerdeka(){
   const plaster = new THREE.MeshStandardMaterial({ color: 0xf0e8d6, roughness: 0.8, emissive: 0xffd9a0, emissiveIntensity: 0 });
   const copper = new THREE.MeshPhysicalMaterial({ color: 0x5e4330, metalness: 0.85, roughness: 0.38, clearcoat: 0.3, clearcoatRoughness: 0.4,
     roughnessMap: noiseTex({ size: 128, base: '#9a9a9a', vary: 0.35, specks: 2500, seed: 8 }) });
-  const roof = new THREE.MeshStandardMaterial({ color: 0x6f5b4b, roughness: 0.9 });
+  const tiles = scan('clay_roof_tiles_02_col').clone(); tiles.repeat.set(4, 4);
+  const roof = new THREE.MeshStandardMaterial({ color: 0xb59a8e, map: tiles, roughness: 0.9 });        // OSM: roof:colour orange-red
   const lampMats = [brick, plaster];
 
   // ---- Sultan Abdul Samad: real OSM footprint, arcaded brick walls --------------------------
@@ -191,13 +194,15 @@ export function buildMerdeka(){
   for (let i = 0; i < 700; i++){ sg.fillStyle = R() < 0.5 ? 'rgba(30,60,20,0.25)' : 'rgba(150,190,90,0.18)'; sg.fillRect(R() * 64, R() * 64, 1, 2); }
   const grassTex = canvasTex(stripeC);
   const along = (x, z) => [(x * AX[1] - z * AX[0]) / 16, (x * AX[0] + z * AX[1]) / 16];  // stripes parallel to the facade
-  const padang = new THREE.Mesh(polyCap(PADANG, 0.22, true, along), new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.95 }));
+  const padang = new THREE.Mesh(polyCap(PADANG, 0.34, true, along), lawnMaterial());
+  padang.userData.followGround = true;
   padang.receiveShadow = true; root.add(padang);
   // paved square around it
   const paveC = cnv(128, 128), pg = paveC.getContext('2d');
   pg.fillStyle = '#b9b0a3'; pg.fillRect(0, 0, 128, 128);
   for (let y = 0; y < 128; y += 16) for (let x = 0; x < 128; x += 32){ pg.fillStyle = `rgb(${170 + R() * 30 | 0},${162 + R() * 28 | 0},${150 + R() * 26 | 0})`; pg.fillRect(x + (y / 16 % 2) * 16 + 1, y + 1, 30, 14); }
-  const pave = new THREE.Mesh(polyCap(SQUARE, 0.16, true, (x, z) => [x / 4, z / 4]), new THREE.MeshStandardMaterial({ map: canvasTex(paveC), roughness: 0.9 }));
+  const pave = new THREE.Mesh(polyCap(SQUARE, 0.16, true, (x, z) => [x / 4, z / 4]), pavingMaterial(0xf0ddd0));
+  pave.userData.followGround = true;
   pave.receiveShadow = true; root.add(pave);
 
   // ---- 95 m flagpole with the Jalur Gemilang ------------------------------------------------
@@ -221,20 +226,7 @@ export function buildMerdeka(){
   const water = new THREE.Mesh(new THREE.CircleGeometry(2.95, 8), new THREE.MeshStandardMaterial({ color: 0x4f7f95, metalness: 0.2, roughness: 0.05 }));
   water.rotation.x = -Math.PI / 2; water.rotation.z = Math.PI / 8; water.position.set(FOUNTAIN[0], 0.86, FOUNTAIN[1]); root.add(water);
 
-  // ---- surveyed trees (OSM natural=tree): rain trees with broad umbrella crowns --------------
-  const trunkG = [], crownG = [];
-  for (const [x, z] of TREES){
-    const s = 0.8 + rng(Math.round(x * z))() * 0.5;
-    trunkG.push(strut([x, 0, z], [x, 5 * s, z], 0.45 * s, 0.3 * s, 8));
-    for (let k = 0; k < 4; k++){
-      const r2 = rng(Math.round(x * 31 + z * 7 + k)), c = new THREE.IcosahedronGeometry(3.4 * s, 1);
-      c.scale(1.25, 0.55, 1.25); c.translate(x + (r2() - 0.5) * 4 * s, 6.6 * s + r2() * 1.2, z + (r2() - 0.5) * 4 * s); crownG.push(c);
-    }
-  }
-  if (TREES.length){
-    root.add(new THREE.Mesh(merge(trunkG), new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 1 })));
-    const cr = new THREE.Mesh(merge(crownG), new THREE.MeshStandardMaterial({ color: 0x3f7a35, roughness: 0.95, flatShading: true })); cr.castShadow = true; root.add(cr);
-  }
+  // the 30 mapped trees are drawn by render/foliage.js with the rest of the city's trees
 
   function setNight(on){
     brick.emissiveIntensity = on ? 0.9 : 0;              // warm lamps in the verandahs

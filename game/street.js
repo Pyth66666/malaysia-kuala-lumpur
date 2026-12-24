@@ -56,7 +56,7 @@ export class Street {
       nc++; const wx = -r.dz, wz = r.dx, n = Math.max(3, Math.floor(r.w / 0.9));
       for (let k = 0; k < n; k++){ const s = (k - (n - 1) / 2) * (r.w / n) * 0.98; const x = p.x + wx * s, z = p.z + wz * s; stripes.push([x, z, gnd(x, z) + (r.n.y || 0) + 0.13, Math.atan2(r.dx, r.dz)]); }
     }
-    const zeb = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.5, 3.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf2f2ee, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), Math.max(1, stripes.length));
+    const zeb = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.5, 3.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd8d8d2, roughness: .8, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), Math.max(1, stripes.length));
     stripes.forEach(([x, z, y, a], i) => { Q.setFromAxisAngle(Y, a); zeb.setMatrixAt(i, M.compose(P.set(x, y, z), Q, S)); }); zeb.count = stripes.length; zeb.frustumCulled = false; this.group.add(zeb); this.nCross = nc;
 
     // ---------- bus stops: shelter roof + posts + a blue sign

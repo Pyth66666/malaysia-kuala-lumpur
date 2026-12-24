@@ -5,8 +5,10 @@
 // rebuilt (merged geometry, ~8 draw calls) when the player moves REBUILD metres. Far buildings keep the explorer's merged meshes.
 import * as THREE from 'three';
 import { rng } from '../landmarks/facade.js';
+import { obb } from '../render/buildings.js';
+import { lin } from '../render/util.js';
 
-const RADIUS = { low: 110, medium: 170, high: 280 }, REBUILD = 70;
+const RADIUS = { low: 120, medium: 200, high: 320 }, REBUILD = 70;
 const NAMES = [['Kedai Runcit Sin Hock', '新福杂货'], ['Restoran Mei Xiang', '美香餐室'], ['Kedai Emas Wah Seng', '华盛金行'], ['Kopitiam Ah Lim', '亚林咖啡店'], ['Farmasi Sihat', '健康药行'],
   ['Kedai Kain Berjaya', '成功布庄'], ['Bak Kut Teh Hock Lai', '福来肉骨茶'], ['Kedai Ubat Tai Sang', '大生药材'], ['Mamak Selera Kita', ''], ['Kedai Buku Pelita', '光明书店'], ['Salon Rambut Lily', '丽丽发廊'], ['Kedai Teh Lee Heng', '利兴茶庄'],
   ['Restoran Nasi Kandar Jaya', ''], ['Hardware Seng Huat', '成发五金'], ['Kedai Jam Kasturi', ''], ['Cafe Pagi', '早安咖啡'], ['Kedai Roti Bunga Raya', '红花面包']];
@@ -19,14 +21,16 @@ function signTexture(name, zh, bg, fg){
   g.font = `bold ${name.length > 20 ? 36 : 44}px system-ui`; g.fillText(name, 256, zh ? 42 : 64); if (zh){ g.font = 'bold 46px "Microsoft YaHei","Noto Sans CJK SC",system-ui'; g.fillText(zh, 256, 92); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+// the pieces are indexed geometries: expand them once, or their triangles come out scrambled
+const _flat = new Map(), flatOf = g => { if (!g.index) return g; let f = _flat.get(g); if (!f){ f = g.toNonIndexed(); _flat.set(g, f); } return f; };
 // merges {geo, color} pieces into one coloured BufferGeometry
 class Merger {
   constructor(){ this.p = []; this.c = []; this.n = 0; }
-  add(geo, m, col){ const g = geo, pos = g.getAttribute('position'), v = new THREE.Vector3(); for (let i = 0; i < pos.count; i++){ v.fromBufferAttribute(pos, i).applyMatrix4(m); this.p.push(v.x, v.y, v.z); this.c.push(col[0], col[1], col[2]); } this.n += pos.count / 3; }
-  mesh(mat){ if (!this.p.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.userData.noDrape = true; m.castShadow = true; return m; }
+  add(geo, m, col){ const g = flatOf(geo), pos = g.getAttribute('position'), v = new THREE.Vector3(); for (let i = 0; i < pos.count; i++){ v.fromBufferAttribute(pos, i).applyMatrix4(m); this.p.push(v.x, v.y, v.z); this.c.push(col[0], col[1], col[2]); } this.n += pos.count / 3; }
+  mesh(mat){ if (!this.p.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.userData.noDrape = true; m.castShadow = m.receiveShadow = true; return m; }
 }
-const rgb = h => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
-const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(1, 1, 1, 6), SPH = new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), CONE = new THREE.ConeGeometry(1, 1, 4);
+const rgb = lin;
+const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(1, 1, 1, 6), SPH = new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), CONE = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4);   // a 1 x 1 pyramid
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0);
 const place = (px, py, pz, sx, sy, sz, ry = 0) => _m.compose(_p.set(px, py, pz), _q.setFromAxisAngle(_Y, ry), _s.set(sx, sy, sz)).clone();
 
@@ -56,58 +60,48 @@ export class BuildingDetail {
     this.clear(); const gnd = this.kl.groundAt, bodies = new Merger(), roofs = new Merger(), glassM = new Merger(), glow = new Merger(), signs = [], awn = new Merger(); let counts = {};
     for (const b of near){
       const k = this.kind(b); if (k === 'part' || k === 'minor') continue; counts[k] = (counts[k] || 0) + 1;
-      const ring = orient(b.o), h = this.height(b), R_ = rng(b.id), y0 = gnd(b.x, b.z), n = ring.length - 1;
-      if (b.a < 25 || n < 3 || n > 40) continue;
-      // longest edge faces the street in most blocks: use the edge closest to a road as the "front"
+      const ring = orient(b.o), n = ring.length - 1; if (b.a < 25 || n < 3 || n > 60) continue;
+      const info = this.kl.buildingInfo(ring[0][0], ring[0][1]) ?? this.kl.buildingInfo(ring[1][0], ring[1][1]); if (!info) continue;       // replaced by a landmark model
+      const h = info.h, R_ = rng(b.id), y0 = info.base, rt = info.top, bx = info.box, along = -Math.atan2(bx.uz, bx.ux), near2 = Math.hypot(b.x - px, b.z - pz) < R * .6;
+      const on = (a, c) => [bx.cx + bx.ux * a - bx.uz * c, bx.cz + bx.uz * a + bx.ux * c];                                                   // point on the roof, in the building's own axes
+      // the front is the edge closest to a road
       let front = 0, fl = 0; for (let i = 0; i < n; i++){ const L = Math.hypot(ring[i + 1][0] - ring[i][0], ring[i + 1][1] - ring[i][1]); if (L > fl){ fl = L; front = i; } }
-      const nearRoad = this.g.graph.nodes[this.g.graph.nearest(b.x, b.z, 80)]; if (nearRoad){ let bd = 1e9; for (let i = 0; i < n; i++){ const mx = (ring[i][0] + ring[i + 1][0]) / 2, mz = (ring[i][1] + ring[i + 1][1]) / 2, d = Math.hypot(mx - nearRoad.x, mz - nearRoad.z), L = Math.hypot(ring[i + 1][0] - ring[i][0], ring[i + 1][1] - ring[i][1]); if (L > 4 && d < bd){ bd = d; front = i; } } }
-      const roofTop = y0 + h;
+      const road = this.g.graph.nodes[this.g.graph.nearest(b.x, b.z, 80)]; if (road){ let bd = 1e9; for (let i = 0; i < n; i++){ const mx = (ring[i][0] + ring[i + 1][0]) / 2, mz = (ring[i][1] + ring[i + 1][1]) / 2, d = Math.hypot(mx - road.x, mz - road.z), L = Math.hypot(ring[i + 1][0] - ring[i][0], ring[i + 1][1] - ring[i][1]); if (L > 4 && d < bd){ bd = d; front = i; } } }
       for (let i = 0; i < n; i++){
-        const [ax, az] = ring[i], [bx, bz] = ring[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 3) continue; const ang = Math.atan2(-(bz - az), bx - ax), nxo = (bz - az) / L, nzo = -(ax - bx) / L;   // outward normal (ring is CCW)
-        const mx = (ax + bx) / 2, mz = (az + bz) / 2, isFront = i === front;
-        if ((k === 'shophouse') && isFront && L >= 5){
-          const fl = Math.max(1, Math.round(h / 3.2)), col = PASTEL[Math.floor(hash(b.id) * PASTEL.length)];
-          // five-foot way: columns along the front + a soffit slab over the footpath, then painted upper storeys
-          const arc = 1.5, cols = Math.max(2, Math.floor(L / 3.2)), ox = nxo * arc, oz = nzo * arc;
-          for (let c = 0; c <= cols; c++){ const t = c / cols, cx = ax + (bx - ax) * t + ox, cz = az + (bz - az) * t + oz; bodies.add(CYL, place(cx, y0 + 1.6, cz, 0.16, 3.2, 0.16), rgb(0xe7dfd0)); }
-          bodies.add(BOX, place(mx + ox / 2, y0 + 3.3, mz + oz / 2, L, 0.25, arc + 0.2, -ang), rgb(0xd9d2c3));
-          // ground-floor shopfront: dark recess + lit window strip (glow turns on at night)
-          glassM.add(BOX, place(mx + nxo * 0.05, y0 + 1.5, mz + nzo * 0.05, L * 0.92, 2.2, 0.1, -ang), rgb(0x2a323a));
-          glow.add(BOX, place(mx + nxo * 0.12, y0 + 1.5, mz + nzo * 0.12, L * 0.82, 1.7, 0.04, -ang), rgb(0xffd28a));
-          // upper storeys: shutters + painted band, balcony rail
-          for (let f = 1; f < fl; f++){ const wy = y0 + f * 3.2 + 1.6, cnt = Math.max(1, Math.floor(L / 2.6)); for (let w = 0; w < cnt; w++){ const t = (w + 0.5) / cnt, wx = ax + (bx - ax) * t + nxo * 0.12, wz = az + (bz - az) * t + nzo * 0.12; bodies.add(BOX, place(wx, wy, wz, 0.95, 1.5, 0.12, -ang), rgb(R_() < 0.5 ? 0x5a7a52 : 0x8a5a3a)); if (Math.hypot(b.x - this.center[0], b.z - this.center[1]) < 70) glassM.add(BOX, place(wx + nxo * 0.04, wy, wz + nzo * 0.04, 0.6, 1.1, 0.08, -ang), rgb(0x1c2630)); } bodies.add(BOX, place(mx + nxo * 0.2, y0 + f * 3.2 + 0.3, mz + nzo * 0.2, L, 0.08, 0.3, -ang), rgb(0xcfc7b6)); }
-          bodies.add(BOX, place(mx + nxo * 0.06, y0 + h * 0.5, mz + nzo * 0.06, L, h, 0.12, -ang), rgb(col));
-          // signboard above the five-foot way
-          if (L > 6) signs.push({ x: mx + nxo * 0.4, y: y0 + 3.95, z: mz + nzo * 0.4, ang: -ang, w: Math.min(L * 0.8, 5.2), idx: Math.floor(hash(b.id * 7) * NAMES.length) });
-          awn.add(BOX, place(mx + nxo * 1.0, y0 + 2.7, mz + nzo * 1.0, L * 0.6, 0.06, 0.9, -ang), rgb(PASTEL[Math.floor(hash(b.id * 3) * PASTEL.length)]));
-        } else if (k === 'apartments' && L >= 8 && h > 12){
-          const fl = Math.min(40, Math.round(h / 3.2)), cnt = Math.max(2, Math.floor(L / 4.5));
-          for (let f = 2; f < fl; f += 2){ for (let w = 0; w < cnt; w++){ const t = (w + 0.5) / cnt, bxp = ax + (bx - ax) * t + nxo * 0.7, bzp = az + (bz - az) * t + nzo * 0.7, by = y0 + f * 3.2 + 0.5;
-            if (R_() < 0.7) bodies.add(BOX, place(bxp, by, bzp, 2.4, 0.9, 1.3, -ang), rgb(0xcac4b6));                       // balcony slab + rail
-            if (R_() < 0.35) bodies.add(BOX, place(bxp + (R_() - 0.5) * 1.2, by + 0.9, bzp + nzo * 0.35, 0.7, 0.55, 0.45, -ang), rgb(0xe8e8e8)); } }              // AC condenser
-          if (R_() < 0.4 && fl > 4){ const f = 2 + Math.floor(R_() * (fl - 3)), by = y0 + f * 3.2 + 1.7, t = R_(); bodies.add(CYL, place(ax + (bx - ax) * t + nxo * 1.6, by, az + (bz - az) * t + nzo * 1.6, 0.03, 4.6, 0.03), rgb(0x666666)); }  // laundry pole
-        } else if (k === 'mall' && isFront){ glow.add(BOX, place(mx + nxo * 0.2, y0 + Math.min(h, 14) * 0.6, mz + nzo * 0.2, L * 0.7, Math.min(h, 14) * 0.5, 0.2, -ang), rgb(0x6fb4ff)); }   // feature screen
+        const [ax, az] = ring[i], [ex, ez] = ring[i + 1], L = Math.hypot(ex - ax, ez - az); if (L < 3) continue;
+        const dx = (ex - ax) / L, dz = (ez - az) / L, nx = dz, nz = -dx, ry = -Math.atan2(dz, dx);                                             // ring runs so that (dz, -dx) points outward
+        const P = (t, o) => [ax + dx * t + nx * o, az + dz * t + nz * o], put = (M, t, y, o, w, hh, d, c) => { const [x, z] = P(t, o); M.add(BOX, place(x, y, z, w, hh, d, ry), rgb(c)); };
+        if (k === 'shophouse' && i === front && L >= 4 && info.style === 'shop'){
+          // five-foot way: a covered walk on columns in front of the shops, one bay per shop-lot
+          const lots = Math.max(1, Math.round(L / 6.2)), w = L / lots, deep = 1.7;
+          for (let q = 0; q <= lots; q++) put(bodies, Math.min(L - .2, Math.max(.2, q * w)), y0 + 1.7, deep - .2, .38, 3.4, .38, 0xeae4d6);
+          put(bodies, L / 2, y0 + 3.52, deep / 2, L, .26, deep + .25, 0xe4decf); put(bodies, L / 2, y0 + .06, deep / 2, L, .2, deep + .1, 0x9d6a52);          // canopy slab, and a clay-tile floor
+          for (let q = 0; q < lots; q++){
+            const id = Math.floor(hash(b.id * 7 + q * 31) * NAMES.length), t = (q + .5) * w, [sx, sz] = P(t, deep + .16); signs.push({ x: sx, y: y0 + 4.1, z: sz, ang: ry + Math.PI, w: Math.min(w * .82, 5), idx: id });
+            if (R_() < .55){ const [vx, vz] = P(t + w * .36, .55); bodies.add(BOX, place(vx, y0 + 5.9, vz, .12, 2.6, .8, ry), rgb([0xb3261e, 0x1c5b8c, 0xd99a1c, 0x2d6b3f][id % 4])); }                                  // hanging blade sign
+            if (R_() < .5) put(awn, t, y0 + 2.95, deep + .55, w * .8, .05, 1.1, [0x2f6b4a, 0x9c2f28, 0x2f5a86, 0xd9c9a4][id % 4]);
+            for (let f = 1; f < Math.round(h / 3.3); f++) if (R_() < .45) put(bodies, t - w * .3 + R_() * w * .5, y0 + 3.6 + f * 3.2 - 1.3, .28, .85, .58, .36, 0xdedfdb);                                                     // air conditioners
+          }
+          put(bodies, L / 2, rt - .12, .12, L, .26, .34, 0xefe9db);                                                                          // cornice
+        } else if (k === 'mall' && i === front) put(glow, L / 2, y0 + Math.min(h, 16) * .6, .25, Math.min(L * .5, 22), Math.min(h, 14) * .5, .2, 0x8fc4ff);
+        else if (info.style === 'shop' && h > 5 && L > 7 && near2) for (let q = 0; q < L / 9; q++) if (R_() < .5) put(bodies, 1 + R_() * (L - 2), y0 + 4.4 + Math.floor(R_() * Math.max(1, (h - 5) / 3.4)) * 3.4, .28, .85, .58, .36, 0xd9dad6);
       }
-      // ---- roofs and rooftop equipment
-      const rt = roofTop;
-      if (k === 'shophouse' || k === 'house' || k === 'other'){
-        const pitched = k === 'house' || b.rf === 'gabled' || b.rf === 'hipped' || (k === 'shophouse' && R_() < 0.55), minx = Math.min(...ring.map(p => p[0])), maxx = Math.max(...ring.map(p => p[0])), minz = Math.min(...ring.map(p => p[1])), maxz = Math.max(...ring.map(p => p[1]));
-        if (pitched && b.a < 900){ const w = maxx - minx, d = maxz - minz, rh = Math.min(w, d) * 0.32 + 0.6, cx = (minx + maxx) / 2, cz = (minz + maxz) / 2; roofs.add(CONE, place(cx, rt + rh / 2, cz, Math.max(w, 2) * 0.74, rh, Math.max(d, 2) * 0.74, Math.PI / 4), rgb(k === 'house' ? 0xa4452f : 0x8c4a38)); }
+      // ---- rooftop equipment, laid out along the building
+      if (!info.gable && h > 6 && b.a > 120 && info.rect > .55){
+        const W = bx.w * .8, D = bx.d * .8, inside = (x, z) => { let c = false; for (let i = 0, j = n - 1; i < n; j = i++){ const [xi, zi] = ring[i], [xj, zj] = ring[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+        const roof = (a, c, w, hh, d, col, G = BOX, yy = hh / 2) => { const [x, z] = on(a, c); if (inside(x, z)) roofs.add(G, place(x, rt + yy, z, w, hh, d, along), rgb(col)); };
+        if (b.a > 260){ const hh = h > 60 ? 5 : 2.9; roof(-W * .18, 0, Math.min(9, W * .3), hh, Math.min(6, D * .45), 0xb9b5aa); if (h > 60) roof(-W * .18, 0, .3, 9, .3, 0x8b8f92, BOX, hh + 4.5); }                                      // lift motor room, mast on towers
+        if (R_() < .6) for (let q = 0; q < 1 + (b.a > 700); q++){ roof(W * .28 + q * 2.6, D * .2, .95, 1.7, .95, R_() < .5 ? 0x3d6f9e : 0xc9ccca, CYL, 1.5); roof(W * .28 + q * 2.6, D * .2, 1.6, .6, 1.6, 0x77756f); }                 // water tanks on a plinth
+        for (let q = 0; q < Math.min(9, 1 + b.a / 260); q++) roof((R_() - .5) * W, (R_() - .5) * D, 1.1 + R_() * 1.3, .9 + R_() * .7, .9 + R_() * .6, 0xc4c6c2);                                                                      // condensers
+        if (R_() < .5) roof((R_() - .5) * W * .5, (R_() - .5) * D * .6, Math.min(12, W * .5), .35, .45, 0xa9acab, BOX, .6);                                                                                                            // duct
+        if (info.style === 'condo' && h > 45 && R_() < .4) roof(W * .12, -D * .18, Math.min(14, W * .4), .3, Math.min(6, D * .3), 0x3fa3bd);                                                                                              // pool
       }
-      if (k !== 'house' && h > 8 && b.a > 150){
-        const minx = Math.min(...ring.map(p => p[0])), maxx = Math.max(...ring.map(p => p[0])), minz = Math.min(...ring.map(p => p[1])), maxz = Math.max(...ring.map(p => p[1])), cx = (minx + maxx) / 2, cz = (minz + maxz) / 2;
-        if (b.a > 300 && R_() < 0.6){ roofs.add(BOX, place(cx - (maxx - minx) * 0.2, rt + 1.3, cz, 3, 2.6, 3), rgb(0xb8b4aa)); }                                     // lift motor room
-        if (R_() < 0.55){ const tx = cx + (maxx - minx) * 0.2, tz = cz + (maxz - minz) * 0.15; roofs.add(CYL, place(tx, rt + 1.1, tz, 1.4, 2.2, 1.4), rgb(0x2f6fb0)); for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) roofs.add(BOX, place(tx + lx, rt + 0.3, tz + lz, 0.15, 0.6, 0.15), rgb(0x666666)); }   // water tank on legs
-        for (let a = 0; a < Math.min(5, Math.floor(b.a / 600) + 1); a++) roofs.add(BOX, place(cx + (R_() - 0.5) * (maxx - minx) * 0.6, rt + 0.5, cz + (R_() - 0.5) * (maxz - minz) * 0.6, 1.6, 1.0, 1.2), rgb(0xd8d8d4));       // AC condensers
-        if (k === 'apartments' && h > 40 && R_() < 0.5) roofs.add(BOX, place(cx, rt + 0.2, cz, (maxx - minx) * 0.3, 0.35, (maxz - minz) * 0.25), rgb(0x5aa9d6));                     // rooftop pool
+      if (k === 'mosque' || b.rf === 'dome' || b.rf === 'onion'){
+        const r = Math.max(2.2, bx.d * .28), [x, z] = [bx.cx, bx.cz], c = k === 'mosque' ? 0x3f8f7c : 0xcdb26a; roofs.add(CYL, place(x, rt + .6, z, r * 1.05, 1.2, r * 1.05), rgb(0xefeade)); roofs.add(SPH, place(x, rt + 1.2, z, r, r * 1.05, r), rgb(c)); roofs.add(CYL, place(x, rt + 1.2 + r * 1.3, z, .09, r * .6, .09), rgb(0xd9b84e));
+        if (k === 'mosque'){ const mh = Math.max(h + 9, 19), [mx, mz] = on(bx.w * .5 + 1.2, bx.d * .5 - 1); roofs.add(CYL, place(mx, y0 + mh / 2, mz, .95, mh, .95), rgb(0xf1ede2)); roofs.add(CYL, place(mx, y0 + mh * .8, mz, 1.5, .4, 1.5), rgb(0xe0dac9)); roofs.add(SPH, place(mx, y0 + mh, mz, 1.15, 1.6, 1.15), rgb(c)); }
       }
-      if (k === 'mosque' || (b.rf === 'dome') || b.rf === 'onion'){
-        const minx = Math.min(...ring.map(p => p[0])), maxx = Math.max(...ring.map(p => p[0])), minz = Math.min(...ring.map(p => p[1])), maxz = Math.max(...ring.map(p => p[1])), cx = (minx + maxx) / 2, cz = (minz + maxz) / 2, r = Math.max(2.5, Math.min(maxx - minx, maxz - minz) * 0.32);
-        roofs.add(SPH, place(cx, rt, cz, r, r * 0.95, r), rgb(k === 'mosque' ? 0x2f8f6a : 0xcdb26a)); roofs.add(CYL, place(cx, rt + r * 1.0, cz, 0.12, r * 0.7, 0.12), rgb(0xe8cf6a));
-        if (k === 'mosque'){ const mh = Math.max(h + 8, 18), mxp = maxx - 1.5, mzp = maxz - 1.5; roofs.add(CYL, place(mxp, y0 + mh / 2, mzp, 0.9, mh, 0.9), rgb(0xf1ede2)); roofs.add(SPH, place(mxp, y0 + mh, mzp, 1.15, 1.2, 1.15), rgb(0x2f8f6a)); roofs.add(CYL, place(mxp, y0 + mh + 1.1, mzp, 0.06, 1.6, 0.06), rgb(0xe8cf6a)); }
-      }
-      if (k === 'temple'){ const minx = Math.min(...ring.map(p => p[0])), maxx = Math.max(...ring.map(p => p[0])), minz = Math.min(...ring.map(p => p[1])), maxz = Math.max(...ring.map(p => p[1])), w = maxx - minx, d = maxz - minz; roofs.add(CONE, place((minx + maxx) / 2, rt + 1.5, (minz + maxz) / 2, w * 0.78, 3.2, d * 0.78, Math.PI / 4), rgb(0xb8392b)); roofs.add(BOX, place((minx + maxx) / 2, rt + 0.2, (minz + maxz) / 2, w + 1.2, 0.4, d + 1.2), rgb(0xd6a73c)); }
-      if (k === 'church'){ const cx = b.x, cz = b.z; roofs.add(CONE, place(cx, rt + 4, cz, 1.8, 8, 1.8, Math.PI / 4), rgb(0x8d8a84)); }
+      if (k === 'temple'){ roofs.add(CONE, place(bx.cx, rt + 1.5, bx.cz, bx.w * 1.1, 3, bx.d * 1.1, along), rgb(0xa8452f)); roofs.add(BOX, place(bx.cx, rt + .1, bx.cz, bx.w + 1.4, .35, bx.d + 1.4, along), rgb(0xc99a3a)); }
+      if (k === 'church'){ const [x, z] = on(-bx.w * .5 + 2, 0); roofs.add(BOX, place(x, y0 + (h + 6) / 2, z, 3.4, h + 6, 3.4, along), rgb(0xefeae0)); roofs.add(CONE, place(x, y0 + h + 9, z, 3.8, 6, 3.8, along), rgb(0x7c4b3c)); }
     }
     const mat = (c, extra = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, ...extra });
     const add = (mesh, name) => { if (mesh){ mesh.name = name; this.group.add(mesh); this.cur.push(mesh); } };
@@ -117,7 +111,7 @@ export class BuildingDetail {
     this.applyNight();
     // signboards: instanced planes, one texture per sign style (cached)
     const byIdx = new Map(); for (const s of signs){ (byIdx.get(s.idx) ?? byIdx.set(s.idx, []).get(s.idx)).push(s); }
-    for (const [idx, list] of byIdx){ const [nm, zh] = NAMES[idx], key = idx; let tex = this.signTex.get(key); if (!tex){ tex = signTexture(nm, zh, ['#7a1e1e', '#1d4a2f', '#1b2f5a', '#5a3b12'][idx % 4], '#fff2c8'); this.signTex.set(key, tex); }
+    for (const [idx, list] of byIdx){ const [nm, zh] = NAMES[idx], key = idx; let tex = this.signTex.get(key); if (!tex){ tex = signTexture(nm, zh, ['#8c1f1c', '#e9e2d0', '#1c3f66', '#d9a21f', '#26523a'][idx % 5], ['#ffe9b0', '#8c1f1c', '#f4f1e6', '#5a1410', '#f3ecd2'][idx % 5]); this.signTex.set(key, tex); }
       const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 0.32), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }), list.length), M = new THREE.Matrix4();
       list.forEach((s, i) => { _q.setFromAxisAngle(_Y, s.ang); im.setMatrixAt(i, M.compose(_p.set(s.x, s.y, s.z), _q, _s.set(s.w, s.w, 1))); }); im.frustumCulled = false; im.userData.noDrape = true; this.group.add(im); this.cur.push(im); }
     this.stats = { near: near.length, kinds: counts, signs: signs.length, tris: [bodies, roofs, glassM, glow, awn].reduce((a, m) => a + m.n, 0), ms: Math.round(performance.now() - t0), radius: R };
