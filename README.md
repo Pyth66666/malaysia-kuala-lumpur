@@ -2,6 +2,8 @@
 
 **Live demo:** https://pyth66666.github.io/malaysia-kuala-lumpur/ (works on phones too)
 
+Two cities: **Kuala Lumpur**, and **Banting** (Selangor) at `?city=banting`. Switch with the City button.
+
 A 1:1-scale 3D map of Kuala Lumpur city center built from OpenStreetMap data and
 playable in the browser: fly or walk the real streets, toggle day/night, teleport
 to landmarks, and export the whole city to Blender.
@@ -29,7 +31,7 @@ Do not use `python -m http.server` — it serves `.js` as `text/plain` and break
 | F / gamepad X | Toggle fly / walk (eye height 1.7 m) |
 | N / gamepad Y | Day / night |
 | G | Export city as GLB |
-| T | Show/hide teleport menu |
+| T | Find a place: search or tap a group, then go there or follow the yellow line |
 | 1–0, -, = | Teleport to 12 places |
 | H | Hide/show HUD |
 | Click minimap | Enlarge / shrink |
@@ -65,7 +67,19 @@ python tools/make_terrain.py    # data/kl_terrain.*: bare ground from the Copern
 python tools/pack_city.py       # data/kl_city.bin: footprints, land and terrain, packed for the page (run this last)
 ```
 
-To cover a different area, change `BBOX` in each script and the box in `make_clip.py`.
+### Banting, the second city
+
+`tools/cities.py` holds the box and origin of each city; add the city name to any command above, for example
+`python tools/make_places.py banting`. The page side (start point, place list, map labels, jobs) is `game/cities.js`.
+OSM has few outlines in Banting, so run `python tools/make_footprints.py banting` right after `make_clip.py`: it adds
+Microsoft's building footprints and cuts long slabs into shop rows.
+
+`tools/banting_local.py` holds the corrections made by hand against satellite and street pictures: missing rows, car parks,
+lawns, storeys, roof colours, and places that OSM lacks. Change it, then run `make_footprints.py`, `pbf_to_scene.py`,
+`make_buildings.py`, `make_places.py` and `pack_city.py`, each with `banting`.
+
+**Measured:** streets, outlines, and the positions of named places. **Estimated:** storey heights, the four quarters towers behind the
+police station, the inside of the clinic and the lettering on shop signs. Shops without a name on the map show only a trade word.
 
 ### Rendering (`render/`)
 
@@ -75,6 +89,7 @@ To cover a different area, change `BBOX` in each script and the box in `make_cli
 | `ground.js` | land, lawns, asphalt, paving, water, and the land beyond the map |
 | `foliage.js` | rain trees and royal palms, with billboards in the distance |
 | `rails.js` | viaducts, stations and trains |
+| `names.js` | real name boards on shops and offices, and the floating landmark labels (Banting) |
 | `sky.js` | sky, clouds, reflections, and the day and night light levels |
 | `vehicles.js` | cars and buses |
 | `governor.js` | keeps the frame rate up: lowers sharpness, then shadows, then view distance, and undoes steps that do not help |
@@ -95,6 +110,8 @@ Facade styles, paint colours, shop names, roof equipment, most single trees and 
 | `pbf_to_scene.py` | OSM PBF → binary scene converter |
 | `osm_to_scene.py` | legacy Overpass-JSON converter (reference only) |
 | `server.js` | static server (`npm start`, `--lan` for phone) |
+| `landmarks/kl.js`, `landmarks/banting.js` | which landmarks a city has; `banting_town.js` has the clinic, police, hospital front, Econsave and petrol stations |
+| `game/finder.js` | the place search |
 | `landmarks/` | detailed landmark models (Petronas, KL Tower, Merdeka 118, Dataran Merdeka, Masjid Jamek, Exchange 106) |
 | `roads/roads3d.js` | elevated roads, ramps and piers from `data/kl_roads.json` |
 | `tools/` | `make_roads3d.py`, `make_terrain.py` |
@@ -118,3 +135,4 @@ Press **G** → downloads `kuala_lumpur_center.glb` at real-world scale
 ## Data attribution
 
 Map data © OpenStreetMap contributors, available under the ODbL.
+Banting building outlines: also Microsoft Global ML Building Footprints (2026-02-03), ODbL.

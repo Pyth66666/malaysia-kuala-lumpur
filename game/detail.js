@@ -4,12 +4,14 @@
 // lit shopfront strips + awnings at night. Distance LOD: only buildings within RADIUS of the player get detail; the set is
 // rebuilt (merged geometry, ~8 draw calls) when the player moves REBUILD metres. Far buildings keep the explorer's merged meshes.
 import * as THREE from 'three';
+import { CITY } from './cities.js';
 import { rng } from '../landmarks/facade.js';
 import { obb } from '../render/buildings.js';
 import { lin } from '../render/util.js';
 
 const RADIUS = { low: 120, medium: 200, high: 320 }, REBUILD = 70;
-const NAMES = [['Kedai Runcit Sin Hock', '新福杂货'], ['Restoran Mei Xiang', '美香餐室'], ['Kedai Emas Wah Seng', '华盛金行'], ['Kopitiam Ah Lim', '亚林咖啡店'], ['Farmasi Sihat', '健康药行'],
+const NAMES = CITY.flat ? [['Kedai Runcit', '杂货'], ['Restoran', '餐室'], ['Kedai Emas', '金行'], ['Kopitiam', '茶室'], ['Kedai Kain', '布庄'], ['Hardware', '五金'], ['Alat Tulis', '文具'], ['Salun Rambut', '发廊'], ['Perabot', '家具'], ['Kedai Kasut', '鞋店'], ['Kedai Kek', '饼家'], ['Telefon Bimbit', '手机'], ['Dobi', ''], ['Pakaian', ''], ['Kedai Buku', '书店'], ['Alat Ganti', ''], ['Warung Makan', '']]
+  : [['Kedai Runcit Sin Hock', '新福杂货'], ['Restoran Mei Xiang', '美香餐室'], ['Kedai Emas Wah Seng', '华盛金行'], ['Kopitiam Ah Lim', '亚林咖啡店'], ['Farmasi Sihat', '健康药行'],
   ['Kedai Kain Berjaya', '成功布庄'], ['Bak Kut Teh Hock Lai', '福来肉骨茶'], ['Kedai Ubat Tai Sang', '大生药材'], ['Mamak Selera Kita', ''], ['Kedai Buku Pelita', '光明书店'], ['Salon Rambut Lily', '丽丽发廊'], ['Kedai Teh Lee Heng', '利兴茶庄'],
   ['Restoran Nasi Kandar Jaya', ''], ['Hardware Seng Huat', '成发五金'], ['Kedai Jam Kasturi', ''], ['Cafe Pagi', '早安咖啡'], ['Kedai Roti Bunga Raya', '红花面包']];
 const PASTEL = [0xf4d6a0, 0xf2b8b0, 0xa9d6c9, 0xc9c0e8, 0xf6e7a1, 0xb8d3ee, 0xe9b6c8, 0xd9e5a8, 0xf0c9a0];
@@ -39,7 +41,7 @@ function orient(r){ let a = 0; for (let i = 0; i < r.length - 1; i++) a += r[i][
 
 export class BuildingDetail {
   constructor(game){ this.g = game; this.kl = game.kl; this.group = new THREE.Group(); this.group.name = 'BuildingDetail'; this.group.userData.noDrape = true; this.kl.scene.add(this.group); this.center = [1e9, 1e9]; this.stats = {}; this.signTex = new Map(); this.cur = []; this.nightOn = false; }
-  async load(){ try { this.data = (await (await fetch('./data/kl_buildings.json')).json()).b; } catch (e){ console.warn('[detail] no building data', e.message); this.data = []; }
+  async load(){ try { this.data = (await (await fetch(`./data/${CITY.id}_buildings.json`)).json()).b; } catch (e){ console.warn('[detail] no building data', e.message); this.data = []; }
     this.grid = new Map(); for (const b of this.data){ const k = Math.floor(b.x / 100) + ',' + Math.floor(b.z / 100); (this.grid.get(k) ?? this.grid.set(k, []).get(k)).push(b); }
     // building:part towers and landmark compounds are drawn elsewhere: skip anything under a landmark footprint
     this.skip = new Set(); return this; }
@@ -77,7 +79,7 @@ export class BuildingDetail {
           for (let q = 0; q <= lots; q++) put(bodies, Math.min(L - .2, Math.max(.2, q * w)), y0 + 1.7, deep - .2, .38, 3.4, .38, 0xeae4d6);
           put(bodies, L / 2, y0 + 3.52, deep / 2, L, .26, deep + .25, 0xe4decf); put(bodies, L / 2, y0 + .06, deep / 2, L, .2, deep + .1, 0x9d6a52);          // canopy slab, and a clay-tile floor
           for (let q = 0; q < lots; q++){
-            const id = Math.floor(hash(b.id * 7 + q * 31) * NAMES.length), t = (q + .5) * w, [sx, sz] = P(t, deep + .16); signs.push({ x: sx, y: y0 + 4.1, z: sz, ang: ry + Math.PI, w: Math.min(w * .82, 5), idx: id });
+            const id = Math.floor(hash(b.id * 7 + q * 31) * NAMES.length), t = (q + .5) * w, [sx, sz] = P(t, deep + .16); if (!this.kl.nameTaken?.(sx, sz)) signs.push({ x: sx, y: y0 + 4.1, z: sz, ang: ry + Math.PI, w: Math.min(w * .82, 5), idx: id });
             if (R_() < .55){ const [vx, vz] = P(t + w * .36, .55); bodies.add(BOX, place(vx, y0 + 5.9, vz, .12, 2.6, .8, ry), rgb([0xb3261e, 0x1c5b8c, 0xd99a1c, 0x2d6b3f][id % 4])); }                                  // hanging blade sign
             if (R_() < .5) put(awn, t, y0 + 2.95, deep + .55, w * .8, .05, 1.1, [0x2f6b4a, 0x9c2f28, 0x2f5a86, 0xd9c9a4][id % 4]);
             for (let f = 1; f < Math.round(h / 3.3); f++) if (R_() < .45) put(bodies, t - w * .3 + R_() * w * .5, y0 + 3.6 + f * 3.2 - 1.3, .28, .85, .58, .36, 0xdedfdb);                                                     // air conditioners

@@ -5,11 +5,12 @@ Writes:
   data/kl_scene.bin   - Float32 triangle arrays (contiguous)
   data/kl_scene_meta.json - key -> {byteOffset, byteLength, count} + polylines (centers/rails/stations) stay in JSON
 """
-import json, math, zlib, osmium as o
+import json, math, os, sys, zlib, osmium as o
 from array import array
 
-LAT0, LON0 = 3.1578, 101.7117  # KLCC (Petronas Towers) origin
-BBOX = (3.1280, 101.6750, 3.1700, 101.7320)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools'))
+from cities import CITY, LAT0, LON0, data      # python pbf_to_scene.py [kl|banting]
+BBOX = CITY['box']
 
 def mpl(lat): return 111132.92 - 559.82*math.cos(2*math.radians(lat)) + 1.175*math.cos(4*math.radians(lat))
 def mplon(lat): return 111412.84*math.cos(math.radians(lat)) - 93.5*math.cos(3*math.radians(lat))
@@ -128,6 +129,9 @@ def orient_ring(pts):
     if shoelace(pts) < 0: pts = list(reversed(pts))
     return pts
 
+OSM_ID, ROOFS = 0, {}
+kinds = []             # per building: 1 = no shopfront (houses, schools, hospitals, flats), plus roof code x 2; only packed for cities with added outlines
+HOUSES = ('house', 'terrace', 'detached', 'semidetached_house', 'bungalow', 'residential')
 def simplify_ring(pts, max_pts):
     """Cap vertex count (stride sampling) so ear clipping stays O(n^3)-safe; keep closure."""
     closed = len(pts) > 1 and pts[0] == pts[-1]
@@ -146,8 +150,8 @@ def process_polygon(t, ring):
     ring = simplify_ring(ring, 64 if "building" in t else 128)
     bh = None
     if "building" in t:
-        bh = bheight(t)
-        col = palette_for(t, bh)
+        bh = bheight(t); kinds.append(int(t["building"] in HOUSES or t["building"] in ("school", "hospital", "apartments", "industrial") or OSM_ID == 959932250) + 2 * int(t.get("_roof") or (ROOFS.get(OSM_ID, 0))))
+        col = palette_for(t, bh) if not ROOFS else (.9, .8, .7)            # blue-ish means a glass tower: there are none in a small town
         add_walls(ring, bh, out["buildings"], out["buildings_c"], col)
         add_colored_tris(earclip(ring), out["buildings"], out["buildings_c"], bh, col)
     elif t.get("natural") == "water":
@@ -244,19 +248,60 @@ class KLHandler(o.SimpleHandler):
             ring = orient_ring(pts)
             process_polygon(t, ring)
 
+FLAT = CITY.get('flat'); ROOFS = {}
+if FLAT:
+    # a town on a plain: land is cut at the edge of the map, rivers keep every bend, and playing fields and graveyards are grass
+    from shapely import constrained_delaunay_triangles
+    from shapely.geometry import Polygon, box as sbox
+    from shapely.ops import unary_union
+    from cities import NAME
+    fix = __import__(NAME + '_local'); ROOFS = fix.ROOF; out['tarmac'] = []      # hand corrections
+    from shapely.geometry.polygon import orient
+    _a, _b = xy(BBOX[0], BBOX[1]), xy(BBOX[2], BBOX[3]); EDGE = sbox(_a[0]-CITY['crop'], _a[1]-CITY['crop'], _b[0]+CITY['crop'], _b[1]+CITY['crop'])
+    LANDUSE = {'recreation_ground': 'green', 'cemetery': 'green', 'orchard': 'green', 'village_green': 'green'}
+    _poly = is_polygon_feature
+    def is_polygon_feature(t): return _poly(t) or t.get('landuse') in LANDUSE or t.get('leisure') in ('stadium', 'track')
+    def flat_area(t, a):
+        if 'building' in t: return False
+        key, y = (('water', -0.6) if t.get('natural') == 'water' else ('green', 0.05) if t.get('leisure') in ('park', 'garden', 'pitch', 'playground', 'stadium') or t.get('landuse') in ('grass', 'forest', 'meadow', *LANDUSE)
+                  else ('bare', 0.04) if t.get('landuse') in ('construction', 'brownfield', 'sand') else ('paved', 0.12) if t.get('amenity') in ('parking', 'school', 'hospital') else (None, 0))
+        for r in (a.outer_rings() if key else ()):
+            if len(r) < 4: continue
+            p = Polygon([xy(n.lat, n.lon) for n in r], [[xy(n.lat, n.lon) for n in q] for q in a.inner_rings(r) if len(q) > 3]).buffer(0).intersection(EDGE).simplify(.6)
+            for g in getattr(p, 'geoms', [p]):
+                if g.geom_type != 'Polygon' or g.area < 4: continue
+                add_flat([list(orient(q).exterior.coords)[:3] for q in constrained_delaunay_triangles(g).geoms], out[key], y)
+        return True
+    _area = KLHandler.area
+    def _flat(self, a):
+        global OSM_ID
+        t = dict(a.tags); OSM_ID = a.orig_id()
+        if 'building' in t and OSM_ID in fix.OSM_LEVELS:
+            for r in a.outer_rings(): process_polygon({**t, 'building:levels': str(fix.OSM_LEVELS[OSM_ID])}, orient_ring([xy(n.lat, n.lon) for n in r]))
+        elif is_polygon_feature(t) and not flat_area(t, a): _area(self, a)
+    KLHandler.area = _flat
+    def lay(g, key, y):
+        for p in getattr(g, 'geoms', [g]):
+            if p.geom_type == 'Polygon' and p.area > 4: add_flat([[(x, -z) for x, z in list(orient(q).exterior.coords)[:3]] for q in constrained_delaunay_triangles(p).geoms], out[key], y)
+    P = lambda L: unary_union([Polygon(p).buffer(0) for p in L]); green, bare = P(fix.GREEN), P(fix.BARE)
+    lay(P(fix.TARMAC).difference(green).difference(bare), 'tarmac', .12); lay(green, 'green', .05); lay(bare.difference(green), 'bare', .04)
+
 print("Pass 1: collecting ways & assembling areas…")
 h = KLHandler()
-h.apply_file("data/kl.osm.pbf", locations=True)
+h.apply_file(data(".osm.pbf"), locations=True)
 print("pass 1 done")
+if os.path.exists(data('_extra.json')):               # outlines OSM does not have (tools/make_footprints.py)
+    for b in json.load(open(data('_extra.json')))['b']:
+        process_polygon({'building': b['t'], 'height': str(b['h']), '_roof': b.get('r', 0)}, orient_ring([(x, -z) for x, z in b['o']]))
 
 # ---- write binary + meta ----
-BIN_KEYS = ["buildings","buildings_c","roads","roads_c","water","green","bare","paved"]
-meta = {"binary": "kl_scene.bin", "arrays": {}, "polylines": {}}
+BIN_KEYS = ["buildings","buildings_c","roads","roads_c","water","green","bare","paved"] + (["tarmac"] if FLAT else [])
+meta = {"binary": os.path.basename(data("_scene.bin")), "arrays": {}, "polylines": {}}
 for k in ("centers","rails","stations"):
     meta["polylines"][k] = out[k]
 
 offset = 0
-with open("data/kl_scene.bin", "wb") as f:
+with open(data("_scene.bin"), "wb") as f:
     for key in BIN_KEYS:
         vals = out[key]
         arr = array('f', vals)
@@ -264,7 +309,8 @@ with open("data/kl_scene.bin", "wb") as f:
         meta["arrays"][key] = {"byteOffset": offset, "byteLength": arr.itemsize*len(arr), "count": len(arr)}
         offset += arr.itemsize*len(arr)
 
-with open("data/kl_scene_meta.json", "w") as f:
+if FLAT: meta['kinds'] = kinds
+with open(data("_scene_meta.json"), "w") as f:
     json.dump(meta, f)
 
 print({k: len(v)//9 for k, v in out.items() if k in ("buildings","roads","water","green","bare","paved")}, "triangles |",

@@ -18,6 +18,7 @@ import { People } from './people.js';
 import { Weather } from './weather.js';
 import { Sites } from './sites.js';
 import { LITE } from '../render/util.js';
+import { CITY, getSpawn, setSpawn } from './cities.js';
 
 const SHOP = [
   { id: 'red', kind: 'clothes', icon: '👕', name: 'Red shirt', price: 30, look: { shirt: '#d63b3b' } },
@@ -42,6 +43,7 @@ export class Game {
     const [roads, places] = await Promise.all([this.kl.data.roads, this.kl.data.places.then(p => p.places)]);
     this.roadsForMap = roads.ways; this.graph = new RoadGraph(roads, 'drive'); this.places = places;
     for (const j of this.jobs){                       // snap each job site to its real OSM place (position + building outline)
+      if (CITY.jobs[j.meta.id]) Object.assign(j.meta.place, CITY.jobs[j.meta.id]);
       const pl = this.places.find(p => p.id === j.meta.place.osmId); if (pl){ j.meta.place.x = pl.x; j.meta.place.z = pl.z; j.meta.place.outline = pl.o; }
     }
     this.ground = new GroundLayer(this); this.ground.build(); this.setQuality(this.state.s.settings.quality, false);
@@ -76,7 +78,7 @@ export class Game {
   }
   start(){        // from free-roam into the game: stand on the street at the player's spawn (or current explorer position)
     this.audio.start(); this.audio.ambienceOn(); this.audio.ambienceLevel(0.05);
-    const s = this.state.s.spawn, p = this.kl.camera.position; const x = this.mode === 'roam' && Math.abs(p.x) < 4000 ? s.x : s.x, z = s.z;
+    const { x, z } = getSpawn(this.state.s);
     this.setMode('walk'); this.player.place(x, z, Math.PI * 0.9); this.hud.setObjective(PICK); this.toast(LITE ? 'Welcome to KL Life! Joystick to walk, drag to look, tap 📱 for jobs' : 'Welcome to KL Life! WASD to walk, drag to look, P for phone', 4000);
     if (!this.state.s.tutorial){ this.state.s.tutorial = true; this.state.save(); }
   }
@@ -95,7 +97,11 @@ export class Game {
       return this.hud.fadeIn(350);
     });
   }
-  setWaypoint(x, z){ this.waypoint = { x, z }; const pp = this.player.pos, walk = this.walkGraph ??= new RoadGraph({ ways: this.roadsForMap }, 'walk'); const r = walk.route(pp.x, pp.z, x, z); if (r){ this.routeInfo = r; this.drawRoute(r.pts); this.hud.setObjective('Following waypoint'); } }
+  setWaypoint(x, z, name = ''){ this.waypoint = { x, z, name }; const pp = this.mode === 'roam' ? this.kl.camera.position : this.player.pos, walk = this.walkGraph ??= new RoadGraph({ ways: this.roadsForMap }, 'walk'); const r = walk.route(pp.x, pp.z, x, z); if (r){ this.routeInfo = r; this.drawRoute([...r.pts, ...(name ? [[x, z, 0]] : [])]); this.hud.setObjective(name ? 'Follow the yellow line to ' + name : 'Following waypoint'); } this.setPin(x, z); return r; }
+  // the tall yellow pin over the place you are looking for
+  setPin(x, z){ this.clearPin(); const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: 0xffc233, transparent: true, opacity: .55, depthWrite: false, fog: false }), b = new THREE.Mesh(new THREE.CylinderGeometry(.5, .5, 60, 12, 1, true), m), c = new THREE.Mesh(new THREE.ConeGeometry(2.2, 4.4, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0xffc233, fog: false })); b.position.y = 42; c.position.y = 13; g.add(b, c); g.position.set(x, this.kl.groundAt(x, z), z); g.userData.noDrape = true; this.kl.scene.add(g); this.pin = g; }
+  clearPin(){ if (!this.pin) return; this.kl.scene.remove(this.pin); this.pin.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.pin = null; }
+  endWay(){ this.waypoint = null; this.routeInfo = null; this.clearRoute(); this.clearPin(); }
   cancelJob(){ this.activeJob = null; this.waypoint = null; this.routeInfo = null; this.clearRoute(); this.hud.setObjective(PICK); }
   finishJob(){ this.activeJob = null; this.routeInfo = null; this.clearRoute(); this.hud.setObjective(LITE ? 'Shift done! Tap 📱 for more jobs' : 'Shift done! Press P for more jobs'); }
   clearRoute(){ if (this.routeLine){ this.kl.scene.remove(this.routeLine); this.routeLine.geometry.dispose(); this.routeLine = null; } }
@@ -115,7 +121,7 @@ export class Game {
   buy(it){
     if (!this.state.spend(it.price, 'Bought ' + it.name)) return; this.state.s.owned[it.kind].push(it.id);
     if (it.look){ Object.assign(this.state.s.look, it.look); this.player.avatar.userData.setLook(this.state.s.look); }
-    if (it.id === 'apartment'){ this.state.s.spawn = { x: this.player.pos.x, z: this.player.pos.z }; }
+    if (it.id === 'apartment'){ setSpawn(this.state.s, { x: this.player.pos.x, z: this.player.pos.z }); }
     this.state.save(); this.audio.coin(); this.toast('Bought ' + it.name);
   }
   // ---- per-frame. Returns true if the game owns the camera + input this frame.
@@ -126,6 +132,8 @@ export class Game {
     if (this.lod){ const c = this.kl.camera.position, far = Math.hypot(c.x - this.player.pos.x, c.z - this.player.pos.z) > 60, p = this.mode === 'roam' || far ? c : this.player.pos; this.lod.update(p.x, p.z, this.mode === 'roam' ? Math.max(0, c.y - this.kl.groundAt(c.x, c.z)) : 0); }
     if (this.detail){ const cx = this.mode === 'roam' ? this.kl.camera.position.x : this.player.pos.x, cz = this.mode === 'roam' ? this.kl.camera.position.z : this.player.pos.z; this.detail.update(cx, cz); this.detail.tick(); }
     this.t = t; if (this.street){ this.street.update(performance.now() / 1000, this.mode === 'roam' ? this.kl.camera.position.x : this.player.pos.x, this.mode === 'roam' ? this.kl.camera.position.z : this.player.pos.z); }
+    if (this.pin){ this.pin.children[1].position.y = 13 + Math.sin(t * 3) * .7; const w = this.waypoint, c = this.mode === 'roam' ? this.kl.camera.position : this.player.pos;
+      if (w && Math.hypot(w.x - c.x, w.z - c.z) < 16){ if (w.name) this.kl.toast('You are at ' + w.name); this.endWay(); if (this.mode !== 'roam' && !this.activeJob) this.hud.setObjective(PICK); } else if (!w) this.clearPin(); }
     if (this.mode === 'roam') return false;
     this.input.poll();
     if (this.mode === 'job'){ if (this.jobTick) this.jobTick(dt, t); this.input.clearEdges(); return true; }
@@ -136,6 +144,7 @@ export class Game {
       const near = this.interact.update(dt, t); this.hud.setPrompt(near && !this.busy ? `${LITE ? 'Tap' : 'Press'} E · Enter ${near.job.meta.place.name}` : '');
       if (near && !this.busy && this.input.pressed('interact')) this.interact.enter(near);
       this.hud.setCompass(this.player.camYaw);
+      if (this.waypoint?.name && !this.activeJob){ const w = this.waypoint, d = Math.hypot(w.x - this.player.pos.x, w.z - this.player.pos.z); this.hud.setObjective(`📍 ${w.name} · ${d > 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'}`); }
       if (this.routeInfo && this.activeJob){ const p = this.activeJob.meta.place, d = Math.hypot(p.x - this.player.pos.x, p.z - this.player.pos.z); this.hud.setObjective(`${this.activeJob.meta.icon} ${this.activeJob.meta.place.name} · ${d > 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'}`); }
     }
     this.input.clearEdges();

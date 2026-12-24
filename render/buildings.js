@@ -9,6 +9,7 @@
 // similar within a block. Every height that OSM does record is kept exactly.
 import * as THREE from 'three';
 import { canvas, canvasTex, Grow, hash1, hash2, lin, LITE, rng, scan, NOISE } from './util.js';
+import { CITY } from '../game/cities.js';
 
 const PAINT = ['#efe6d0', '#f2efe6', '#e6ddc6', '#dcdad2', '#f0ead8', '#d9a95a', '#e4c2b2', '#b9cbd0', '#c5d2bd', '#c4835f', '#e6cc82', '#efe9dc', '#cfc8b8'];
 const STYLE = {
@@ -21,7 +22,8 @@ const STYLE = {
   front:   { bay: 2.9, floor: 3.6, paint: ['#ffffff'] },
 };
 
-const SIGN = ['KEDAI JAYA', 'MEI HOE 美和', 'RESTORAN SERI', 'KLINIK AMAN', 'KIM SENG 金成', 'FARMASI KITA', 'KOPITIAM 茶室', 'DOBI MAWAR', 'EMAS WAH LEE', 'KEDAI BUKU', 'SIN FATT 新发', 'SALUN AYU', 'HARDWARE HUAT', 'NASI KANDAR', 'OPTIK CAHAYA', 'TAI HING 大兴'];   // invented names
+const SIGN = CITY.flat ? ['KEDAI RUNCIT', 'HARDWARE 五金', 'RESTORAN', 'PAKAIAN', 'KEDAI KASUT', 'ALAT TULIS', 'KOPITIAM 茶室', 'DOBI', 'KEDAI EMAS 金行', 'KEDAI BUKU', 'PERABOT 家具', 'SALUN', 'ALAT GANTI', 'NASI KANDAR', 'TELEFON', 'KEDAI KEK']      // in a small town where people look for real places: only what is sold, no made-up shop names
+  : ['KEDAI JAYA', 'MEI HOE 美和', 'RESTORAN SERI', 'KLINIK AMAN', 'KIM SENG 金成', 'FARMASI KITA', 'KOPITIAM 茶室', 'DOBI MAWAR', 'EMAS WAH LEE', 'KEDAI BUKU', 'SIN FATT 新发', 'SALUN AYU', 'HARDWARE HUAT', 'NASI KANDAR', 'OPTIK CAHAYA', 'TAI HING 大兴'];   // invented names
 // ---- facade textures: 4 bays x 4 floors, albedo + (roughness, metalness) + bump + a glass mask ---------------------------
 function facade(style){
   const N = 4, S = 128, W = N * S, K = style === 'front' && !LITE ? 2 : 1, c = canvas(W * K), o = canvas(W), b = canvas(W), e = canvas(W), g = c.getContext('2d'), r = o.getContext('2d'), h = b.getContext('2d'), m = e.getContext('2d'), R = rng(style.length * 977 + style.charCodeAt(0));
@@ -152,9 +154,9 @@ diffuseColor.rgb *= mix(vec3(0.58, 0.60, 0.60), vec3(1.0), smoothstep(0.22, 0.66
 
 // ---- footprints ---------------------------------------------------------------------------------------------------------
 // Recover buildings from the triangle soup: consecutive wall quads whose edges join up, then that building's roof triangles.
-export function parseBuildings(B, glass){          // glass: 1 per triangle of a glass tower
+export function parseBuildings(B, glass){          // glass: per triangle, 1 = glass tower, 2 = house, plus 4 x roof code
   const out = []; let cur = null, inRoof = false; const n = B.length / 9;
-  const start = o => { cur = { ring: [[B[o], B[o + 2]]], h: 0, roof: [], glass: !!glass[o / 9], tri0: o / 9 }; out.push(cur); inRoof = false; };
+  const start = o => { cur = { ring: [[B[o], B[o + 2]]], h: 0, roof: [], glass: !!(glass[o / 9] & 1), house: !!(glass[o / 9] & 2), roofCode: glass[o / 9] >> 2, tri0: o / 9 }; out.push(cur); inRoof = false; };
   for (let t = 0; t < n; t++){
     const o = t * 9, y0 = B[o + 1], y1 = B[o + 4], y2 = B[o + 7];
     if (y0 === y1 && y1 === y2 && y0 > .01){ if (cur){ inRoof = true; cur.roof.push(t); cur.h = Math.max(cur.h, y0); } continue; }
@@ -203,20 +205,22 @@ class Buf {
 }
 const TILE = ['#e8d6cc', '#d8b9a8', '#c9a898', '#b8aca4', '#a89f98', '#f0dfd2', '#9aa0a2'].map(lin), FLAT = ['#b9b6ae', '#a5a39c', '#c9c6bd', '#8f8e89', '#b3aa9b', '#9ca19c'].map(lin), WHITE = [1, 1, 1];
 
-export function buildCity(s, groundAt){
+// roof codes from tools/banting_local.py: red, brown, dark grey, blue, green, cream, pink, white, concrete, orange, dark red. small: a low town where shop rows and halls have pitched roofs
+const ROOF = [null, '#d2553f', '#8d6e60', '#77797a', '#6f9cc4', '#5f9079', '#e6d9b4', '#e09a98', '#eceeec', '#b9b6ae', '#d98d63', '#a4776a'].map(c => c && lin(c));
+export function buildCity(s, groundAt, small = false){
   const B = s.buildings, list = parseBuildings(B, s.glass), bufs = {}, roofF = new Buf(), roofT = new Buf(), at = new Map(); for (const k in STYLE) bufs[k] = new Buf();
   const kept = [], stats = { buildings: list.length, gables: 0, guessed: 0 };
   for (const b of list){
     const r = b.ring; if (r.length < 4) continue; let a2 = 0; for (let i = 0; i < r.length - 1; i++) a2 += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1];
     const area = Math.abs(a2) / 2, sg = a2 > 0 ? 1 : -1, H = hash2(r[0][0], r[0][1]), block = hash1(Math.floor(r[0][0] / 70) * 7919 + Math.floor(r[0][1] / 70) * 104729);
-    let h = b.h; if (h === 10){ stats.guessed++; const fl = area > 1500 ? 3 : 2 + (block > .3) + (block > .8 && H > .4); h = +(fl * 3.4 + .4 + H * .7).toFixed(2); }
+    let h = b.h; if (h === 10){ stats.guessed++; const fl = small ? 2 : area > 1500 ? 3 : 2 + (block > .3) + (block > .8 && H > .4); h = +(fl * 3.4 + .4 + H * .7).toFixed(2); }
     // the scene file is also the collision and minimap data, so write the new height back
     if (h !== b.h){ for (let t = b.tri0, e = b.roof.length ? b.roof[b.roof.length - 1] : b.tri0 + (r.length - 1) * 2 - 1; t <= e; t++) for (const k of [1, 4, 7]) if (B[t * 9 + k] === b.h) B[t * 9 + k] = h; }
     let lo = 1e9, hi = -1e9; for (const [x, z] of r){ const g = groundAt(x, z); lo = Math.min(lo, g); hi = Math.max(hi, g); }
     const base = Math.min(hi, lo + 3), top = base + h, box = obb(r); if (!box) continue; const rect = area / box.area;
     const style = b.glass ? (H < .55 ? 'curtain' : H < .85 ? 'ribbon' : 'condo') : h > 24 ? (H < .62 ? 'condo' : 'ribbon') : area < 900 ? 'shop' : 'low', S = STYLE[style];
-    const paint = lin(S.paint[Math.floor(hash1(H * 1e9) * S.paint.length)]), street = h > 5.5 && h < 90 && area > 60, fh = street ? S === STYLE.shop ? 3.5 : 4 : 0;
-    kept.push({ ring: r, area }); const info = { base, top, h, style, box, rect, area, gable: false }; for (const [x, z] of r) at.set(Math.round(x * 2) + ',' + Math.round(z * 2), info);
+    const paint = lin(S.paint[Math.floor(hash1(H * 1e9) * S.paint.length)]), street = h > 5.5 && h < 90 && area > 60 && !b.house, fh = street ? S === STYLE.shop ? 3.5 : 4 : 0;
+    kept.push({ ring: r, area, top, base, house: b.house }); const info = { base, top, h, style, box, rect, area, gable: false }; for (const [x, z] of r) at.set(Math.round(x * 2) + ',' + Math.round(z * 2), info);
     for (let i = 0; i < r.length - 1; i++){
       const [ax, az] = r[i], [bx, bz] = r[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < .05) continue; const nx = (bz - az) / L * sg, nz = -(bx - ax) / L * sg;
       if (base - lo > .1){ const [pa, pb] = sg > 0 ? [r[i], r[i + 1]] : [r[i + 1], r[i]]; bufs[style].wall(...pa, ...pb, lo - .6, base, nx, nz, .002, .002, .03, .035, paint, H, base, top); }   // plinth on sloping sites
@@ -232,18 +236,19 @@ export function buildCity(s, groundAt){
       }
     }
     // ---- roof: tiled gable on small rectangular low-rise, otherwise flat concrete with a parapet lip
-    const gable = rect > .8 && h < 16 && box.d > 3.5 && box.d < 24 && area > 35 && area < 1600 && !b.glass && hash1(H * 7e8) < (area < 500 ? .78 : .45);
+    const code = b.roofCode || (small && !b.house && h < 16 ? H < .55 ? 3 : H < .8 ? 2 : 11 : 0);
+    const gable = small ? rect > .72 && h < 16 && box.d > 3.5 && box.d < 60 && area > 35 && code !== 9 : rect > .8 && h < 16 && box.d > 3.5 && box.d < 24 && area > 35 && area < 1600 && !b.glass && (b.house || hash1(H * 7e8) < (area < 500 ? .78 : .45));
     if (gable){
       info.gable = true; stats.gables++;
       // a single deep shop-lot has its ridge parallel to the street (across the narrow side); a row has it along its length
       let { cx, cz, ux, uz, w, d } = box; if (w / d > 2 && d < 9){ [ux, uz] = [-uz, ux]; [w, d] = [d, w]; }
-      const rise = Math.min(4.2, d * .26), e = .55, hw = w / 2 + .15, hd = d / 2 + e, ye = top - e * rise / (d / 2), yr = top + rise, col = TILE[Math.floor(hash1(block * 1e9 + (H * 3 | 0)) * TILE.length)], sl = Math.hypot(hd, yr - ye);
-      const P = (a, c, y) => [cx + ux * a - uz * c, y, cz + uz * a + ux * c], U = (a, v) => [a / 2.4, v / 2.4];
-      for (const k of [-1, 1]){ const A = P(-hw, hd * k, ye), Bq = P(hw, hd * k, ye), Cq = P(hw, 0, yr), D = P(-hw, 0, yr); roofT.tri(A, Bq, Cq, U(-hw, 0), U(hw, 0), U(hw, sl), col); roofT.tri(A, Cq, D, U(-hw, 0), U(hw, sl), U(-hw, sl), col); }
+      const rise = d < 26 ? Math.min(4.2, d * .26) : d * .11, e = .55, hw = w / 2 + .15, hd = d / 2 + e, ye = top - e * rise / (d / 2), yr = top + rise, col = ROOF[code] ?? TILE[Math.floor(hash1(block * 1e9 + (H * 3 | 0)) * TILE.length)], sl = Math.hypot(hd, yr - ye);
+      const P = (a, c, y) => [cx + ux * a - uz * c, y, cz + uz * a + ux * c], U = (a, v) => [a / 2.4, v / 2.4], RT = !code || code === 2 || code === 11 ? roofT : roofF;      // clay tiles, or metal and cement sheet
+      for (const k of [-1, 1]){ const A = P(-hw, hd * k, ye), Bq = P(hw, hd * k, ye), Cq = P(hw, 0, yr), D = P(-hw, 0, yr); RT.tri(A, Bq, Cq, U(-hw, 0), U(hw, 0), U(hw, sl), col); RT.tri(A, Cq, D, U(-hw, 0), U(hw, sl), U(-hw, sl), col); }
       for (const k of [-1, 1]){ const a = P(w / 2 * k, -d / 2, top), c = P(w / 2 * k, d / 2, top), m = P(w / 2 * k, 0, yr - .12), nx = ux * k, nz = uz * k, bf = bufs[style], seed = H, pts = (c[2] - a[2]) * nx - (c[0] - a[0]) * nz > 0 ? [a, m, c] : [a, c, m];        // plastered gable end
         for (const q of pts){ bf.p.push(...q); bf.n.push(nx, 0, nz); bf.u.push(.002, .03); bf.c.push(...paint); bf.i.push(seed, q[1] - base, h); } }
     }
-    const fc = FLAT[Math.floor(hash1(H * 5e8) * FLAT.length)];
+    const fc = ROOF[code] ?? FLAT[Math.floor(hash1(H * 5e8) * FLAT.length)];
     for (const t of b.roof){ const o = t * 9, q = [0, 3, 6].map(k => [B[o + k], top - (gable ? .1 : 0), B[o + k + 2]]); roofF.tri(...q, ...q.map(v => [v[0] / 5, v[2] / 5]), fc); }
     if (!gable && h > 5 && area > 220) for (let i = 0; i < r.length - 1; i++){                                 // parapet, 0.9 m high, seen from both sides
       const [ax, az] = r[i], [bx, bz] = r[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 3) continue; const nx = (bz - az) / L * sg, nz = -(bx - ax) / L * sg, [pa, pb] = sg > 0 ? [[ax, az], [bx, bz]] : [[bx, bz], [ax, az]];

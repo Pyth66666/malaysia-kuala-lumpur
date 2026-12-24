@@ -74,7 +74,7 @@ export class GroundLayer {
 
     // ---------- street trees: rain trees mostly, short runs of royal palms
     const bh = kl.buildingHeightAt, ok = treeAt.filter(t => [[0, 0], [3.2, 0], [-3.2, 0], [0, 3.2], [0, -3.2]].every(([a, b]) => bh(t[0] + a, t[2] + b) < 2.2) && !inJ(t[0], t[2])).slice(0, low ? 1500 : 5000), nt = ok.length;
-    kl.foliage?.setStreet(ok.map(t => [t[0], t[1], t[2], Math.sin(t[0] * .011) * Math.cos(t[2] * .013) > .62 ? 'palm' : 'rain', .55 + t[3] * .75]));
+    kl.foliage?.setStreet(ok.filter(t => !(kl.noTrees || []).some(([a, b, r]) => Math.hypot(t[0] - a, t[2] - b) < r)).map(t => [t[0], t[1], t[2], Math.sin(t[0] * .011) * Math.cos(t[2] * .013) > .62 ? 'palm' : 'rain', .55 + t[3] * .75]));
     if (this.g.lod) this.g.lod.addGround();
     this.stats = { waysWithPavement: ways.length, junctions: nj, pavementTris: nTri[0], kerbTris: nTri[1], lineTris: nTri[2], streetTrees: nt, ms: Math.round(performance.now() - t0) };
     console.log('[ground]', this.stats); return this.stats;

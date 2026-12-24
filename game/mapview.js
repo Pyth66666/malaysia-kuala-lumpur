@@ -1,11 +1,10 @@
 // Phone map: pan + zoom, street names, stations, landmarks, job markers with labels, arrows for off-screen jobs,
 // route line, waypoint, scale bar. Tap a job for details and "Accept & teleport"; tap empty map to set a waypoint.
 import { el } from './ui.js';
+import { CITY } from './cities.js';
+import { KINDS } from '../render/names.js';
 
-const LANDMARKS = [
-  { n: 'Petronas Towers', x: 0, z: 0 }, { n: 'Merdeka 118', x: -1225, z: 1800 }, { n: 'Masjid Jamek', x: -1780, z: 1000 },
-  { n: 'Dataran Merdeka', x: -1850, z: 1250 }, { n: 'Bukit Bintang', x: -78, z: 1200 }, { n: 'KL Sentral', x: -2830, z: 2517 }, { n: 'Jalan Alor', x: -330, z: 1334 },
-];
+const LANDMARKS = CITY.labels;
 // drawing order (low to high) with colour and base pixel width
 const ORDER = ['footway', 'path', 'cycleway', 'steps', 'track', 'pedestrian', 'service', 'living_street', 'unclassified', 'residential', 'tertiary_link', 'tertiary', 'secondary_link', 'secondary', 'primary_link', 'primary', 'trunk_link', 'trunk', 'motorway_link', 'motorway'];
 const STY = { footway: ['#3f5a4a', 1], path: ['#3f5a4a', 1], cycleway: ['#3f5a4a', 1], steps: ['#3f5a4a', 1], track: ['#3f5a4a', 1], pedestrian: ['#4f6a58', 1.8], service: ['#4d6078', 1.6], living_street: ['#6f839c', 2.4], unclassified: ['#6f839c', 2.5], residential: ['#6f839c', 2.5],
@@ -84,6 +83,9 @@ export function buildMap(g){
     if (mv.k >= 0.12) for (const s of stations(g)){ const [sx, sy] = toS(s.x, s.z); if (sx < 8 || sy < 8 || sx > W - 8 || sy > H - 8) continue; x.fillStyle = '#2a6fdb'; x.strokeStyle = '#fff'; x.beginPath(); x.arc(sx, sy, 6, 0, 7); x.fill(); x.lineWidth = 1.5; x.stroke(); x.fillStyle = '#fff'; x.font = 'bold 8px system-ui'; x.fillText('M', sx, sy + 0.5);
       if (mv.k >= 0.2){ x.font = '600 10px system-ui'; x.lineWidth = 3; x.strokeStyle = '#0c1520'; x.strokeText(s.n, sx, sy + 15); x.fillStyle = '#9cc4ff'; x.fillText(s.n, sx, sy + 15); } }
     for (const l of LANDMARKS){ const [sx, sy] = toS(l.x, l.z); if (sx < 8 || sy < 8 || sx > W - 8 || sy > H - 8) continue; x.font = '12px system-ui'; x.fillStyle = '#ffd966'; x.fillText('★', sx, sy); x.font = '600 11px system-ui'; x.lineWidth = 3; x.strokeStyle = '#0c1520'; x.strokeText(l.n, sx, sy + 13); x.fillStyle = '#ffe9a8'; x.fillText(l.n, sx, sy + 13); }
+    // names of shops, banks, clinics ... once zoomed in; the first one wins where they would overlap
+    if (CITY.flat && mv.k >= 0.45){ const put = []; x.font = '600 10px system-ui'; for (const p of g.places ?? []){ const c = KINDS[p.k]; if (!c || !p.name) continue; const [sx, sy] = toS(p.x, p.z); if (sx < 8 || sy < 8 || sx > W - 8 || sy > H - 8) continue; x.fillStyle = c[1]; x.strokeStyle = '#fff'; x.lineWidth = 1.2; x.beginPath(); x.arc(sx, sy, 4, 0, 7); x.fill(); x.stroke();
+      const w = x.measureText(p.name).width / 2 + 3; if (put.some(q => Math.abs(q[0] - sx) < q[2] + w && Math.abs(q[1] - sy) < 13)) continue; put.push([sx, sy, w]); x.lineWidth = 3; x.strokeStyle = '#0c1520'; x.strokeText(p.name, sx, sy + 11); x.fillStyle = '#e8edf5'; x.fillText(p.name, sx, sy + 11); } }
     // route and waypoint
     if (g.routeInfo?.pts?.length > 1){ const line = () => { x.beginPath(); g.routeInfo.pts.forEach((p, i) => { const [sx, sy] = toS(p[0], p[1]); i ? x.lineTo(sx, sy) : x.moveTo(sx, sy); }); }; line(); x.strokeStyle = '#05090e'; x.lineWidth = 9; x.stroke(); line(); x.strokeStyle = '#ffc233'; x.lineWidth = 5; x.stroke(); }
     if (g.waypoint){ const [sx, sy] = toS(g.waypoint.x, g.waypoint.z); x.fillStyle = '#ff6b5e'; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(sx, sy - 10, 7, 0, 7); x.fill(); x.stroke(); x.beginPath(); x.moveTo(sx, sy); x.lineTo(sx - 4, sy - 5); x.lineTo(sx + 4, sy - 5); x.fill(); }

@@ -17,7 +17,7 @@ export async function play(ctx){
   const wrap = el('div', { style: 'max-width:900px;margin:0 auto;padding:12px;min-height:100%;box-sizing:border-box' }); root.append(wrap);
   const bar = el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;font-weight:800' });
   const timeEl = el('span'), seenEl = el('span'), pauseBtn = el('button', { class: 'g-go sec', onclick: () => setPause(true) }, '⏸ Pause (Esc)');
-  bar.append(el('span', {}, '🏥 Hospital Tung Shin ER'), seenEl, timeEl, pauseBtn); wrap.append(bar);
+  bar.append(el('span', {}, '🏥 ' + meta.place.name.replace(' (emergency)', '') + ' ER'), seenEl, timeEl, pauseBtn); wrap.append(bar);
   const body = el('div'); wrap.append(body);
   const pauseCard = el('div', { class: 'g-ov g-ui', style: 'z-index:60' }, el('div', { class: 'g-card', style: 'width:min(320px,90vw);text-align:center' }, el('h3', {}, 'Paused'),
     el('div', { class: 'g-row' }, el('button', { class: 'g-go', onclick: () => setPause(false) }, 'Resume'), el('button', { class: 'g-go sec', onclick: () => endShift(true) }, 'End shift')))); root.append(pauseCard);
