@@ -1,3 +1,11 @@
+# Update, 2026-12-25: Banting now reaches Jugra
+
+- **Map:** the area is 14.7 km x 9 km. The ground stays level except Bukit Jugra (224 m), taken from the Copernicus height file by `hill` in `tools/cities.py`. The grid is 30 m there, not 20: use `TERRAIN.step`, never a fixed 20.
+- **Heights:** landmark groups on the hill are not draped. Add `groundAt` yourself, as `landmarks/jugra.js` does.
+- **The trail** is drawn by `trail()` in `jugra.js`; `ownWay` keeps those paths out of the paved roads.
+- **Sites switch off with distance** (`site()` and `seeSites()` in `landmarks/parts.js`).
+- **Estimates, not measured:** SK Sri Langat's storeys and colours (no usable photo), smaller blocks at SMK Banting, the palace behind its courtyard walls, and the exact spots of the picnic tables and the old barracks.
+
 # Update, 2026-12-24: Banting, a second city
 
 `?city=banting`. Read "Banting, the second city" in `README.md` first. Points that will bite if missed:

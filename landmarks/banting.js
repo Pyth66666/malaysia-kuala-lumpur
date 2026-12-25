@@ -6,6 +6,9 @@ import { bus } from '../render/vehicles.js';
 import { canvas, LITE } from '../render/util.js';
 import { Kit, board } from './kit.js';
 import { clinic, police, econsave, hospital, fuel, townZones, townSolids, townClear } from './banting_town.js';
+import { buildJugra, isTrail, jugraClear, jugraSolids, jugraTrees, jugraZones } from './jugra.js';
+import { buildSchools, schoolClear, schoolSolids, schoolTrees, schoolZones } from './banting_schools.js';
+import { seeSites } from './parts.js';
 
 const Y = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
 
@@ -14,10 +17,11 @@ const UPTOWN = [[115.3, 150.7], [118.1, 168], [130.6, 166], [133.7, 185], [143, 
 const MOSQUE = { x: -1107, z: 354, ry: -.36 }, STAD = { x: 2005, z: -663, ax: .379, az: .925 };       // the mosque faces the qibla, 292.5° from north
 const DATARAN = [[-865.2, 1195.6], [-857.2, 1216.6], [-749.1, 1254.6], [-696.2, 1103.4], [-800.5, 1064.8], [-816, 1073.3]];
 export const zones = [{ poly: BAZAR, minY: 0 }, { poly: SHED, minY: 0 }, { poly: UPTOWN, minY: 0 }, { circle: [MOSQUE.x, MOSQUE.z, 27], minY: 0 },
-  { circle: [-754, 1168, 22], minY: 0 }, { circle: [-765, 1193, 8], minY: 0 }, { circle: [1953, -640, 36], minY: 0 }, ...townZones];      // the real stage and grandstand, seen from above
-export const trees = [[-1150, 300], [-1156, 318], [-1072, 384], [-1066, 366], [-1150, 392]];
-export const noTrees = [[MOSQUE.x, MOSQUE.z, 32], [-1100, 302, 34], [-814, 1196, 27], [-754, 1168, 18], [STAD.x, STAD.z, 62], [STAD.x + 27, STAD.z + 64, 52], [STAD.x - 27, STAD.z - 64, 52], [138, 166, 26], [44, 265, 42], [117, 231, 34], [-804, 1078, 18], [-866, 1134, 14], ...townClear];
-export const solids = [{ x: 117, z: 231, w: 50, d: 31, ry: .02, h: 7 }, { x: MOSQUE.x, z: MOSQUE.z, w: 36, d: 30, ry: MOSQUE.ry, h: 10 }, { x: 1951, z: -641, w: 10, d: 58, ry: -.389, h: 9 }, ...townSolids];
+  { circle: [-754, 1168, 22], minY: 0 }, { circle: [-765, 1193, 8], minY: 0 }, { circle: [1953, -640, 36], minY: 0 }, ...townZones, ...jugraZones, ...schoolZones];      // the real stage and grandstand, seen from above
+export const trees = [[-1150, 300], [-1156, 318], [-1072, 384], [-1066, 366], [-1150, 392], ...jugraTrees, ...schoolTrees];
+export const noTrees = [[MOSQUE.x, MOSQUE.z, 32], [-1100, 302, 34], [-814, 1196, 27], [-754, 1168, 18], [STAD.x, STAD.z, 62], [STAD.x + 27, STAD.z + 64, 52], [STAD.x - 27, STAD.z - 64, 52], [138, 166, 26], [44, 265, 42], [117, 231, 34], [-804, 1078, 18], [-866, 1134, 14], ...townClear, ...jugraClear, ...schoolClear];
+export const solids = [{ x: 117, z: 231, w: 50, d: 31, ry: .02, h: 7 }, { x: MOSQUE.x, z: MOSQUE.z, w: 36, d: 30, ry: MOSQUE.ry, h: 10 }, { x: 1951, z: -641, w: 10, d: 58, ry: -.389, h: 9 }, ...townSolids, ...jugraSolids, ...schoolSolids];
+export const ownWay = isTrail;
 
 const arch = (w, h) => { const s = new THREE.Shape(), r = w / 2; s.moveTo(-r, 0); s.lineTo(r, 0); s.lineTo(r, h - r); s.absarc(0, h - r, r, 0, Math.PI); s.lineTo(-r, 0); return new THREE.ShapeGeometry(s, 8); };
 const lathe = pts => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), LITE ? 20 : 36);
@@ -117,12 +121,13 @@ function stadium(out, signs){
   out.push(k.mesh('StadiumJugra'));
 }
 
-export function build(){
+export function build({ groundAt, ways }){
   floor.p.length = floor.n.length = floor.c.length = 0; const parts = [], signs = [], flags = mosque(parts); bazar(parts, signs); station(parts); square(parts, signs); stadium(parts, signs); clinic(parts); police(parts, flagTexture()); econsave(parts); hospital(parts); fuel(parts);
   parts.push(board('JAMBATAN BANTING', 7, 1.5, '#1d4f9c', '#ffffff', 822, 4.4, -167, -1.75, 'SUNGAI LANGAT'));
   const posts = new Kit(); posts.box(822.5, 0, -163.9, .16, 5.1, .16, '#8b9296'); posts.box(821.4, 0, -170.1, .16, 5.1, .16, '#8b9296'); parts.push(posts.mesh('SignPosts'));
   const paving = floor.mesh('LandmarkPaving', { roughness: .95, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); paving.castShadow = false; parts.push(paving);
   const group = new THREE.Group(); group.name = 'BantingLandmarks'; group.userData.noDrape = true; group.add(...parts);                       // the town is level: everything stands at y = 0
   const lit = parts.filter(m => m.name.startsWith('Sign ')).map(m => m.material), gold = parts.find(m => m.name === 'MasjidGold').material, glow = parts.find(m => m.name === 'MasjidArches').material; gold.emissive.set('#c98a1c'); gold.emissiveIntensity = 0; glow.emissive.set('#ffcf86'); glow.emissiveIntensity = 0;
-  return { rigs: [{ group, setNight(on){ for (const m of lit) m.emissiveIntensity = on ? .75 : 0; gold.emissiveIntensity = on ? .35 : 0; glow.emissiveIntensity = on ? .55 : 0; }, update(t){ flags.forEach((f, i) => { f.rotation.y = -.2 + Math.sin(t * 1.7 + i * 2.1) * .28; }); } }], groups: [group] };
+  const jugra = buildJugra({ groundAt, ways }), schools = buildSchools(), sites = [...jugra.sites, ...schools]; for (const s of sites) s.traverse(o => { if (o.name.startsWith('Sign ')) lit.push(o.material); });
+  return { rigs: [{ update: (t, p) => { seeSites(sites, p); jugra.update(t); }, setNight: jugra.setNight }, { group, setNight(on){ for (const m of lit) m.emissiveIntensity = on ? .75 : 0; gold.emissiveIntensity = on ? .35 : 0; glow.emissiveIntensity = on ? .55 : 0; }, update(t){ flags.forEach((f, i) => { f.rotation.y = -.2 + Math.sin(t * 1.7 + i * 2.1) * .28; }); } }], groups: [group, ...sites] };
 }

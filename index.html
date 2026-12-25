@@ -301,8 +301,8 @@ const city = new THREE.Group(); city.name = CITY.group;
 // Scene y = metres relative to the ground at KLCC. Without the files the city stays flat.
 const TERRAIN = (() => {
     const meta = s.terrain, src = meta.h, { minX, minZ, step, nx, nz } = meta;
-    // resample to the 20 m grid of the visible ground mesh, so whatever is placed with groundAt() touches it exactly
-    const S = 20, X = Math.floor((nx - 1) * step / S) + 1, Z = Math.floor((nz - 1) * step / S) + 1, h = new Float32Array(X * Z);
+    // resample to the grid of the visible ground mesh (20 m, or the city's own `mesh`), so whatever is placed with groundAt() touches it exactly
+    const S = meta.mesh ?? 20, X = Math.floor((nx - 1) * step / S) + 1, Z = Math.floor((nz - 1) * step / S) + 1, h = new Float32Array(X * Z);
     for (let j = 0; j < Z; j++) for (let i = 0; i < X; i++){
       const a = Math.min(i * S / step, nx - 1.001), b = Math.min(j * S / step, nz - 1.001), i0 = a | 0, j0 = b | 0, fi = a - i0, fj = b - j0, o = j0 * nx + i0;
       h[j * X + i] = (src[o] * (1 - fi) + src[o + 1] * fi) * (1 - fj) + (src[o + nx] * (1 - fi) + src[o + nx + 1] * fi) * fj;
@@ -325,27 +325,27 @@ if (TERRAIN && s.water){
   const W = s.water, n = W.length / 9, up = Array.from({ length: n }, (_, i) => i), root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, seen = new Map();
   for (let t = 0; t < n; t++) for (let v = 0; v < 9; v += 3){ const k = Math.round(W[t*9+v] * 5) + ',' + Math.round(W[t*9+v+2] * 5), o = seen.get(k); if (o === undefined) seen.set(k, t); else up[root(t)] = root(o); }
   const lakes = new Map(); for (let t = 0; t < n; t++){ const r = root(t); (lakes.get(r) ?? lakes.set(r, []).get(r)).push(t); }
-  const src = TERRAIN.h.slice(), { minX, minZ, nx, nz, h } = TERRAIN; let done = 0;
+  const src = TERRAIN.h.slice(), { minX, minZ, nx, nz, h, step: S } = TERRAIN; let done = 0;
   for (const ts of lakes.values()){
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; const g = []; for (const t of ts) for (let v = 0; v < 9; v += 3){ const x = W[t*9+v], z = W[t*9+v+2]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); g.push(groundAt(x, z)); }
     if (Math.hypot(x1 - x0, z1 - z0) > 700) continue; g.sort((a, b) => a - b); const level = g[g.length * .25 | 0]; done++;
     const seg = (px, pz, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(px - ax - dx * t, pz - az - dz * t); };
-    for (let j = Math.max(0, Math.floor((z0 - 75 - minZ) / 20)); j <= Math.min(nz - 1, Math.ceil((z1 + 75 - minZ) / 20)); j++) for (let i = Math.max(0, Math.floor((x0 - 75 - minX) / 20)); i <= Math.min(nx - 1, Math.ceil((x1 + 75 - minX) / 20)); i++){
-      const px = minX + i * 20, pz = minZ + j * 20; let d = 1e9;
+    for (let j = Math.max(0, Math.floor((z0 - 75 - minZ) / S)); j <= Math.min(nz - 1, Math.ceil((z1 + 75 - minZ) / S)); j++) for (let i = Math.max(0, Math.floor((x0 - 75 - minX) / S)); i <= Math.min(nx - 1, Math.ceil((x1 + 75 - minX) / S)); i++){
+      const px = minX + i * S, pz = minZ + j * S; let d = 1e9;
       for (const t of ts){ const [ax, az, bx, bz, cx, cz] = [W[t*9], W[t*9+2], W[t*9+3], W[t*9+5], W[t*9+6], W[t*9+8]], e1 = (bx-ax)*(pz-az)-(bz-az)*(px-ax), e2 = (cx-bx)*(pz-bz)-(cz-bz)*(px-bx), e3 = (ax-cx)*(pz-cz)-(az-cz)*(px-cx); if ((e1 >= 0 && e2 >= 0 && e3 >= 0) || (e1 <= 0 && e2 <= 0 && e3 <= 0)){ d = 0; break; } d = Math.min(d, seg(px, pz, ax, az, bx, bz), seg(px, pz, bx, bz, cx, cz), seg(px, pz, cx, cz, ax, az)); }
       const k = Math.max(0, Math.min(1, (d - 29) / 45)), e = k * k * (3 - 2 * k); if (k < 1) h[j * nx + i] = level + (src[j * nx + i] - level) * e;
     }
   }
   console.info('terrain: levelled', done, 'lakes and ponds');
 }
-const LAND = TERRAIN ? { minX: TERRAIN.minX, minZ: TERRAIN.minZ, maxX: TERRAIN.minX + (TERRAIN.nx - 1) * 20, maxZ: TERRAIN.minZ + (TERRAIN.nz - 1) * 20 } : null;
-const GRID = TERRAIN ? { x: TERRAIN.minX, z: TERRAIN.minZ, s: 20 } : { x: 0, z: 0, s: 1e5 };
+const LAND = TERRAIN ? { minX: TERRAIN.minX, minZ: TERRAIN.minZ, maxX: TERRAIN.minX + (TERRAIN.nx - 1) * TERRAIN.step, maxZ: TERRAIN.minZ + (TERRAIN.nz - 1) * TERRAIN.step } : null;
+const GRID = TERRAIN ? { x: TERRAIN.minX, z: TERRAIN.minZ, s: TERRAIN.step } : { x: 0, z: 0, s: 1e5 };
 
 // 3D road network (bridges, stacked flyovers, ramps, tunnels) replaces the flat road ribbons when present
 let roads3d = null, roadWays = [];
 try {
   {
-    const J = await DATA.roads; roadWays = J.ways; roads3d = buildRoads3D(J);
+    const J = await DATA.roads; roadWays = J.ways; roads3d = buildRoads3D(LANDMARKS.ownWay ? { ...J, ways: J.ways.filter(w => !LANDMARKS.ownWay(w)) } : J);      // some footpaths belong to a landmark model
     s.roads = roads3d.roads; s.roads_c = roads3d.roads_c; s.centers = roads3d.centers;
     console.info('roads3d:', roads3d.stats.elevatedKm, 'km elevated,', roads3d.stats.piers, 'piers');
   }
@@ -437,7 +437,7 @@ city.add(waterMesh);
   }
 }
 
-const greenMesh = new THREE.Mesh(faceUp(flatGeo(conform(s.green, GRID, { keep: LAND }).pos)), lawnMaterial());
+const greenMesh = new THREE.Mesh(faceUp(flatGeo(conform(s.green, GRID, { keep: LAND }).pos)), undefined);      // its material needs the cover mask, made below
 greenMesh.receiveShadow = true;
 city.add(greenMesh);
 
@@ -466,9 +466,11 @@ const BOUNDS = (() => {
           get cx(){ return (this.minX + this.maxX)/2; },
           get cz(){ return (this.minZ + this.maxZ)/2; }};
 })();
-// ground = the 20 m terrain grid itself (see groundAt); paved or planted according to what is around it
+// ground = the terrain grid itself (see groundAt); paved or planted according to what is around it
 const LANDB = LAND ?? BOUNDS;
-const cover = coverMask(roadWays, built.list, LANDB, waterPos, s.tarmac);
+const WOODS = await DATA.woods.then(j => j.woods).catch(() => []);
+const cover = coverMask(roadWays, built.list, LANDB, waterPos, s.tarmac, WOODS, CITY.flat ? 4096 : 2048, CITY.flat ? 0.55 : 0);
+greenMesh.material = lawnMaterial(cover, LANDB);
 const groundGeo = (() => {
   const w = LANDB.maxX - LANDB.minX, d = LANDB.maxZ - LANDB.minZ, g = new THREE.PlaneGeometry(w, d, TERRAIN ? TERRAIN.nx - 1 : 1, TERRAIN ? TERRAIN.nz - 1 : 1);
   g.rotateX(-Math.PI/2); g.translate(LANDB.minX + w / 2, 0, LANDB.minZ + d / 2);
@@ -479,9 +481,12 @@ const groundGeo = (() => {
 })();
 const ground = new THREE.Mesh(groundGeo, groundMaterial(cover, LANDB));
 if (CITY.flat) Object.assign(ground.material, { polygonOffset: true, polygonOffsetFactor: 5, polygonOffsetUnits: 5 });      // under the tarmac, also from far away
-ground.receiveShadow = true; ground.userData.noDrape = true;
+ground.receiveShadow = true; ground.userData.noDrape = true; ground.userData.far = !!CITY.flat;
 const outer = hinterland(LANDB, groundAt, CITY.flat); winMats.push(outer.material);
 city.add(ground, outer);
+if (s.terrain.sea){                    // the open sea beyond the edge of the ground
+  const sh = new THREE.Shape(s.terrain.sea.map(([x, z]) => new THREE.Vector2(x, -z))), sea = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2).translate(0, -.3, 0), waterMesh.material); sea.name = 'Sea'; sea.userData.noDrape = true; city.add(sea);
+}
 
 // ================= trees (instanced) =================
 // Parks get trees by area; the planted ground between roads and buildings gets them on a jittered grid.
@@ -495,7 +500,7 @@ function scatterTrees(){
     const o = lo * 9; let u = R(), v = R(); if (u + v > 1){ u = 1 - u; v = 1 - v; }
     const x = pos[o] + u * (pos[o+3]-pos[o]) + v * (pos[o+6]-pos[o]), z = pos[o+2] + u * (pos[o+5]-pos[o+2]) + v * (pos[o+8]-pos[o+2]);
     if (cover.planted(x, z) < 0.3 || !clear(x, z, 2)) continue;                       // not on park paths, roads or buildings
-    out.push([x, groundAt(x, z), z, R() < 0.09 ? 'palm' : 'rain', 0.62 + R() * 0.6]);
+    out.push([x, groundAt(x, z), z, CITY.flat && cover.forest(x, z) ? 'jungle' : R() < 0.09 ? 'palm' : 'rain', 0.62 + R() * 0.6]);
   }
   // oil palm estates: planted in a triangular pattern 9 m apart, all about the same age
   for (const w of WOODS) if (w.k === 'oil'){
@@ -505,16 +510,15 @@ function scatterTrees(){
   // mapped forest (Bukit Nanas and others): closed canopy, a tree every 9 m
   for (const w of WOODS){ if (w.k === 'oil') continue;
     const p = w.p, xs = p.filter((_, i) => !(i % 2)), zs = p.filter((_, i) => i % 2), inside = (x, z) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i+1] > z) !== (p[j+1] > z) && x < (p[j] - p[i]) * (z - p[i+1]) / (p[j+1] - p[i+1]) + p[i]) c = !c; return c; };
-    for (let x = Math.max(BOUNDS.minX, Math.min(...xs)); x < Math.min(BOUNDS.maxX, Math.max(...xs)); x += 9) for (let z = Math.max(BOUNDS.minZ, Math.min(...zs)); z < Math.min(BOUNDS.maxZ, Math.max(...zs)); z += 9){ const px = x + R() * 8, pz = z + R() * 8; if (inside(px, pz) && cover.planted(px, pz) > 0.55 && clear(px, pz, 3)) out.push([px, groundAt(px, pz), pz, 'rain', 0.95 + R() * 0.8]); }
+    for (let x = Math.max(BOUNDS.minX, Math.min(...xs)); x < Math.min(BOUNDS.maxX, Math.max(...xs)); x += 9) for (let z = Math.max(BOUNDS.minZ, Math.min(...zs)); z < Math.min(BOUNDS.maxZ, Math.max(...zs)); z += 9){ const px = x + R() * 8, pz = z + R() * 8; if (inside(px, pz) && cover.planted(px, pz) > 0.55 && clear(px, pz, 3)) out.push([px, groundAt(px, pz), pz, CITY.flat ? 'jungle' : 'rain', CITY.flat ? 0.7 + R() * 0.6 : 0.95 + R() * 0.8]); }
   }
   for (let x = LANDB.minX; x < LANDB.maxX; x += LITE ? 26 : 19) for (let z = LANDB.minZ; z < LANDB.maxZ; z += LITE ? 26 : 19){
-    const px = x + R() * 17, pz = z + R() * 17, d = cover.planted(px, pz); if (d < 0.75 || R() > (px > BOUNDS.minX + 150 && px < BOUNDS.maxX - 150 && pz > BOUNDS.minZ + 150 && pz < BOUNDS.maxZ - 150 ? 0.34 : 0.05) || !clear(px, pz, 4)) continue;
+    const px = x + R() * 17, pz = z + R() * 17, d = cover.planted(px, pz); if (d < 0.75 || R() > (px > BOUNDS.minX + 150 && px < BOUNDS.maxX - 150 && pz > BOUNDS.minZ + 150 && pz < BOUNDS.maxZ - 150 ? 0.34 : 0.05) || CITY.flat && cover.forest(px, pz) || !clear(px, pz, 4)) continue;
     out.push([px, groundAt(px, pz), pz, 'rain', 0.7 + R() * 0.75]);
   }
-  for (const [x, z] of LANDMARKS.trees) out.push([x, groundAt(x, z), z, 'rain', 0.8 + R() * 0.35]);   // mapped one by one in OSM
+  for (const [x, z, k = 'rain', size = 0.8 + R() * 0.35] of LANDMARKS.trees) out.push([x, groundAt(x, z), z, k, size]);   // mapped one by one in OSM
   return out;
 }
-const WOODS = await DATA.woods.then(j => j.woods).catch(() => []);
 const foliage = new Foliage(scene);   // filled later, once the collision grid exists
 
 // ================= traffic (instanced cars) =================
@@ -750,7 +754,7 @@ function updateBuses(dt){
 // Real positions computed from OSM coordinates, origin = KLCC.
 
 // Detailed, OSM-placed models replace the old Petronas and Sultan Abdul Samad boxes.
-const landmarks = LANDMARKS.build({ cutToGround: o => { const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry; o.geometry = faceUp(flatGeo(conform(g.getAttribute('position').array, GRID).pos)); } });
+const landmarks = LANDMARKS.build({ groundAt, ways: roadWays, cutToGround: o => { const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry; o.geometry = faceUp(flatGeo(conform(g.getAttribute('position').array, GRID).pos)); } });
 landmarkRigs.push(...landmarks.rigs); city.add(...landmarks.groups);
 scene.add(city);
 document.getElementById('loading').style.opacity = 0;
@@ -1135,7 +1139,7 @@ let vy = 0, onGround = true, groundY = 0;
 const CGRID = 3;  // 3 m cells
 const ccols = Math.ceil((BOUNDS.maxX - BOUNDS.minX) / CGRID);
 const crows = Math.ceil((BOUNDS.maxZ - BOUNDS.minZ) / CGRID);
-const cgrid = new Float32Array(ccols * crows); // building height per cell (0 = no building)
+const cgrid = new Uint16Array(ccols * crows); // building height per cell in steps of 2 cm (0 = no building)
 {
   const pos = s.buildings;
   const cellX = x => Math.floor((x - BOUNDS.minX) / CGRID);
@@ -1164,7 +1168,7 @@ const cgrid = new Float32Array(ccols * crows); // building height per cell (0 = 
         const hasPos = d1 > 0 || d2 > 0 || d3 > 0;
         if (!(hasNeg && hasPos)){
           const idx = r * ccols + c;
-          if (h > cgrid[idx]) cgrid[idx] = h;
+          if (h * 50 > cgrid[idx]) cgrid[idx] = h * 50;
         }
       }
     }
@@ -1172,13 +1176,13 @@ const cgrid = new Float32Array(ccols * crows); // building height per cell (0 = 
 }
 for (const b of LANDMARKS.solids){          // walls of landmark models: turned boxes
   const c = Math.cos(b.ry), n = Math.sin(b.ry), r = Math.hypot(b.w, b.d) / 2;
-  for (let z = b.z - r; z <= b.z + r; z += CGRID) for (let x = b.x - r; x <= b.x + r; x += CGRID){ const X = Math.floor((x - BOUNDS.minX) / CGRID), Z = Math.floor((z - BOUNDS.minZ) / CGRID), dx = BOUNDS.minX + (X + .5) * CGRID - b.x, dz = BOUNDS.minZ + (Z + .5) * CGRID - b.z; if (Math.abs(dx * c - dz * n) < b.w / 2 && Math.abs(dx * n + dz * c) < b.d / 2) cgrid[Z * ccols + X] = Math.max(cgrid[Z * ccols + X], b.h); }
+  for (let z = b.z - r; z <= b.z + r; z += CGRID) for (let x = b.x - r; x <= b.x + r; x += CGRID){ const X = Math.floor((x - BOUNDS.minX) / CGRID), Z = Math.floor((z - BOUNDS.minZ) / CGRID), dx = BOUNDS.minX + (X + .5) * CGRID - b.x, dz = BOUNDS.minZ + (Z + .5) * CGRID - b.z; if (Math.abs(dx * c - dz * n) < b.w / 2 && Math.abs(dx * n + dz * c) < b.d / 2) cgrid[Z * ccols + X] = Math.max(cgrid[Z * ccols + X], b.h * 50); }
 }
 function buildingHeightAt(x, z){
   const cx = Math.floor((x - BOUNDS.minX) / CGRID);
   const cz = Math.floor((z - BOUNDS.minZ) / CGRID);
   if (cx < 0 || cz < 0 || cx >= ccols || cz >= crows) return 0;
-  return cgrid[cz * ccols + cx];
+  return cgrid[cz * ccols + cx] / 50;
 }
 // now that the collision grid exists, scatter + build trees
 foliage.setFixed(scatterTrees());
@@ -1313,17 +1317,17 @@ function pollGamepad(dt){
 
 // ================= GTA-style minimap =================
 const mapC = document.createElement('canvas');
-mapC.width = mapC.height = 1024;  // baked city map
-// world→map scale: world spans ±3200 m → 1024 px
+const MAPN = CITY.flat && !LITE ? 2048 : 1024; mapC.width = mapC.height = MAPN;  // baked city map
+// world→map scale: world spans ±3200 m → MAPN px
 // minimap scale from real data bounds (aspect preserved)
 const MAP_W = BOUNDS.maxX - BOUNDS.minX, MAP_H = BOUNDS.maxZ - BOUNDS.minZ;
-const MAP_SCALE = 1024 / Math.max(MAP_W, MAP_H);
-const MAP_OFFX = (1024 - MAP_W * MAP_SCALE) / 2;  // center smaller axis
-const MAP_OFFY = (1024 - MAP_H * MAP_SCALE) / 2;
+const MAP_SCALE = MAPN / Math.max(MAP_W, MAP_H);
+const MAP_OFFX = (MAPN - MAP_W * MAP_SCALE) / 2;  // center smaller axis
+const MAP_OFFY = (MAPN - MAP_H * MAP_SCALE) / 2;
 const w2m = (wx, wz) => [ (wx - BOUNDS.minX) * MAP_SCALE + MAP_OFFX, (wz - BOUNDS.minZ) * MAP_SCALE + MAP_OFFY ];
 {
   const g = mapC.getContext('2d');
-  g.fillStyle = '#26262b'; g.fillRect(0, 0, 1024, 1024);           // ground
+  g.fillStyle = '#26262b'; g.fillRect(0, 0, MAPN, MAPN);           // ground
   // parks (green polygons)
   g.fillStyle = '#2e5c2e';
   for (let i = 0; i < s.green.length; i += 9){
@@ -1461,7 +1465,7 @@ renderer.setAnimationLoop(() => {
   _fpsFrames++;
   const now = performance.now();
   if (now - _fpsT >= 1000){ _fps = _fpsFrames * 1000 / (now - _fpsT); _fpsFrames = 0; _fpsT = now; }
-  for (const r of landmarkRigs) if (r.update) r.update(t);
+  for (const r of landmarkRigs) if (r.update) r.update(t, cam.position);
   skyMat.uniforms.uTime.value = t; waterMesh.material.userData.time.value = t;
   updateBirds(t, dt);
   updateAirplane(dt);

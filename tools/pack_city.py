@@ -42,6 +42,7 @@ assert np.array_equal(np.array(tri), B), 'unpacked buildings differ from the ori
 T = json.load(open(data('_terrain.json'))); H = np.fromfile(data('_terrain.bin'), np.float32).reshape(T['nz'], T['nx']); Hc = np.rint(H * 100).astype(np.int32); assert abs(Hc).max() < 32000
 dh = np.diff(Hc, axis=1, prepend=0); dh[:, 0] = np.diff(Hc[:, 0], prepend=0)
 out = {'num': np.array(nroof and num, np.uint16), 'hgt': np.array(hgt, np.uint32), 'nroof': np.array(nroof, np.uint16), 'dx': np.array(dx, np.int32), 'dz': np.array(dz, np.int32), 'roof': np.array(roof, np.uint16), 'terrain': dh.astype(np.int16).ravel()}
+if 'sea' in m: T['sea'] = m['sea']
 if 'kinds' in m: assert len(m['kinds']) == len(num), (len(m['kinds']), len(num)); out['kind'] = np.array(m['kinds'], np.uint8)
 for k in ('green', 'water', 'bare', 'paved', 'tarmac'):
     if k not in m['arrays']: continue
