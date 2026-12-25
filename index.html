@@ -18,6 +18,9 @@
   #mode{position:fixed;bottom:12px;left:12px}
   #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#7fd3ff;
            font-size:20px;background:#0b1020;transition:opacity .6s;z-index:10;pointer-events:none}
+  #topBtns #btnMode{padding:3px;display:flex;gap:2px;align-items:stretch}      /* both modes shown, the one in use lit */
+  #btnMode span{padding:5px 9px;border-radius:6px;display:flex;align-items:center;color:#8fa3c4}
+  body.flymode #btnMode .mFly, body:not(.flymode) #btnMode .mWalk{background:#7fd3ff;color:#0a1428;font-weight:700}
   #topBtns{position:fixed;top:12px;right:12px;display:flex;gap:8px;z-index:7}
   #topBtns button{background:rgba(10,15,35,.82);color:#dfeaff;border:1px solid rgba(90,130,200,.4);
        border-radius:8px;padding:7px 11px;font-size:12px;cursor:pointer;backdrop-filter:blur(4px)}
@@ -101,7 +104,7 @@ T places · 1–0,-,= teleport · H hide HUD</div>
   <button id="btnCity" aria-label="Choose a city" aria-expanded="false" aria-controls="cityPick">City</button>
   <button id="btnTP" aria-label="Open teleport places menu">Places</button>
   <button id="btnDay" aria-label="Toggle day and night">Night</button>
-  <button id="btnMode" aria-label="Toggle walk and fly mode">Walk</button>
+  <button id="btnMode" aria-label="Flying. Press to walk"><span class="mWalk">Walk</span><span class="mFly">Fly</span></button>
   <button id="btnMap" aria-label="Enlarge or shrink minimap">Map</button>
 </div>
 <div id="cityPick" class="uiPanel" role="dialog" aria-label="Choose a city" style="display:none">
@@ -115,7 +118,7 @@ T places · 1–0,-,= teleport · H hide HUD</div>
   <div id="tpList" style="display:flex;flex-direction:column;gap:4px;margin-top:8px"></div>
 </div>
 <div id="joystick" role="group" aria-label="Movement joystick"><div id="joyKnob"></div></div>
-<div id="jumpBtn" role="button" aria-label="Jump or rise">JUMP</div>
+<div id="jumpBtn" role="button" aria-label="Jump or rise">UP</div>
 <div id="sprintBtn" class="padBtn" role="button" aria-label="Toggle sprint">RUN</div>
 <div id="sinkBtn" class="padBtn" role="button" aria-label="Fly down">DOWN</div>
 <div id="zoomIn" class="padBtn" role="button" aria-label="Zoom in">+</div>
@@ -1014,7 +1017,7 @@ document.getElementById('btnTP').onclick = () => {
   tp.style.display = tp.style.display === 'none' ? 'block' : 'none'; if (tp.style.display !== 'none') finder.refresh();
 };
 document.getElementById('btnDay').onclick = () => setNight(!night);
-document.getElementById('btnMode').onclick = () => setFly(!fly);
+document.getElementById('btnMode').onclick = () => toggleMode();
 document.getElementById('btnMap').onclick = () => mini.onclick();
 
 renderer.domElement.addEventListener('wheel', e => {
@@ -1039,8 +1042,12 @@ function arrowLook(dt){
 let fly = true, baseSpeed = 90;
 document.body.classList.add('flymode');
 const modeEl = document.getElementById('mode');
-const crosshairEl = document.getElementById('crosshair');
+const crosshairEl = document.getElementById('crosshair'), btnModeEl = document.getElementById('btnMode');
+function toggleMode(){ setFly(!fly); toast(fly ? 'Flying' : 'Walking'); }      // the visitor's own switch: say what it is now
 function updateModeEl(){
+  btnModeEl.setAttribute('aria-label', fly ? 'Flying. Press to walk' : 'Walking. Press to fly');
+  document.getElementById('jumpBtn').textContent = fly ? 'UP' : 'JUMP';
+  document.getElementById('btnDay').textContent = night ? 'Day' : 'Night';      // what a press gives
   modeEl.textContent = (night?'NIGHT ':'DAY ') + (fly?'· FLY':'· WALK');
   if (crosshairEl) crosshairEl.style.display = fly ? 'none' : 'block';
 }
@@ -1071,7 +1078,7 @@ function setFly(on){
 const keys = {};
 addEventListener('keydown', e => {
   keys[e.code] = true;
-  if (e.code === 'KeyF') setFly(!fly);
+  if (e.code === 'KeyF') toggleMode();
   if (e.code === 'KeyN') setNight(!night);
   if (e.code === 'KeyG') exportGLB();
   if (e.code === 'KeyH') document.getElementById('hud').classList.toggle('min');
@@ -1333,7 +1340,7 @@ function pollGamepad(dt){
   gpSprint = gp.buttons[0] && gp.buttons[0].pressed;             // A = sprint
   if (gp.buttons[3] && gp.buttons[3].pressed && !gp._y){ setNight(!night); }
   gp._y = gp.buttons[3] && gp.buttons[3].pressed;
-  if (gp.buttons[2] && gp.buttons[2].pressed && !gp._x){ setFly(!fly); }
+  if (gp.buttons[2] && gp.buttons[2].pressed && !gp._x){ toggleMode(); }
   gp._x = gp.buttons[2] && gp.buttons[2].pressed;
   // triggers: rise / sink
   const rt = gp.buttons[7] ? gp.buttons[7].value : 0;
