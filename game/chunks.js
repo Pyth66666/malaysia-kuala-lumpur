@@ -58,7 +58,7 @@ export class InstCull {
 }
 export class Lod {
   constructor(game){ this.g = game; this.sets = []; this.far = { low: 950, medium: 1500, high: 3200 }; this.tick = 0; }
-  addMesh(mesh, farScale = 1){ if (!mesh) return; const r = chunkMesh(mesh); if (r){ r.farScale = farScale; this.sets.push(r); } return r; }
+  addMesh(mesh, farScale = 1, tile){ if (!mesh) return; const r = chunkMesh(mesh, tile); if (r){ r.farScale = farScale; this.sets.push(r); } return r; }
   addGround(){ let n = 0; for (const m of [...(this.g.ground?.group.children ?? [])]) if (m.isMesh && !m.isInstancedMesh && m.visible) n += this.addMesh(m, .3).tris; return n; }      // kerbs, pavements, lines
   build(){
     const w = this.g.kl.meshes; let tris = 0;
@@ -69,7 +69,7 @@ export class Lod {
     const done = new Set(this.sets.map(s => s.group));
     for (const m of [...this.g.kl.city.children]){
       if (!m.isMesh || m.isInstancedMesh || !m.visible || done.has(m)) continue; const g = m.geometry, n = (g.index ? g.index.count : g.getAttribute('position').count) / 3;
-      if (n < 20000 || m.name.endsWith('_tiles')) continue; const r = this.addMesh(m, m === w?.ground ? 3 : 1.4); if (r) tris += r.tris;
+      if (n < 20000 || m.name.endsWith('_tiles')) continue; const big = m === w?.ground && m.userData.far, r = big ? this.addMesh(m, 99, 1280) : this.addMesh(m, m === w?.ground ? 3 : 1.4); if (r) tris += r.tris;      // a wide city keeps its ground in sight, in few large pieces
     }
     this.inst = []; const L = this.g.kl.lamps; for (const m of L ? [L.poleInst, L.headInst, L.poolInst] : []) this.inst.push(new InstCull(m, 520));     // lamps: only the ones near you
     this.g.kl.scene.updateMatrixWorld(true); console.log('[lod] chunked', this.sets.length, 'meshes,', this.sets.reduce((a, s) => a + s.tiles.length, 0), 'tiles,', tris, 'triangles');

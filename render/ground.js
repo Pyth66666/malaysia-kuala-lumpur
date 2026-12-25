@@ -10,45 +10,56 @@ const VARY = sh => {
 };
 
 // 0 = paved, 255 = planted, painted once from the road and building outlines
-export function coverMask(ways, buildings, box, water = [], tarmac = []){
-  const S = LITE ? 1024 : 2048, W = box.maxX - box.minX, D = box.maxZ - box.minZ, k = S / Math.max(W, D), c = canvas(S), g = c.getContext('2d', { willReadFrequently: true }), X = x => (x - box.minX) * k, Z = z => (z - box.minZ) * k;
-  g.fillStyle = '#fff'; g.fillRect(0, 0, S, S); g.strokeStyle = g.fillStyle = '#000'; g.lineJoin = g.lineCap = 'round';
+export function coverMask(ways, buildings, box, water = [], tarmac = [], woods = [], size = 2048, village = 0){
+  const S = LITE ? size / 2 : size, W = box.maxX - box.minX, D = box.maxZ - box.minZ, k = S / Math.max(W, D), H = Math.min(S, Math.ceil(D * k / 4) * 4), c = canvas(S, H), g = c.getContext('2d', { willReadFrequently: true }), X = x => (x - box.minX) * k, Z = z => (z - box.minZ) * k;
+  // where trees stand close together (oil palm, forest): from far away the ground takes the colour of their crowns
+  g.fillStyle = '#000'; g.fillRect(0, 0, S, H); for (const w of woods){ g.fillStyle = w.k === 'oil' ? '#999' : '#fff'; g.beginPath(); for (let i = 0; i < w.p.length; i += 2) g.lineTo(X(w.p[i]), Z(w.p[i + 1])); g.closePath(); g.fill(); }
+  const rg = new Uint8Array(S * H * 2); { const d = g.getImageData(0, 0, S, H).data; for (let i = 0, n = S * H; i < n; i++) rg[i * 2 + 1] = d[i * 4]; }
+  g.fillStyle = '#fff'; g.fillRect(0, 0, S, H); g.strokeStyle = g.fillStyle = '#000'; g.lineJoin = g.lineCap = 'round';
   const foot = { footway: 1, path: 1, steps: 1, cycleway: 1, track: 1, pedestrian: 1 };
   for (const w of ways){ if (w.t) continue; g.lineWidth = ((w.w || 5) + (foot[w.h] ? 1 : w.h === 'service' ? 5 : 8.5)) * k; g.beginPath(); for (let i = 0; i < w.p.length; i += 2) g.lineTo(X(w.p[i]), Z(w.p[i + 1])); g.stroke(); }
   for (const b of buildings){ g.lineWidth = (b.area > 900 ? 11 : 6) * k; g.beginPath(); for (const [x, z] of b.ring) g.lineTo(X(x), Z(z)); g.closePath(); g.fill(); g.stroke(); }
   g.lineWidth = 5 * k; for (let i = 0; i < water.length; i += 9){ g.beginPath(); for (let v = 0; v < 9; v += 3) g.lineTo(X(water[i + v]), Z(water[i + v + 2])); g.closePath(); g.fill(); g.stroke(); }      // nothing grows in the lakes and rivers
   for (let i = 0; i < tarmac.length; i += 9){ g.beginPath(); for (let v = 0; v < 9; v += 3) g.lineTo(X(tarmac[i + v]), Z(tarmac[i + v + 2])); g.closePath(); g.fill(); }
-  const s = canvas(S / 4), q = s.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(c, 0, 0, S / 4, S / 4); g.globalAlpha = .55; g.imageSmoothingEnabled = true; g.drawImage(s, 0, 0, S, S); g.globalAlpha = 1;       // soften the edges a little
-  const px = g.getImageData(0, 0, S, S).data, t = new THREE.CanvasTexture(c); t.flipY = false; t.anisotropy = 4;
-  return { tex: t, k: k / S, planted: (x, z) => { const i = X(x) | 0, j = Z(z) | 0; return i < 0 || j < 0 || i >= S || j >= S ? 0 : px[(j * S + i) * 4] / 255; } };
+  const s = canvas(S / 4, H / 4), q = s.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(c, 0, 0, S / 4, H / 4); g.globalAlpha = .55; g.imageSmoothingEnabled = true; g.drawImage(s, 0, 0, S, H); g.globalAlpha = 1;       // soften the edges a little
+  { const d = g.getImageData(0, 0, S, H).data; for (let i = 0, n = S * H; i < n; i++) rg[i * 2] = d[i * 4]; } c.width = c.height = 1;
+  const t = new THREE.DataTexture(rg, S, H, THREE.RGFormat); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.unpackAlignment = 1; t.anisotropy = 4; t.needsUpdate = true;
+  return { tex: t, village, k: [k / S, k / H], planted: (x, z) => { const i = X(x) | 0, j = Z(z) | 0; return i < 0 || j < 0 || i >= S || j >= H ? 0 : rg[(j * S + i) * 2] / 255; },
+    forest: (x, z) => { const i = X(x) | 0, j = Z(z) | 0; return i >= 0 && j >= 0 && i < S && j < H && rg[(j * S + i) * 2 + 1] > 200; } };
 }
 
+// tm.r: planted, tm.g: 0.6 oil palm, 1 jungle
+const CROWNS = village => `
+float crown = max(smoothstep(0.1, 0.5, tm.g), tm.r * ${village.toFixed(2)}) * smoothstep(500.0, 1500.0, length(vViewPosition)); if (crown > 0.01) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.040, 0.064, 0.022) * (0.55 + 0.9 * kn(wp / 9.0) * kn(wp / 31.0 + 7.0) + 0.35 * kn(wp / 140.0)), crown * 0.86);`;
 export function groundMaterial(mask, box){
   const m = new THREE.MeshStandardMaterial({ map: scan('concrete_pavement_col'), roughness: .96 }); m.name = 'land'; m.userData.noUv = true;
   m.onBeforeCompile = sh => {
-    VARY(sh); Object.assign(sh.uniforms, { tLawn: { value: scan('lawn_col') }, tMask: { value: mask.tex }, uBox: { value: new THREE.Vector3(box.minX, box.minZ, mask.k) } });
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tLawn, tMask; uniform vec3 uBox;').replace('#include <map_fragment>', `
+    VARY(sh); Object.assign(sh.uniforms, { tLawn: { value: scan('lawn_col') }, tMask: { value: mask.tex }, uBox: { value: new THREE.Vector4(box.minX, box.minZ, ...mask.k) } });
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tLawn, tMask; uniform vec4 uBox;').replace('#include <map_fragment>', `
 vec2 wp = vWP.xz; float n1 = kn(wp / 37.0), n2 = kn(wp / 9.0);
 #ifdef LITE
 float n3 = 0.5;
 #else
 float n3 = kn(wp / 2.1);
 #endif
-float green = texture2D(tMask, (wp - uBox.xy) * uBox.z).r; green = smoothstep(0.38, 0.62, green + (n2 - 0.5) * 0.35 + (n3 - 0.5) * 0.12);
+vec3 tm = texture2D(tMask, (wp - uBox.xy) * uBox.zw).rgb; float green = tm.r; green = smoothstep(0.38, 0.62, green + (n2 - 0.5) * 0.35 + (n3 - 0.5) * 0.12);
 vec3 pave = texture2D(map, wp / 5.2).rgb; pave = mix(vec3(dot(pave, vec3(0.333))), pave, 0.45) * 1.75; pave *= 0.68 + 0.42 * n1 + 0.14 * (n2 - 0.5); 
 #ifndef LITE
 pave *= 1.0 - 0.28 * smoothstep(0.6, 0.85, kn(wp / 4.6 + 31.0));
 #endif
 vec3 lawn = mix(texture2D(tLawn, wp / 4.3).rgb, texture2D(tLawn, wp.yx / 17.0).rgb, 0.45) * mix(vec3(0.74, 0.72, 0.66), vec3(1.10, 0.98, 0.98), n1 * 0.6 + n2 * 0.4);
-diffuseColor.rgb *= mix(pave, lawn, green);`);
+float jungle = smoothstep(0.72, 0.95, tm.g);
+if (jungle > 0.0){ vec3 litter = mix(vec3(0.085, 0.052, 0.024), vec3(0.17, 0.115, 0.05), n3 * 0.6 + 0.4 * kn(wp / 0.31)) * (0.6 + 0.7 * n2); float fine = 1.0 - smoothstep(12.0, 45.0, length(vViewPosition)), lf = kn(wp / 0.085 + 7.0), lg = kn(wp.yx / 0.16); litter *= 1.0 + fine * (0.75 * smoothstep(0.55, 0.9, lf) - 0.32 * (1.0 - smoothstep(0.2, 0.5, lg))); litter = mix(litter, lawn * 0.42, smoothstep(0.52, 0.75, n2 * 0.6 + n1 * 0.4)); lawn = mix(lawn, litter, jungle); pave = mix(pave, litter, jungle); }
+diffuseColor.rgb *= mix(pave, lawn, green);${CROWNS(mask.village)}`);
   };
   m.customProgramCacheKey = () => 'kl-land'; return m;
 }
-export function lawnMaterial(){
+export function lawnMaterial(mask, box){
   const m = new THREE.MeshStandardMaterial({ map: scan('lawn_col'), roughness: .97, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.name = 'lawn'; m.userData.noUv = true;
-  m.onBeforeCompile = sh => { VARY(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
-vec2 wp = vWP.xz; float n1 = kn(wp / 33.0), n2 = kn(wp / 7.0); diffuseColor.rgb *= mix(texture2D(map, wp / 3.6).rgb, texture2D(map, wp.yx / 15.0).rgb, 0.4) * mix(vec3(0.84, 0.80, 0.74), vec3(1.18, 1.05, 1.02), n1 * 0.6 + n2 * 0.4);`); };
-  m.customProgramCacheKey = () => 'kl-lawn'; return m;
+  m.onBeforeCompile = sh => { VARY(sh); if (mask){ Object.assign(sh.uniforms, { tMask: { value: mask.tex }, uBox: { value: new THREE.Vector4(box.minX, box.minZ, ...mask.k) } }); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMask; uniform vec4 uBox;'); }
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+vec2 wp = vWP.xz; float n1 = kn(wp / 33.0), n2 = kn(wp / 7.0); diffuseColor.rgb *= mix(texture2D(map, wp / 3.6).rgb, texture2D(map, wp.yx / 15.0).rgb, 0.4) * mix(vec3(0.84, 0.80, 0.74), vec3(1.18, 1.05, 1.02), n1 * 0.6 + n2 * 0.4);${mask ? 'vec3 tm = texture2D(tMask, (wp - uBox.xy) * uBox.zw).rgb;' + CROWNS(mask.village) : ''}`); };
+  m.customProgramCacheKey = () => mask ? 'kl-lawn-crowns' : 'kl-lawn'; return m;
 }
 // Scanned asphalt with tyre-polished lanes, oil and repairs varied in world space. `scale` keeps big roads darker.
 export function asphaltMaterial(){
@@ -85,7 +96,7 @@ float w0 = WV(wp), wx = WV(wp + vec2(d, 0.0)), wz = WV(wp + vec2(0.0, d)); norma
   m.customProgramCacheKey = () => 'kl-water'; return m;
 }
 
-// Land outside the map: a coarse ring out to 8.5 km that carries the edge heights outward and rises into the Titiwangsa
+// Land outside the map: a coarse ring at least 5.5 km wide that carries the edge heights outward and rises into the Titiwangsa
 // foothills in the north-east. Rooftops and tree cover are a painted texture: nothing here is a real mapped building.
 // flat: a coastal plain of oil palm and villages, without the hills
 export function hinterland(box, groundAt, flat = false){
@@ -94,7 +105,7 @@ export function hinterland(box, groundAt, flat = false){
   for (let b = 0; b < (flat ? 26 : 95); b++){ const x = R() * 1024, y = R() * 1024, a = R() * 3.14; g.save(); g.translate(x, y); g.rotate(a); g.strokeStyle = '#8b8a84'; g.lineWidth = 2; for (let r = -3; r <= 3; r++){ g.beginPath(); g.moveTo(-46, r * 13 - 5); g.lineTo(46, r * 13 - 5); g.stroke(); for (let q = -44; q < 44; q += 5.2){ if (R() < .16) continue; g.fillStyle = ['#a5664c', '#b57a5c', '#8f5a48', '#bdb8ac', '#d8d4c8', '#9b8f84'][R() * 6 | 0]; g.fillRect(q, r * 13, 4.2, 6); } } g.restore(); }
   // the same suburbs by night: scattered house and street lights
   const e = canvas(1024), k = e.getContext('2d'); k.fillStyle = '#000'; k.fillRect(0, 0, 1024, 1024); for (let i = 0; i < 5200; i++){ const v = R(); k.fillStyle = v < .75 ? `rgba(255,190,110,${.25 + R() * .75})` : `rgba(215,230,255,${.25 + R() * .6})`; k.fillRect(R() * 1024, R() * 1024, 1.6, 1.6); }
-  const t = canvasTex(c), n = 72, E = 8400, cx = (box.minX + box.maxX) / 2, cz = (box.minZ + box.maxZ) / 2, geo = new THREE.PlaneGeometry(E * 2, E * 2, n, n).rotateX(-Math.PI / 2).translate(cx, 0, cz), p = geo.getAttribute('position'), uv = geo.getAttribute('uv');
+  const t = canvasTex(c), E = Math.max(8400, (box.maxX - box.minX) / 2 + 5500), n = Math.round(72 * E / 8400), cx = (box.minX + box.maxX) / 2, cz = (box.minZ + box.maxZ) / 2, geo = new THREE.PlaneGeometry(E * 2, E * 2, n, n).rotateX(-Math.PI / 2).translate(cx, 0, cz), p = geo.getAttribute('position'), uv = geo.getAttribute('uv');
   const hn = (x, z) => Math.sin(x * .0011 + 2) * Math.cos(z * .0013) * .5 + Math.sin(x * .0031 + z * .0021) * .3 + Math.sin(z * .0057 - x * .0043) * .2;
   for (let i = 0; i < p.count; i++){
     const x = p.getX(i), z = p.getZ(i), dx = Math.max(box.minX - x, 0, x - box.maxX), dz = Math.max(box.minZ - z, 0, z - box.maxZ), d = Math.hypot(dx, dz), ne = Math.max(0, ((x - cx) - (z - cz)) / (Math.hypot(x - cx, z - cz) || 1)) / 1.42;

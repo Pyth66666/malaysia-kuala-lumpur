@@ -48,6 +48,13 @@ function oilPalm(){                                   // stout trunk with old fr
   for (let i = 0; i < 17; i++){ const a = i * 2.399, e = .95 - i * .075, dx = Math.cos(a), dz = Math.sin(a), wx = -dz * .85, wz = dx * .85, L = 2.05; let x = dx * .15, y = top - .15, z = dz * .15, el = e; for (let s = 0; s < 2; s++){ const x1 = x + dx * Math.cos(el) * L, z1 = z + dz * Math.cos(el) * L, y1 = y + Math.sin(el) * L, [u, v] = UV.frond, u0 = u + s * .25, u1 = u0 + .25, P = [[x + wx, y, z + wz], [x - wx, y, z - wz], [x1 - wx, y1, z1 - wz], [x1 + wx, y1, z1 + wz]], T = [[u0, v], [u0, v + .5], [u1, v + .5], [u1, v]], k = .62 + .3 * (1 - i / 17) + R() * .08; for (const q of [0, 1, 2, 0, 2, 3]){ m.p.push(...P[q]); m.n.push(dx * .35, .93, dz * .35); m.u.push(...T[q]); m.c.push(k * .92, k, k * .8); } x = x1; y = y1; z = z1; el -= .85; } }
   return m.geo();
 }
+function jungleTree(){                                // tall forest tree: bare trunk with buttresses, high domed crown, undergrowth round its foot
+  const m = new Mesh3(), R = rng(63), o = [0, 11.5, 0], T = lin('#7a6f5e'); m.limb([0, -.6, 0], [.25, 9.5, .1], .34, .2, T, 6); for (let i = 0; i < 4; i++){ const a = i * 1.57 + .4; m.limb([Math.cos(a) * .95, -.4, Math.sin(a) * .95], [0, 1.9, 0], .1, .05, T, 3); m.limb([.25, 9.2, .1], [Math.cos(a) * 2.2, 12, Math.sin(a) * 2.2], .13, .05, T, 3); }
+  for (let i = 0; i < 15; i++){ const a = i * 2.399, q = Math.sqrt((i + .5) / 15), x = Math.cos(a) * q * 3.4, z = Math.sin(a) * q * 3.4, y = 14.6 - q * q * 3 + (R() - .5); m.card([x, y, z], [x * .3 + (R() - .5) * .5, 1, z * .3 + (R() - .5) * .5], 3.7, 3.4, R() * 6.28, o, [.72, .80, .66]); }
+  for (let i = 0; i < 8; i++){ const a = i * .785 + R() * .3; m.card([Math.cos(a) * 2.9, 11 + R() * 1.4, Math.sin(a) * 2.9], [Math.cos(a), .25, Math.sin(a)], 4, 3.6, (R() - .5) * .6, o, [.46, .52, .42]); }
+  for (let i = 0; i < 9; i++){ const a = i * .72 + R() * .5, q = 1.6 + R() * 2.4, s = 1.3 + R() * 1.1; m.card([Math.cos(a) * q, s * .32, Math.sin(a) * q], [Math.cos(a + R()), .5, Math.sin(a + R())], s * 1.5, s, R() * .8, [Math.cos(a) * q, -.5, Math.sin(a) * q], [.44, .52, .38]); }
+  return m.geo();
+}
 function billboard(w, h, y0){ const m = new Mesh3(), W = w / 2; for (const a of [.3, 1.87]){ const x = Math.cos(a) * W, z = Math.sin(a) * W; m.quad([[-x, y0, -z], [x, y0, z], [x, y0 + h, z], [-x, y0 + h, -z]], [[-.5, .5, 0], [.5, .5, 0], [.4, 1, 0], [-.4, 1, 0]], 'crown', [[.50, .52, .48], [.50, .52, .48], [.74, .76, .70], [.74, .76, .70]], .004); } m.quad([[-W * .9, y0 + h * .66, -W * .9], [W * .9, y0 + h * .66, -W * .9], [W * .9, y0 + h * .66, W * .9], [-W * .9, y0 + h * .66, W * .9]], [0, 1, 0], 'cluster', [.80, .82, .76]); return m.geo(); }
 
 export class Foliage {
@@ -59,26 +66,32 @@ export class Foliage {
         .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb /= clamp(diffuseColor.a, 0.3, 1.0);      // undo the black that transparent texels mix into leaf edges')
         .replace('#include <alphatest_fragment>', 'diffuseColor.a *= 1.0 + max(0.0, 0.5 * log2(max(length(dFdx(vMapUv)), length(dFdy(vMapUv))) * 1024.0)) * 0.55;\n#include <alphatest_fragment>'); };
     mat.customProgramCacheKey = () => 'kl-foliage'; this.mat = mat;
-    this.geos = { rain: rainTree(), palm: royalPalm(), oil: oilPalm(), far: billboard(10.5, 9.2, -.3) };
+    this.geos = { rain: rainTree(), palm: royalPalm(), oil: oilPalm(), jungle: jungleTree(), far: billboard(10.5, 9.2, -.3) };
   }
   // pts: [x, y, z, kind, scale]; kind 'rain' | 'palm'
-  pack(pts){ const a = new Float32Array(pts.length * 5); pts.forEach((p, i) => a.set([p[0], p[1], p[2], p[3] === 'palm' ? 1 : p[3] === 'oil' ? 2 : 0, p[4]], i * 5)); return a; }
+  pack(pts){ const a = new Float32Array(pts.length * 5); pts.forEach((p, i) => a.set([p[0], p[1], p[2], p[3] === 'palm' ? 1 : p[3] === 'oil' ? 2 : p[3] === 'jungle' ? 3 : 0, p[4]], i * 5)); return a; }
   setFixed(pts){ this.fixed = this.pack(pts); this.dirty = true; }
   setStreet(pts){ this.street = this.pack(pts); this.dirty = true; }
   rebuild(){
-    for (const k in this.sets){ this.scene.remove(this.sets[k]); this.sets[k].dispose(); } const all = new Float32Array(this.fixed.length + this.street.length); all.set(this.fixed); all.set(this.street, this.fixed.length); this.trees = all; this.n = all.length / 5;
-    const n = this.n, h = this.hash = new Float32Array(n); for (let i = 0; i < n; i++) h[i] = Math.abs(Math.sin(all[i * 5] * 12.9898 + all[i * 5 + 2] * 78.233) * 43758.5453) % 1;
+    for (const k in this.sets){ this.scene.remove(this.sets[k]); this.sets[k].dispose(); } const all = new Float32Array(this.fixed.length + this.street.length); all.set(this.fixed); all.set(this.street, this.fixed.length); this.trees = this.sort(all); this.n = all.length / 5;
+    const n = this.n, h = this.hash = new Float32Array(n); for (let i = 0; i < n; i++) h[i] = Math.abs(Math.sin(this.trees[i * 5] * 12.9898 + this.trees[i * 5 + 2] * 78.233) * 43758.5453) % 1;
     const mk = (k, n) => { const im = new THREE.InstancedMesh(this.geos[k], this.mat, Math.max(1, n)); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * 3), 3); im.count = 0; im.frustumCulled = false; im.userData.noDrape = true; im.castShadow = k !== 'far'; im.receiveShadow = k !== 'far'; im.name = 'Trees_' + k; this.scene.add(im); this.sets[k] = im; };
-    mk('rain', LITE ? 420 : 1400); mk('palm', LITE ? 120 : 400); mk('oil', all.some((v, i) => i % 5 === 3 && v === 2) ? (LITE ? 260 : 900) : 0); mk('far', Math.min(n, LITE ? 9000 : 40000)); this.dirty = false; this.center = [1e9, 1e9, 1e9];
+    mk('rain', LITE ? 420 : 1400); mk('palm', LITE ? 120 : 400); mk('oil', all.some((v, i) => i % 5 === 3 && v === 2) ? (LITE ? 260 : 900) : 0); mk('jungle', all.some((v, i) => i % 5 === 3 && v === 3) ? (LITE ? 220 : 900) : 0); mk('far', Math.min(n, LITE ? 9000 : 40000)); this.dirty = false; this.center = [1e9, 1e9, 1e9];
+  }
+  // trees in blocks of 250 m, so only the blocks in reach are looked at, nearest first
+  sort(all){
+    const n = all.length / 5, C = 250, id = new Map(), at = new Int32Array(n), cells = []; for (let i = 0; i < n; i++){ const a = Math.floor(all[i * 5] / C), b = Math.floor(all[i * 5 + 2] / C), k = a * 8192 + b; let c = id.get(k); if (c === undefined){ c = cells.length; id.set(k, c); cells.push({ x: (a + .5) * C, z: (b + .5) * C, n: 0, o: 0, d: 0 }); } at[i] = c; cells[c].n++; }
+    let o = 0; for (const c of cells){ c.o = c.at = o; o += c.n; } const out = new Float32Array(all.length); for (let i = 0; i < n; i++) out.set(all.subarray(i * 5, i * 5 + 5), cells[at[i]].at++ * 5); this.cells = cells; return out;
   }
   // near/far split around the viewer; from high up everything is a billboard
-  update(x, y, z, near, far){
+  update(x, y, z, near, far){      // y = height above the ground
     if (this.dirty) this.rebuild(); if (!this.trees || Math.hypot(x - this.center[0], z - this.center[2]) + Math.abs(y - this.center[1]) * .6 < 14 && this.lf === far) return; this.center = [x, y, z]; this.lf = far;
-    const S = this.sets, n = { rain: 0, palm: 0, oil: 0, far: 0 }, N2 = near * near, F2 = far * far;
-    const T = this.trees, H = this.hash, cap = S.far.instanceMatrix.count, up = y * y * .5;
-    for (let i = 0, o = 0; o < T.length; i++, o += 5){
-      const dx = T[o] - x, dz = T[o + 2] - z, d = dx * dx + dz * dz + up; if (d > F2) continue; const kind = T[o + 3] === 2 ? 'oil' : T[o + 3] ? 'palm' : 'rain'; let k = d < N2 ? kind : 'far'; if (k !== 'far' && n[k] >= S[k].instanceMatrix.count) k = 'far'; if (k === 'far' && ((kind === 'palm' && d > N2 * 9) || n.far >= cap)) continue;
-      const h = H[i], a = h * 6.28, s = T[o + 4] * (k === 'far' && kind === 'oil' ? .8 : 1), c = Math.cos(a) * s, q = Math.sin(a) * s, v = .78 + h * .42, M = S[k].instanceMatrix.array, C = S[k].instanceColor.array, m = n[k] * 16, w = n[k] * 3;      // rotation about y, scale, position
+    const S = this.sets, n = { rain: 0, palm: 0, oil: 0, jungle: 0, far: 0 }, N2 = near * near, F2 = far * far;
+    const T = this.trees, H = this.hash, cap = S.far.instanceMatrix.count, J2 = Math.min(N2, S.jungle.instanceMatrix.count * 20), up = y * y * .5;
+    const reach = []; for (const c of this.cells){ c.d = Math.hypot(c.x - x, c.z - z); if (c.d - 177 < far) reach.push(c); } reach.sort((a, b) => a.d - b.d);
+    for (const c of reach) for (let i = c.o, e = c.o + c.n, o = i * 5; i < e; i++, o += 5){
+      const dx = T[o] - x, dz = T[o + 2] - z, d = dx * dx + dz * dz + up; if (d > F2) continue; const kind = T[o + 3] === 3 ? 'jungle' : T[o + 3] === 2 ? 'oil' : T[o + 3] ? 'palm' : 'rain'; let k = d < (kind === 'jungle' ? J2 : N2) ? kind : 'far'; if (k !== 'far' && n[k] >= S[k].instanceMatrix.count) k = 'far'; if (k === 'far' && ((kind === 'palm' && d > N2 * 9) || n.far >= cap)) continue;
+      const h = H[i], a = h * 6.28, s = T[o + 4] * (k !== 'far' ? 1 : kind === 'oil' ? .8 : kind === 'jungle' ? 1.35 : 1), c = Math.cos(a) * s, q = Math.sin(a) * s, v = .78 + h * .42, M = S[k].instanceMatrix.array, C = S[k].instanceColor.array, m = n[k] * 16, w = n[k] * 3;      // rotation about y, scale, position
       M[m] = c; M[m + 1] = M[m + 3] = M[m + 4] = M[m + 6] = M[m + 7] = M[m + 9] = M[m + 11] = 0; M[m + 2] = -q; M[m + 5] = s * (.88 + (h * 7 % 1) * .3); M[m + 8] = q; M[m + 10] = c; M[m + 12] = T[o]; M[m + 13] = T[o + 1]; M[m + 14] = T[o + 2]; M[m + 15] = 1;
       C[w] = v * (.92 + (h * 13 % 1) * .22); C[w + 1] = v; C[w + 2] = v * .9; n[k]++;
     }

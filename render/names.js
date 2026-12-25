@@ -30,7 +30,7 @@ export function boardFor(p, list, ways){
 
 export function buildNames(places, list, ways, groundAt){
   const all = places.filter(p => p.name && KINDS[p.k] && p.k !== 'station' && !p.face), group = new THREE.Group(), used = []; group.name = 'NameBoards'; group.userData.noDrape = true;
-  const CW = LITE ? 256 : 512, CH = CW / 4, COL = 4, rows = Math.ceil(all.length / COL), c = canvas(CW * COL, Math.max(CH, rows * CH)), g = c.getContext('2d'), pos = [], nor = [], uv = [], idx = [], col = [], body = [], bn = [];
+  const CW = LITE ? 256 : 512, CH = CW / 4, COL = all.length > 440 ? 8 : 4, rows = Math.ceil(all.length / COL), c = canvas(CW * COL, Math.max(CH, rows * CH)), g = c.getContext('2d'), pos = [], nor = [], uv = [], idx = [], col = [], body = [], bn = [];
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const quad = (P, n, uvs) => { const o = pos.length / 3; for (let i = 0; i < 4; i++){ pos.push(...P[i]); nor.push(...n); uv.push(...uvs[i]); } idx.push(o, o + 1, o + 2, o, o + 2, o + 3); };
   const box = (x, y, z, ux, uz, w, h, d) => { const nx = uz * -1, nz = ux; for (const [a, b, f] of [[1, 0, 1], [-1, 0, 1], [0, 1, 0], [0, -1, 0]]){ const V = f ? [[a * w / 2, -1], [a * w / 2, 1]] : [[-w / 2, b], [w / 2, b]], q = V.map(([s, t]) => [x + ux * s + nx * t * d / 2, z + uz * s + nz * t * d / 2]), N = f ? [ux * a, 0, uz * a] : [nx * b, 0, nz * b]; for (const [i, k] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]){ body.push(q[i][0], y + k * h, q[i][1]); bn.push(...N); } }

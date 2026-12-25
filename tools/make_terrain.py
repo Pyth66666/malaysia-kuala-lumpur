@@ -25,11 +25,26 @@ def mpl(lat): return 111132.92 - 559.82*math.cos(2*math.radians(lat)) + 1.175*ma
 def mplon(lat): return 111412.84*math.cos(math.radians(lat)) - 93.5*math.cos(3*math.radians(lat))
 MLAT, MLON = mpl(LAT0), mplon(LAT0)
 
-if CITY.get('flat'):      # a town on a level plain: no elevation file, one flat sheet reaching 500 m past the map
+if CITY.get('flat'):      # a town on a level plain: one flat sheet reaching 500 m past the map
     b, m = CITY['box'], CITY['crop'] + 250; ax, az, bx, bz = (b[1]-LON0)*MLON - m, -(b[2]-LAT0)*MLAT - m, (b[3]-LON0)*MLON + m, -(b[0]-LAT0)*MLAT + m
-    S = 20.0; ax, az = math.floor(ax / S) * S, math.floor(az / S) * S; w, d = math.ceil((bx - ax) / S) + 1, math.ceil((bz - az) / S) + 1
-    np.zeros((d, w), np.float32).tofile(data('_terrain.bin'))
-    json.dump({'binary': NAME + '_terrain.bin', 'minX': ax, 'minZ': az, 'step': S, 'nx': w, 'nz': d, 'flat': True, 'source': 'level plain (no elevation data)'}, open(data('_terrain.json'), 'w'), indent=1)
+    S = CITY.get('grid', 20.0); ax, az = math.floor(ax / S) * S, math.floor(az / S) * S; w, d = math.ceil((bx - ax) / S) + 1, math.ceil((bz - az) / S) + 1
+    H, src = np.zeros((d, w), np.float32), 'level plain (no elevation data)'
+    if CITY.get('hill'):      # one real hill on the plain: the DEM above the tree tops of the plain, only where it joins the hilltop
+        px, pz, foot = CITY['hill']; dem = tifffile.imread('data/Copernicus_DSM_COG_10_N02_00_E101_00_DEM.tif').astype(np.float64); n = dem.shape[0]
+        X, Z = np.meshgrid(ax + np.arange(w) * S, az + np.arange(d) * S); c, r = (LON0 + X / MLON - 101) * n, (3 - (LAT0 - Z / MLAT)) * n
+        c0, r0 = np.floor(c).astype(int), np.floor(r).astype(int); fc, fr = c - c0, r - r0
+        s = (dem[r0, c0] * (1 - fc) + dem[r0, c0 + 1] * fc) * (1 - fr) + (dem[r0 + 1, c0] * (1 - fc) + dem[r0 + 1, c0 + 1] * fc) * fr
+        p = np.pad(s, 1, mode='edge'); s = (4 * s + 2 * (p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:]) + p[:-2, :-2] + p[:-2, 2:] + p[2:, :-2] + p[2:, 2:]) / 16      # one soft pass: single tall trees
+        on = s > foot; hill = np.zeros_like(on); hill[int(round((pz - az) / S)), int(round((px - ax) / S))] = True
+        while True:           # everything joined to the hilltop
+            q = np.pad(hill, 1); g = (hill | q[:-2, 1:-1] | q[2:, 1:-1] | q[1:-1, :-2] | q[1:-1, 2:]) & on
+            if g.sum() == hill.sum(): break
+            hill = g
+        t = np.clip((s - 25) / 90, 0, 1); H = np.where(hill, s - foot + (foot - 3) * t * t * (3 - 2 * t), 0).astype(np.float32)      # the canopy is thinner on the ridge
+        at = lambda x, z: round(float(H[int(round((z - az) / S)), int(round((x - ax) / S))]), 1)
+        src = 'level plain; the hill from Copernicus GLO-30 DEM (ESA)'; print('hill: highest', round(float(H.max()), 1), 'top', at(px, pz), 'rest place', at(-8407, -3203), 'lighthouse', at(-9377, -2446), 'covers', round(hill.sum() * S * S / 1e4), 'ha')
+    H.tofile(data('_terrain.bin'))
+    json.dump({'binary': NAME + '_terrain.bin', 'minX': ax, 'minZ': az, 'step': S, 'nx': w, 'nz': d, 'flat': True, 'mesh': S, 'source': src}, open(data('_terrain.json'), 'w'), indent=1)
     print('flat terrain', w, 'x', d); sys.exit()
 
 # ---- DEM ------------------------------------------------------------------------------------

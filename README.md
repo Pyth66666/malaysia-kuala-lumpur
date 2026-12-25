@@ -111,6 +111,9 @@ Facade styles, paint colours, shop names, roof equipment, most single trees and 
 | `osm_to_scene.py` | legacy Overpass-JSON converter (reference only) |
 | `server.js` | static server (`npm start`, `--lan` for phone) |
 | `landmarks/kl.js`, `landmarks/banting.js` | which landmarks a city has; `banting_town.js` has the clinic, police, hospital front, Econsave and petrol stations |
+| `landmarks/jugra.js` | Istana Bandar, Masjid Diraja Sultan Alaeddin, Bukit Jugra: lighthouse, viewpoint and hiking trail |
+| `landmarks/banting_schools.js` | SMK Banting, SK Sri Langat, the Sidek house and badminton monument |
+| `landmarks/parts.js` | roofs, balustrades, shutters, school blocks and weathered finishes shared by those two |
 | `game/finder.js` | the place search |
 | `landmarks/` | detailed landmark models (Petronas, KL Tower, Merdeka 118, Dataran Merdeka, Masjid Jamek, Exchange 106) |
 | `roads/roads3d.js` | elevated roads, ramps and piers from `data/kl_roads.json` |

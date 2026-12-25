@@ -28,21 +28,32 @@ export const CITIES = {
     trips: null,
   },
   banting: {
-    id: 'banting', name: 'Banting', group: 'Banting', file: 'banting', bytes: 0.95e6, note: 'Bridge, mosque, old town',
+    id: 'banting', name: 'Banting', group: 'Banting', file: 'banting', bytes: 1.74e6, note: 'Old town, Istana Bandar, Bukit Jugra',
     flat: true, start: { x: 208, z: 3, yaw: 1.4 }, buses: [0xc8202b, 0xc8202b, 0xb81d28, 0xf2f0ea],        // the red buses of the bus station
     spots: [
       spot('Town centre', 208, 3, 60, 44), { ...spot('Klinik Zahara & Rosly', -17, 291, -30, 293), group: 'Health', words: 'klinik clinic doktor doctor' }, { ...spot('Balai Polis Banting (IPD Kuala Langat)', -826, 954, -893, 930), group: 'Police & fire', words: 'police station balai polis ipd' }, { ...spot('Econsave Banting', 452, 241, 480, 234), group: 'Shops', words: 'supermarket pasaraya' }, spot('Jambatan Banting', 960, -92, 1160, -168), spot('Sky (view town)', 620, 900, -60, 60, 330),
       spot('Masjid At-Taqwa', -1072, 292, -1107, 354), spot('Bazar Banting', 150, 200, 117, 232), spot('Uptown Banting tents', 172, 196, 138, 166),
       spot('Hentian Banting', 58, 238, 44, 276), spot('Dataran Banting', -838, 1192, -754, 1168), { ...spot('Hospital Banting', -866, 1140, -910, 1128), group: 'Health', words: 'hospital kecemasan emergency' },
       spot('Stadium Jugra', 2005, -663, 1955, -650), spot('Banting Waterfront', 826, 62, 900, -30), spot('River (view bridge)', 1120, 60, 1160, -190, 38),
+      { ...spot('Istana Bandar, Jugra', -6826, -5193, -6805, -5150), group: 'Jugra', words: 'istana palace bandar sultan jugra' },
+      { ...spot('Bukit Jugra: Puncak Tinjau & Rumah Api', -9376, -2404, -9374, -2450), group: 'Jugra', words: 'lighthouse rumah api viewpoint bukit jugra hill paragliding' },
+      { ...spot('Bukit Jugra: Denai (hiking trail)', -8716, -2799, -8703, -2818), group: 'Jugra', words: 'hiking hike trail mendaki denai bukit jugra hill' },
+      { ...spot('Bukit Jugra: Puncak (summit)', -8560, -3143, -8567, -3159), group: 'Jugra', words: 'summit puncak hiking hike mendaki bukit jugra hill' },
+      { ...spot('Bukit Jugra: trail through the forest', -8255, -2999, -8280, -2990), group: 'Jugra', words: 'hiking hike trail mendaki hutan bukit jugra hill' },
+      { ...spot('Masjid Diraja Sultan Alaeddin', -6871, -5484, -6901, -5493), group: 'Jugra', words: 'mosque masjid diraja royal jugra' },
+      { ...spot('SMK Banting', 3006, -934, 3014, -918), group: 'Schools', words: 'sekolah school menengah' },
+      { ...spot('SK Sri Langat', -808, 409, -840, 402), group: 'Schools', words: 'sekolah school kebangsaan rendah' },
+      { ...spot('Rumah Keluarga Sidek & Monumen Badminton', -1119.5, 1671.5, -1125, 1666), group: 'Badminton', words: 'rumah misbun misbon razif jailani sidek badminton house monument' },
     ],
     blips: [
       { name: 'Bridge', x: 1160, z: -190, c: '#7fe0ff' }, { name: 'At-Taqwa', x: -1107, z: 354, c: '#ffd27f' }, { name: 'Bazar', x: 117, z: 232, c: '#ffd25e' },
-      { name: 'Klinik', x: -30, z: 293, c: '#ffffff' }, { name: 'Polis', x: -893, z: 930, c: '#6f9bff' }, { name: 'Hospital', x: -925, z: 1140, c: '#ff8f8f' }, { name: 'Econsave', x: 538, z: 220, c: '#ff6b5e' }, { name: 'Dataran', x: -780, z: 1165, c: '#7fe08f' }, { name: 'Jugra', x: 2005, z: -663, c: '#e0a0ff' },
+      { name: 'Klinik', x: -30, z: 293, c: '#ffffff' }, { name: 'Polis', x: -893, z: 930, c: '#6f9bff' }, { name: 'Hospital', x: -925, z: 1140, c: '#ff8f8f' }, { name: 'Econsave', x: 538, z: 220, c: '#ff6b5e' }, { name: 'Dataran', x: -780, z: 1165, c: '#7fe08f' }, { name: 'Stadium', x: 2005, z: -663, c: '#e0a0ff' },
+      { name: 'Istana Bandar', x: -6799, z: -5124, c: '#ffe08a' }, { name: 'Bukit Jugra', x: -8567, z: -3159, c: '#7fe08f' }, { name: 'Rumah Api', x: -9370, z: -2451, c: '#ffffff' }, { name: 'SMK Banting', x: 3015, z: -800, c: '#ffb04f' }, { name: 'SK Sri Langat', x: -862, z: 415, c: '#ffb04f' }, { name: 'Sidek', x: -1125, z: 1666, c: '#7fffd0' },
     ],
     labels: [
       { n: 'Jambatan Banting', x: 1160, z: -190 }, { n: 'Masjid At-Taqwa', x: -1107, z: 354 }, { n: 'Bazar Banting', x: 117, z: 232 }, { n: 'Hentian Banting', x: 44, z: 276 },
       { n: 'Dataran Banting', x: -780, z: 1165 }, { n: 'Hospital Banting', x: -925, z: 1140, y: 17 }, { n: 'Klinik Zahara & Rosly', x: -30, z: 293, y: 10, me: true }, { n: 'Balai Polis Banting', x: -893, z: 930, y: 24 }, { n: 'Econsave', x: 538, z: 220 }, { n: 'The Store', x: 115, z: -85, y: 26 }, { n: 'Balai Bomba', x: 417, z: -236 }, { n: 'Majlis Perbandaran (MPKL)', x: -667, z: 1192 }, { n: 'Stadium Jugra', x: 2005, z: -663 }, { n: 'Banting Waterfront', x: 870, z: 0 },
+      { n: 'Istana Bandar', x: -6799, z: -5124, y: 20 }, { n: 'Masjid Diraja Sultan Alaeddin', x: -6901, z: -5493, y: 28 }, { n: 'Rumah Api Jugra', x: -9370, z: -2451, y: 32 }, { n: 'Bukit Jugra (224 m)', x: -8567, z: -3159, y: 26 }, { n: 'SMK Banting', x: 3040, z: -800, y: 20 }, { n: 'SK Sri Langat', x: -855, z: 420, y: 14 }, { n: 'Rumah Sidek', x: -1184, z: 1642, y: 10 }, { n: 'Monumen Badminton', x: -1125, z: 1666, y: 7 },
     ],
     crowds: [{ x: 60, z: 60, r: 280, w: 2.4 }, { x: 130, z: 190, r: 160, w: 3.0, night: 1.6 }, { x: 44, z: 262, r: 120, w: 2.6 }, { x: -1100, z: 330, r: 130, w: 1.8 }, { x: -785, z: 1165, r: 130, w: 2.0, night: 1.4 }],
     // outline: the wall the job door goes on, here the front of the hospital's main block

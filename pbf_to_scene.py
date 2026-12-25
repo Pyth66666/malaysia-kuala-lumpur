@@ -258,6 +258,7 @@ if FLAT:
     fix = __import__(NAME + '_local'); ROOFS = fix.ROOF; out['tarmac'] = []      # hand corrections
     from shapely.geometry.polygon import orient
     _a, _b = xy(BBOX[0], BBOX[1]), xy(BBOX[2], BBOX[3]); EDGE = sbox(_a[0]-CITY['crop'], _a[1]-CITY['crop'], _b[0]+CITY['crop'], _b[1]+CITY['crop'])
+    OUT, WATER, COAST = EDGE.buffer(600, join_style='mitre'), [], []            # water runs on past the edge of the ground
     LANDUSE = {'recreation_ground': 'green', 'cemetery': 'green', 'orchard': 'green', 'village_green': 'green'}
     _poly = is_polygon_feature
     def is_polygon_feature(t): return _poly(t) or t.get('landuse') in LANDUSE or t.get('leisure') in ('stadium', 'track')
@@ -267,7 +268,9 @@ if FLAT:
                   else ('bare', 0.04) if t.get('landuse') in ('construction', 'brownfield', 'sand') else ('paved', 0.12) if t.get('amenity') in ('parking', 'school', 'hospital') else (None, 0))
         for r in (a.outer_rings() if key else ()):
             if len(r) < 4: continue
-            p = Polygon([xy(n.lat, n.lon) for n in r], [[xy(n.lat, n.lon) for n in q] for q in a.inner_rings(r) if len(q) > 3]).buffer(0).intersection(EDGE).simplify(.6)
+            p = Polygon([xy(n.lat, n.lon) for n in r], [[xy(n.lat, n.lon) for n in q] for q in a.inner_rings(r) if len(q) > 3]).buffer(0)
+            if key == 'water': WATER.append(p.intersection(OUT)); continue            # joined below, so no bank runs across a river where two pieces meet
+            p = p.intersection(EDGE).simplify(.6)
             for g in getattr(p, 'geoms', [p]):
                 if g.geom_type != 'Polygon' or g.area < 4: continue
                 add_flat([list(orient(q).exterior.coords)[:3] for q in constrained_delaunay_triangles(g).geoms], out[key], y)
@@ -280,6 +283,11 @@ if FLAT:
             for r in a.outer_rings(): process_polygon({**t, 'building:levels': str(fix.OSM_LEVELS[OSM_ID])}, orient_ring([xy(n.lat, n.lon) for n in r]))
         elif is_polygon_feature(t) and not flat_area(t, a): _area(self, a)
     KLHandler.area = _flat
+    _way = KLHandler.way
+    def _coast(self, w):
+        if w.tags.get('natural') == 'coastline': COAST.append([xy(n.lat, n.lon) for n in w.nodes])
+        _way(self, w)
+    KLHandler.way = _coast
     def lay(g, key, y):
         for p in getattr(g, 'geoms', [g]):
             if p.geom_type == 'Polygon' and p.area > 4: add_flat([[(x, -z) for x, z in list(orient(q).exterior.coords)[:3]] for q in constrained_delaunay_triangles(p).geoms], out[key], y)
@@ -290,6 +298,15 @@ print("Pass 1: collecting ways & assembling areas…")
 h = KLHandler()
 h.apply_file(data(".osm.pbf"), locations=True)
 print("pass 1 done")
+SEA = None
+if FLAT:
+    if CITY.get('sea') and COAST:                       # the side of the coastline that holds the given point
+        from shapely.geometry import LineString, Point
+        from shapely.ops import split
+        big = EDGE.buffer(6000, join_style='mitre')
+        cut = split(big, __import__('shapely').line_merge(unary_union([LineString(c) for c in COAST if c[0] != c[-1]]))); sea = next(p for p in cut.geoms if p.contains(Point(CITY['sea'][0], -CITY['sea'][1])))
+        sea = sea.difference(unary_union([Polygon(c) for c in COAST if c[0] == c[-1] and len(c) > 3])); SEA = [[round(x), round(-y)] for x, y in Polygon(sea.exterior).simplify(25).exterior.coords]; WATER.append(sea.intersection(OUT)); print('sea', round(sea.area / 1e6), 'km2')
+    lay(__import__('shapely').affinity.scale(unary_union(WATER).simplify(.6), 1, -1, origin=(0, 0)), 'water', -.6)
 if os.path.exists(data('_extra.json')):               # outlines OSM does not have (tools/make_footprints.py)
     for b in json.load(open(data('_extra.json')))['b']:
         process_polygon({'building': b['t'], 'height': str(b['h']), '_roof': b.get('r', 0)}, orient_ring([(x, -z) for x, z in b['o']]))
@@ -310,6 +327,7 @@ with open(data("_scene.bin"), "wb") as f:
         offset += arr.itemsize*len(arr)
 
 if FLAT: meta['kinds'] = kinds
+if SEA: meta['sea'] = SEA
 with open(data("_scene_meta.json"), "w") as f:
     json.dump(meta, f)
 

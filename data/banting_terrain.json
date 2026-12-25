@@ -1,10 +1,11 @@
 {
  "binary": "banting_terrain.bin",
- "minX": -3160.0,
- "minZ": -2320.0,
- "step": 20.0,
- "nx": 369,
- "nz": 273,
+ "minX": -10950.0,
+ "minZ": -6300.0,
+ "step": 30.0,
+ "nx": 506,
+ "nz": 315,
  "flat": true,
- "source": "level plain (no elevation data)"
+ "mesh": 30.0,
+ "source": "level plain; the hill from Copernicus GLO-30 DEM (ESA)"
 }
