@@ -3,7 +3,7 @@
 // Local frame, metres: +x runs south along the facade, +z faces the Padang (west), y up. Clock tower near x = 1.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng, canvas, LITE } from '../render/util.js';
+import { rng, canvas, finish, LITE } from '../render/util.js';
 
 const G1 = 6.3, G2 = 11.7;                       // floor levels: first floor, cornice
 const buckets = () => ({ brick: [], trim: [], dark: [], roof: [], copper: [], white: [], clock: [] });
@@ -69,7 +69,8 @@ const at = (x, z) => [ORIGIN[0] + x * Math.cos(ROT) + z * Math.sin(ROT), ORIGIN[
 export const SOLIDS = [[-71.8, 73.2, -24, -7.1, 12], [-71.8, -53.6, -7.1, -3, 13], [55.1, 73.2, -7.1, -3, 13], [-12.8, 14.3, -7.1, -3.6, 13], [-39.3, -11, -42.8, -24, 12], [1.5, 20, -30.7, -24, 12], [55, 73, -54, -24, 12], [14, 70.5, -77, -54, 12], [84, 151.5, -25, -1.2, 12], [73.2, 84, -21, -15, 12], [-37, -29.2, -7.1, -.5, 12], [31, 38.8, -7.1, -.5, 12]]
   .map(([a, b, c, d, h]) => { const [x, z] = at((a + b) / 2, (c + d) / 2); return { x, z, w: b - a, d: d - c, h, ry: ROT }; });
 
-export function buildBsas(){
+export const buildBsas = () => finish(bsasSteps());
+export function* bsasSteps(){
   const main = buckets(), post = buckets(); let P = main;
   const put = (k, g) => P[k].push(clean(g));
   const M = new THREE.Matrix4();
@@ -109,33 +110,33 @@ export function buildBsas(){
 
   // ---- 1894-97: the long front range, end pavilions and north arm ----
   const F = -7.1, Bk = -24;
-  for (const [a, b] of [[-53.6, -37.3], [-28.9, -12.8], [14.3, 30.7], [39.1, 55.1]]) wall(a, F, b, F);
-  wall(73.2, Bk, 55, Bk); wall(55, Bk, 20, Bk); wall(1.5, Bk, -11, Bk); wall(-39, Bk, -65.6, Bk);
-  hip(-54, -12.8, Bk + .5, F - .5, G2 + .1, 3.4); hip(14.3, 55.5, Bk + .5, F - .5, G2 + .1, 3.4);
+  yield; for (const [a, b] of [[-53.6, -37.3], [-28.9, -12.8], [14.3, 30.7], [39.1, 55.1]]) wall(a, F, b, F);
+  yield; wall(73.2, Bk, 55, Bk); wall(55, Bk, 20, Bk); wall(1.5, Bk, -11, Bk); wall(-39, Bk, -65.6, Bk);
+  yield; hip(-54, -12.8, Bk + .5, F - .5, G2 + .1, 3.4); hip(14.3, 55.5, Bk + .5, F - .5, G2 + .1, 3.4);
   const PH = 13.4;
-  for (const [a, b] of [[-71.8, -53.6], [55.1, 73.2]]){ range(a, b, -20.5, -3.0, { y2: PH, upper: 'twin', roof: 3 }); gable(a, b, -3.2, PH + .3, 5.6); gable(a, b, -20.3, PH + .3, 5.0); }
-  range(-39.3, -11, -42.8, Bk, { sides: 'bnr' });
-  range(1.5, 20, -30.7, Bk, { sides: 'bnr', roof: 1.8 });
+  yield; for (const [a, b] of [[-71.8, -53.6], [55.1, 73.2]]){ yield; range(a, b, -20.5, -3.0, { y2: PH, upper: 'twin', roof: 3 }); yield; gable(a, b, -3.2, PH + .3, 5.6); gable(a, b, -20.3, PH + .3, 5.0); }
+  yield; range(-39.3, -11, -42.8, Bk, { sides: 'bnr' });
+  yield; range(1.5, 20, -30.7, Bk, { sides: 'bnr', roof: 1.8 });
   // centre block and attic
-  range(-12.8, 14.3, -20, -3.6, { y2: 12.6, roof: .4 });
-  put('brick', box(-9, 12.6, -18, 10.8, 15.6, -5.2)); put('trim', box(-9.3, 15.3, -18.3, 11.1, 15.9, -4.9)); for (let x = -8.8; x < 11; x += 1) put('trim', box(x - .3, 15.9, -5.3, x + .3, 16.5, -4.95));
+  yield; range(-12.8, 14.3, -20, -3.6, { y2: 12.6, roof: .4 });
+  yield; put('brick', box(-9, 12.6, -18, 10.8, 15.6, -5.2)); put('trim', box(-9.3, 15.3, -18.3, 11.1, 15.9, -4.9)); for (let x = -8.8; x < 11; x += 1) put('trim', box(x - .3, 15.9, -5.3, x + .3, 16.5, -4.95));
   // carriage porch with its white kiosks
-  wall(-6.6, 4.4, 8.4, 4.4, { y1: 6.2, y2: 6.6, upper: null, bw: 5, inner: false }); wall(-6.6, -3.6, -6.6, 4.4, { y1: 6.2, y2: 6.6, upper: null, bw: 4, inner: false }); wall(8.4, 4.4, 8.4, -3.6, { y1: 6.2, y2: 6.6, upper: null, bw: 4, inner: false });
-  put('trim', box(-6.6, 6.0, -3.6, 8.4, 6.5, 4.4));
-  for (const x of [-6.4, -1.6, 3.4, 8.2]){ for (const [a, b] of [[-.5, -.5], [.5, -.5], [-.5, .5], [.5, .5]]) put('white', lathe([[.16, 0], [.12, .2], [.12, 1.7], [.2, 1.9]], x + a, 7.2, 4.2 + b, 6)); put('white', box(x - .95, 9.1, 3.25, x + .95, 9.35, 5.15)); put('white', lathe([[.7, 0], [.95, .35], [.98, .7], [.7, 1.15], [.3, 1.5], [.1, 1.9], [0, 2.4]], x, 9.35, 4.2, 14)); }
+  yield; wall(-6.6, 4.4, 8.4, 4.4, { y1: 6.2, y2: 6.6, upper: null, bw: 5, inner: false }); wall(-6.6, -3.6, -6.6, 4.4, { y1: 6.2, y2: 6.6, upper: null, bw: 4, inner: false }); wall(8.4, 4.4, 8.4, -3.6, { y1: 6.2, y2: 6.6, upper: null, bw: 4, inner: false });
+  yield; put('trim', box(-6.6, 6.0, -3.6, 8.4, 6.5, 4.4));
+  yield; for (const x of [-6.4, -1.6, 3.4, 8.2]){ for (const [a, b] of [[-.5, -.5], [.5, -.5], [-.5, .5], [.5, .5]]) put('white', lathe([[.16, 0], [.12, .2], [.12, 1.7], [.2, 1.9]], x + a, 7.2, 4.2 + b, 6)); put('white', box(x - .95, 9.1, 3.25, x + .95, 9.35, 5.15)); put('white', lathe([[.7, 0], [.95, .35], [.98, .7], [.7, 1.15], [.3, 1.5], [.1, 1.9], [0, 2.4]], x, 9.35, 4.2, 14)); }
   // round stair turrets
-  for (const cx of [-33.1, 34.9]){
+  yield; for (const cx of [-33.1, 34.9]){
     const cz = -4.2, r = 4.35, N = 12, pt = (i, q = r) => { const a = -i / N * Math.PI * 2; return [cx + Math.cos(a) * q, cz + Math.sin(a) * q]; };
     for (let i = 0; i < N; i++){ const [x0, z0] = pt(i), [x1, z1] = pt(i + 1); wall(x0, z0, x1, z1, { lower: "solid", upper: 'arch', bw: 9, y2: 12.4, inner: false }); }
     put('dark', lathe([[3.3, 0], [3.3, 12.4]], cx, 0, cz, 20));
     for (let i = 0; i < 22; i++){ const a = -.2 + i / 21 * 2.6, g = clean(box(-.42, 0, -.12, .42, .35, .22)); g.rotateY(Math.PI / 2 - a); g.translate(cx + Math.cos(a) * 4.45, 1.0 + i * .215, cz + Math.sin(a) * 4.45); P.trim.push(g); }
     put('brick', lathe([[3.75, 12.4], [3.75, 17.4]], cx, 0, cz, 32)); put('trim', lathe([[3.75, 12.9], [4.0, 13.0], [4.0, 13.4], [3.75, 13.5]], cx, 0, cz, 32));
-    for (let i = 0; i < 12; i++){ const a = i / 12 * Math.PI * 2, s = new THREE.Shape(); archPath(s, 0, 0, .42, 1.5); const g = clean(new THREE.ShapeGeometry(s)); g.rotateY(a); g.translate(cx + Math.sin(a) * 3.82, 14.2, cz + Math.cos(a) * 3.82); P.dark.push(g); for (const q of [-1, 1]){ const c = clean(box(q * .56 - .1, 0, 0, q * .56 + .1, 2.2, .2)); c.rotateY(a); c.translate(cx + Math.sin(a) * 3.72, 14.0, cz + Math.cos(a) * 3.72); P.trim.push(c); } }
+    yield; for (let i = 0; i < 12; i++){ const a = i / 12 * Math.PI * 2, s = new THREE.Shape(); archPath(s, 0, 0, .42, 1.5); const g = clean(new THREE.ShapeGeometry(s)); g.rotateY(a); g.translate(cx + Math.sin(a) * 3.82, 14.2, cz + Math.cos(a) * 3.82); P.dark.push(g); for (const q of [-1, 1]){ const c = clean(box(q * .56 - .1, 0, 0, q * .56 + .1, 2.2, .2)); c.rotateY(a); c.translate(cx + Math.sin(a) * 3.72, 14.0, cz + Math.cos(a) * 3.72); P.trim.push(c); } }
     put('trim', lathe([[3.75, 16.9], [4.25, 17.3], [4.45, 17.7], [4.45, 18.1], [3.6, 18.2]], cx, 0, cz, 36)); for (let i = 0; i < 30; i++){ const a = i / 30 * Math.PI * 2, c = clean(box(-.26, 18.0, -.12, .26, 18.75, .12)); c.rotateY(a); c.translate(cx + Math.sin(a) * 4.25, 0, cz + Math.cos(a) * 4.25); P.trim.push(c); }
     put('copper', lathe(bulb(4.0, 5.9), cx, 18.2, cz, 40)); finial(cx, 24.0, cz, 1.35);
   }
   // clock tower, 41.2 m to the tip of the finial
-  { const cx = .9, cz = -11.2, w = 3.75, sq = (h0, h1, q, k) => put(k, box(cx - q, h0, cz - q, cx + q, h1, cz + q));
+  yield; { const cx = .9, cz = -11.2, w = 3.75, sq = (h0, h1, q, k) => put(k, box(cx - q, h0, cz - q, cx + q, h1, cz + q));
     sq(12, 26.2, w, 'brick'); sq(15.6, 16.6, w + .45, 'trim'); sq(20.6, 20.9, w + .12, 'trim');
     for (let f = 0; f < 4; f++) for (const q of [-1, 0, 1]){ const a = f * Math.PI / 2, add = (k, g) => { g = clean(g); g.rotateY(a); g.translate(cx + Math.sin(a) * (w + .03), 0, cz + Math.cos(a) * (w + .03)); P[k].push(g); };
       const s = new THREE.Shape(); archPath(s, q * 2.25, 17.3, .5, 23.2); add('trim', new THREE.ExtrudeGeometry(s, { depth: .12, bevelEnabled: false })); const v = new THREE.Shape(); archPath(v, q * 2.25, 19.4, .26, 21.4); const g = new THREE.ShapeGeometry(v); g.translate(0, 0, .16); add('dark', g); add('trim', box(q * 2.25 - 1.18, 16.6, 0, q * 2.25 - .98, 25, .24)); if (q === 1) add('trim', box(3.2, 16.6, 0, 3.75, 25, .24)); }
@@ -150,16 +151,16 @@ export function buildBsas(){
     put('copper', lathe(bulb(3.75, 4.7), cx, 32.5, cz, 40)); put('copper', lathe([[.9, 36.4], [.8, 37.4], [2.0, 37.5], [1.25, 38.0], [.75, 38.2], [.95, 38.6], [.75, 39.1], [.2, 39.5], [0, 39.6]], cx, 0, cz, 16)); finial(cx, 39.2, cz, .7);
   }
   // ---- later rear wing (1903) ----
-  range(55, 73, -54, Bk, { sides: 'nr' }); range(14, 70.5, -77, -54, { sides: 'fbn' }); { const cx = 69.6, cz = -80.6; put('brick', lathe([[4.3, 0], [4.3, 13]], cx, 0, cz, 28)); put('trim', lathe([[4.3, 12.4], [4.8, 13], [4.8, 13.6], [0, 13.7]], cx, 0, cz, 28)); put('copper', lathe(bulb(3.9, 5.2), cx, 13.6, cz, 32)); finial(cx, 18.7, cz); }
+  yield; range(55, 73, -54, Bk, { sides: 'nr' }); range(14, 70.5, -77, -54, { sides: 'fbn' }); { const cx = 69.6, cz = -80.6; put('brick', lathe([[4.3, 0], [4.3, 13]], cx, 0, cz, 28)); put('trim', lathe([[4.3, 12.4], [4.8, 13], [4.8, 13.6], [0, 13.7]], cx, 0, cz, 28)); put('copper', lathe(bulb(3.9, 5.2), cx, 13.6, cz, 32)); finial(cx, 18.7, cz); }
   // ---- the neighbouring old General Post Office (1904-07): on higher ground, so it is placed on its own ----
-  P = post;
-  range(84, 151.5, -25, -1.2, { y2: 12.6 }); range(73.2, 84, -21, -15, { sides: 'fb', roof: 1.4 });
-  for (const [a, b] of [[84, 97], [139, 151.5]]) gable(a, b, -1.4, 13.0, 4.6);
+  yield; P = post;
+  yield; range(84, 151.5, -25, -1.2, { y2: 12.6 }); range(73.2, 84, -21, -15, { sides: 'fb', roof: 1.4 });
+  yield; for (const [a, b] of [[84, 97], [139, 151.5]]) gable(a, b, -1.4, 13.0, 4.6);
 
-  P = main;
+  yield; P = main;
   // foundation, so no wall hangs in the air where the ground falls towards the river
-  for (const [a, b, c, d] of [[-72, 73.4, -24.2, -3], [-39.5, -10.8, -43, -24], [1.3, 20.2, -31, -24], [55, 73.2, -54, -24], [13.8, 73.9, -77.2, -54], [-6.8, 8.6, -4, 4.6]]) P.trim.push(clean(box(a, -4, c, b, .04, d)));
-  P = post; for (const [a, b, c, d] of [[73, 151.7, -25.2, -1]]) put('trim', box(a, -4, c, b, .04, d));
+  yield; for (const [a, b, c, d] of [[-72, 73.4, -24.2, -3], [-39.5, -10.8, -43, -24], [1.3, 20.2, -31, -24], [55, 73.2, -54, -24], [13.8, 73.9, -77.2, -54], [-6.8, 8.6, -4, 4.6]]) P.trim.push(clean(box(a, -4, c, b, .04, d)));
+  yield; P = post; for (const [a, b, c, d] of [[73, 151.7, -25.2, -1]]) put('trim', box(a, -4, c, b, .04, d));
 
   const tex = brickTex();
   const mats = {
@@ -177,9 +178,9 @@ export function buildBsas(){
   for (const [P, cx, cz] of [[main, 0, 0], [post, 112, -8]]){
    const g = new THREE.Group(), [x, z] = at(cx, cz); g.position.set(x, 0, z); g.rotation.y = ROT; root.add(g);   // the map lifts each group to the ground under it
    for (const k in P){
-    if (!P[k].length) continue;
+    if (!P[k].length) continue; yield;
     let geo = mergeGeometries(P[k].map(clean)); geo.translate(-cx, 0, -cz); if (k === 'brick') worldUV(geo); if (!mats[k].map) geo.deleteAttribute('uv');
-    geo = mergeVertices(geo, 1e-3);                  // shared corners: about half the memory
+    if (!LITE) geo = mergeVertices(geo, 1e-3);      // takes seconds on a phone. shared corners: about half the memory
     const m = new THREE.Mesh(geo, mats[k]); m.name = 'Bsas_' + k; m.castShadow = m.receiveShadow = true; if (k !== 'clock') m.material.side = THREE.DoubleSide;
     if (glow[k]){ m.material.onBeforeCompile = sh => { sh.uniforms.uLit = uLit; sh.vertexShader = 'varying float vBy;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBy = position.y;'); sh.fragmentShader = 'varying float vBy; uniform float uLit;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += ${glow[k]} * uLit;`); }; m.material.customProgramCacheKey = () => 'bsas_' + k; }
     g.add(m);

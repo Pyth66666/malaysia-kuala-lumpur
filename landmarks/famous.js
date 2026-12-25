@@ -40,8 +40,14 @@ export const FAMOUS_CLEAR = [
   ...clear('istac', -136, 22, -66, 3), ...clear('istac', -136, -98, -118, -66), ...clear('negara', -62, 92, -173, 24), ...clear('negara', -112, -62, -56, -12), ...clear('wilayah', -84, 152, -92, 100), ...clear('islamic', -56, 57, -50, 88), ...clear('tugu', -28, 26, -60, 46), ...clear('muzium', -56, 56, -17, 30), ...clear('parlimen', -70, 45, -45, 50), ...clear('istana', -125, 150, -70, 115), ...clear('istana', -105, 45, -176, -70), ...clear('istana', -65, 50, 110, 198), ...clear('gate', -10, 26, -20, 20),
   ...clear('budaya', -138, 54, -54, 98), ...clear('thean', -25, 30, -50, 35), ...clear('market', -38, 40, -70, 62), ...clear('gopuram', -38, 18, -24, 20), ...clear('ktm', -66, 68, -54, 50),
 ];
-const BUILD = [buildIstac, buildNegara, buildWilayah, buildIslamicMuseum, buildStation, buildKTM, buildDayabumi, buildTugu, buildMuzium, buildParliament, buildPalace, buildGate, buildBudaya, buildMarket, buildMariamman, buildTheanHou, ...ICONS, ...PRECINCT118, ...TRX];
+// builder, its frame (or place), and how far away it is drawn (the `reach` its Site has)
+const BUILD = [
+  [buildIstac, 'istac', 2400], [buildNegara, 'negara', 3600], [buildWilayah, 'wilayah', 4200], [buildIslamicMuseum, 'islamic', 2200], [buildStation, 'station', 2600], [buildKTM, 'ktm', 2400], [buildDayabumi, 'dayabumi', 9000], [buildTugu, 'tugu', 1800],
+  [buildMuzium, 'muzium', 2200], [buildParliament, 'parlimen', 4600], [buildPalace, 'istana', 4200], [buildGate, 'gate', 2000], [buildBudaya, 'budaya', 3200], [buildMarket, 'market', 1600], [buildMariamman, 'gopuram', 1500], [buildTheanHou, 'thean', 2400],
+  ...ICONS.map((f, i) => [f, ['maybank', 'fourseasons', 'maxis', 'times', 'planet', 'stadneg'][i], [9000, 9000, 7000, 8000, 2400, 3000][i]]),
+  ...PRECINCT118.map((f, i) => [f, [-1219, 1850], [5000, 6000, 6000, 1800][i]]), ...TRX.map((f, i) => [f, [775, 1775], [6000, 12000][i]]),
+];
 export function buildFamous(groundAt){
-  const sites = BUILD.flatMap(f => f(groundAt));
-  return { sites, update: (t, p) => seeSites(sites, p), setNight: on => { for (const s of sites) s.userData.night?.(on); } };
+  const sites = [], later = BUILD.map(([f, at, reach]) => { const [x, z] = Array.isArray(at) ? at : FRAME[at]; return { x, z, reach, make: function* (){ const g = [f(groundAt)].flat(); sites.push(...g); return { groups: g, setNight: on => { for (const s of g) s.userData.night?.(on); } }; } }; });
+  return { later, update: (t, p) => seeSites(sites, p), setNight: on => { for (const s of sites) s.userData.night?.(on); } };
 }

@@ -1,11 +1,11 @@
 // The cities the site can show. Pick one with ?city=banting; Kuala Lumpur is the default. Everything that differs between
-// cities lives here and in landmarks/<id>.js. Positions are metres from that city's origin, x east, z south.
+// cities lives here and in landmarks/<id>.js. `hidden` cities are left out of the picker (their address still works). Positions are metres from that city's origin, x east, z south.
 // No DOM and no three.js in here: the route test also runs in Node.
 const spot = (name, x, z, tx, tz, y = 1.7) => ({ name, x, y, z, tx, tz, walk: y < 10 });
 
 export const CITIES = {
   kl: {
-    id: 'kl', name: 'Kuala Lumpur', group: 'KualaLumpur', file: 'kuala_lumpur_center', bytes: 4.08e6, note: 'KLCC, KL Tower, Merdeka 118, ISTAC, Istana Negara',
+    id: 'kl', name: 'Kuala Lumpur', group: 'KualaLumpur', file: 'kuala_lumpur_center', bytes: 4.08e6, packed: 1474228, note: 'KLCC, KL Tower, Merdeka 118, ISTAC, Istana Negara',
     start: { x: -160, z: 210 }, buses: [0xd7263d, 0x2e86de, 0xf0c419, 0xd7263d],                 // RapidKL red/blue/yellow
     spots: [
       spot('KLCC Park', 232, 204, 10, -13), spot('Petronas Towers', 95, 75, 10, -13), spot('Sky (view city)', -620, 760, 10, -13, 420),
@@ -36,7 +36,7 @@ export const CITIES = {
     fronts: { taxi: { x: -2829.7, z: 2517.0, osmId: 'n902314937' }, hospital: { x: -854.9, z: 1286.5, osmId: 'w24581947' } },
   },
   banting: {
-    id: 'banting', name: 'Banting', group: 'Banting', file: 'banting', bytes: 1.74e6, note: 'Old town, Istana Bandar, Bukit Jugra',
+    id: 'banting', name: 'Banting', hidden: true, group: 'Banting', file: 'banting', bytes: 1.74e6, packed: 470203, note: 'Old town, Istana Bandar, Bukit Jugra',
     flat: true, water: 0x7d6a49, start: { x: 208, z: 3, yaw: 1.4 }, buses: [0xc8202b, 0xc8202b, 0xb81d28, 0xf2f0ea],        // the red buses of the bus station
     spots: [
       spot('Town centre', 208, 3, 60, 44), { ...spot('Klinik Zahara & Rosly', -17, 291, -30, 293), group: 'Health', words: 'klinik clinic doktor doctor' }, { ...spot('Balai Polis Banting (IPD Kuala Langat)', -826, 954, -893, 930), group: 'Police & fire', words: 'police station balai polis ipd' }, { ...spot('Econsave Banting', 452, 241, 480, 234), group: 'Shops', words: 'supermarket pasaraya' }, spot('Jambatan Banting', 960, -92, 1160, -168), spot('Sky (view town)', 620, 900, -60, 60, 330),
@@ -68,7 +68,7 @@ export const CITIES = {
     fronts: { taxi: { x: 80, z: 258 }, hospital: { x: -886, z: 1114, outline: [[-896.1, 1123.5], [-907.5, 1119.1], [-901.3, 1103.3], [-917.6, 1097]] } },
   },
   penang: {
-    id: 'penang', name: 'Penang Bridge', group: 'Penang', file: 'penang_bridge', bytes: 7.2e5, note: 'Jambatan Pulau Pinang, Gelugor, Perai',
+    id: 'penang', name: 'Penang Bridge', hidden: true, group: 'Penang', file: 'penang_bridge', bytes: 7.2e5, packed: 176538, note: 'Jambatan Pulau Pinang, Gelugor, Perai',
     flat: true, water: 0x4f6b66, shore: 0x8d8576, start: { x: -140, z: -27, yaw: -1.35, deck: true }, buses: [0x1f4fa3, 0x1f4fa3, 0xf2f0ea, 0xd7263d],      // Rapid Penang blue
     spots: [
       { ...spot('On the bridge (main span)', -140, -27, 113, 13), deck: true }, spot('Bridge from the sea, north', 330, -300, 0, 0, 22), spot('Bridge from the sea, south', -420, 330, 0, 0, 14), spot('Under the main span', -60, 62, 40, -40, 5.5),

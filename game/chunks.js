@@ -2,7 +2,7 @@
 // Each source mesh is split into square tiles; every tile gets a bounding sphere so three.js frustum-culls the ones behind the camera,
 // and a per-tile distance cut hides tiles beyond the quality's far limit. Triangles never change: only which tiles are drawn.
 import * as THREE from 'three';
-import { LITE } from '../render/util.js';
+import { finish, LITE } from '../render/util.js';
 
 const TILE = LITE ? 420 : 320;       // fewer, larger pieces on phones: fewer draw calls
 // split one non-indexed triangle mesh into tiles by triangle centroid. Returns the new group; the source mesh is hidden.
@@ -13,14 +13,20 @@ function pick(X, keep, n, s){ const o = new Float32Array(n * s); for (let i = 0,
 function bytes(X, keep, n){ const o = new Int8Array(n * 4); for (let i = 0; i < n; i++){ const a = keep[i] * 3, k = i * 4; o[k] = X[a] * 127; o[k + 1] = X[a + 1] * 127; o[k + 2] = X[a + 2] * 127; } return o; }
 // S numbers per corner are written (3 are read); neighbours mostly repeat the last value, so remember it
 function halves(X, keep, n, S){ const o = new Uint16Array(n * S); let v0 = 0, v1 = 0, v2 = 0, h0 = 0, h1 = 0, h2 = 0; for (let i = 0, k = 0; i < n; i++, k += S){ const a = keep[i] * 3, x = X[a], y = X[a + 1], z = X[a + 2]; if (x !== v0){ v0 = x; h0 = half(x); } if (y !== v1){ v1 = y; h1 = half(y); } if (z !== v2){ v2 = z; h2 = half(z); } o[k] = h0; o[k + 1] = h1; o[k + 2] = h2; } return o; }
-export function chunkMesh(src, tile = TILE){
+function bounds(g){ const P = g.attributes.position.array, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++){ const v = P[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(...lo), new THREE.Vector3(...hi)); const c = g.boundingBox.getCenter(new THREE.Vector3()); let r = 0; for (let i = 0; i < P.length; i += 3) r = Math.max(r, (P[i] - c.x) ** 2 + (P[i + 1] - c.y) ** 2 + (P[i + 2] - c.z) ** 2); g.boundingSphere = new THREE.Sphere(c, Math.sqrt(r)); }
+export const chunkMesh = (src, tile) => finish(chunkSteps(src, tile));
+export function* chunkSteps(src, tile){ const p = yield* chunkPlan(src, tile); for (const j of p.jobs){ yield; j.make(); } p.jobs = null; return p; }
+// Sort the triangles into tiles. Each entry of `jobs` {x, z, make()} then builds one tile; the source mesh is freed with the last.
+function* chunkPlan(src, tile = TILE){
   let geo = src.geometry; if (geo.index){ geo = geo.toNonIndexed(); }
   const names = Object.keys(geo.attributes).filter(a => a === 'position' || a === 'normal' || (a === 'uv' ? !src.material.userData.noUv : a === 'color' ? src.material.vertexColors : a === 'aInfo')), A = Object.fromEntries(names.map(a => [a, geo.getAttribute(a).array])), pos = A.position, n = pos.length / 9;
   const N = A.normal, U = A.uv, C = A.color, I = A.aInfo, cell = new Int32Array(n), id = new Map(), count = [];
-  for (let t = 0; t < n; t++){ const o = t * 9, k = Math.floor((pos[o] + pos[o + 3] + pos[o + 6]) / 3 / tile) * 4096 + Math.floor((pos[o + 2] + pos[o + 5] + pos[o + 8]) / 3 / tile); let c = id.get(k); if (c === undefined){ c = count.length; id.set(k, c); count.push(0); } cell[t] = c; count[c]++; }
+  for (let t = 0; t < n; t++){ const o = t * 9, k = Math.floor((pos[o] + pos[o + 3] + pos[o + 6]) / 3 / tile) * 4096 + Math.floor((pos[o + 2] + pos[o + 5] + pos[o + 8]) / 3 / tile); let c = id.get(k); if (c === undefined){ c = count.length; id.set(k, c); count.push(0); } cell[t] = c; count[c]++; if ((t & 32767) === 32767) yield; }
   const start = new Int32Array(count.length + 1); count.forEach((c, i) => { start[i + 1] = start[i] + c; }); const at = start.slice(), order = new Int32Array(n); for (let t = 0; t < n; t++) order[at[cell[t]]++] = t;
   const group = new THREE.Group(); group.name = (src.name || src.material?.name || 'chunks') + '_tiles'; group.userData.noDrape = true; const tiles = [];
-  for (let c = 0; c < count.length; c++){
+  let left = count.length; src.visible = false; src.parent.add(group); if (!left) return { group, tiles, tris: n, jobs: [] };
+  const make = c => {
     const nt = count[c], keep = new Int32Array(nt * 3), idx = nt * 3 > 65535 ? new Uint32Array(nt * 3) : new Uint16Array(nt * 3); let nv = 0, prev = -1;
     for (let q = 0; q < nt; q++){
       const t = order[start[c] + q];
@@ -38,12 +44,12 @@ export function chunkMesh(src, tile = TILE){
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pick(pos, keep, nv, 3), 3)); if (N) g.setAttribute('normal', new THREE.BufferAttribute(bytes(N, keep, nv), 4, true)); if (U) g.setAttribute('uv', new THREE.BufferAttribute(pick(U, keep, nv, 2), 2));
     if (C) g.setAttribute('color', new THREE.Float16BufferAttribute(halves(C, keep, nv, 3), 3)); if (I) g.setAttribute('aInfo', new THREE.Float16BufferAttribute(halves(I, keep, nv, 4), 4));
-    g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingBox(); g.computeBoundingSphere(); if (LITE) for (const a of [g.index, ...Object.values(g.attributes)]) a.onUpload(free);       // the graphics chip has its copy
+    g.setIndex(new THREE.BufferAttribute(idx, 1)); bounds(g); if (LITE) for (const a of [g.index, ...Object.values(g.attributes)]) a.onUpload(free);       // the graphics chip has its copy
     const m = new THREE.Mesh(g, src.material); m.castShadow = src.castShadow; m.receiveShadow = src.receiveShadow; m.userData.noDrape = true; m.frustumCulled = true;
-    const b = g.boundingSphere.center; m.userData.cx = b.x; m.userData.cz = b.z; m.userData.r = g.boundingSphere.radius; group.add(m); tiles.push(m);
-  }
-  src.visible = false; src.parent.add(group); src.geometry.dispose(); src.geometry = new THREE.BufferGeometry();
-  return { group, tiles, tris: n };
+    const b = g.boundingSphere.center; m.userData.cx = b.x; m.userData.cz = b.z; m.userData.r = g.boundingSphere.radius; m.visible = false; group.add(m); tiles.push(m);       // Lod.update shows it when it is in reach
+    if (!--left){ src.geometry.dispose(); src.geometry = new THREE.BufferGeometry(); }
+  };
+  return { group, tiles, tris: n, jobs: count.map((_, c) => { const o = order[start[c]] * 9; return { x: pos[o], z: pos[o + 2], make: () => make(c) }; }) };
 }
 
 // Distance-cull an InstancedMesh: keeps a master copy of every matrix (and colour), and each update packs the instances
@@ -57,13 +63,18 @@ export class InstCull {
   }
 }
 export class Lod {
-  constructor(game){ this.g = game; this.sets = []; this.far = { low: 950, medium: 1500, high: 3200 }; this.tick = 0; }
-  addMesh(mesh, farScale = 1, tile){ if (!mesh) return; const r = chunkMesh(mesh, tile); if (r){ r.farScale = farScale; this.sets.push(r); } return r; }
-  addGround(){ let n = 0; for (const m of [...(this.g.ground?.group.children ?? [])]) if (m.isMesh && !m.isInstancedMesh && m.visible) n += this.addMesh(m, .3).tris; return n; }      // kerbs, pavements, lines
+  constructor(game){ this.g = game; this.sets = []; this.rest = []; this.far = { low: 950, medium: 1500, high: 3200 }; this.tick = 0; }
+  // now: the tiles round the visitor, and everything for the land itself; the others wait in `rest`
+  addMesh(mesh, farScale = 1, tile){
+    if (!mesh) return; const r = finish(chunkPlan(mesh, tile)), c = this.g.kl.camera.position, near = farScale >= 3 ? 1e9 : LITE ? 750 : 1300; r.farScale = farScale; this.sets.push(r);
+    for (const j of r.jobs) Math.hypot(j.x - c.x, j.z - c.z) < near ? j.make() : this.rest.push(j); r.jobs = null; return r;
+  }
+  *restSteps(){ const c = this.g.kl.camera.position, d = j => (j.x - c.x) ** 2 + (j.z - c.z) ** 2; this.rest.sort((a, b) => d(b) - d(a)); while (this.rest.length){ this.rest.pop().make(); yield; } this.px = 1e9; }
+  *meshSteps(mesh, farScale = 1, tile){ if (!mesh) return; const r = yield* chunkSteps(mesh, tile); if (r){ r.farScale = farScale; this.sets.push(r); } return r; }
+  *addGround(){ let n = 0; for (const m of [...(this.g.ground?.group.children ?? [])]) if (m.userData.whole){ m.userData.whole = false; const r = yield* this.meshSteps(m, .3); r.group.updateMatrixWorld(true); this.px = 1e9; n += r.tris; } return n; }      // kerbs, pavements, lines
   build(){
     const w = this.g.kl.meshes; let tris = 0;
     for (const m of [...(this.g.kl.cityMeshes ?? []), w?.roadMesh, w?.greenMesh]){ const r = this.addMesh(m, m === w?.roadMesh ? .9 : /curtain|ribbon|condo/.test(m.name) ? 2.8 : 1); /* towers show above the streets from far away, shop-houses do not */ if (r) tris += r.tris; }
-    tris += this.addGround();
     for (const m of [...(this.g.kl.city.getObjectByName('Railways')?.children ?? [])]) if (m.name.startsWith('Rail_')) tris += this.addMesh(m, m.name === 'Rail_steel' ? .35 : .9).tris;
     // every other large static mesh directly under the city (water, terrain, structures, embankments, paved, bare ...)
     const done = new Set(this.sets.map(s => s.group));

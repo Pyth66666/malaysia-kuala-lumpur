@@ -10,7 +10,7 @@ import { Lod } from './chunks.js';
 import { People } from './people.js';
 import { Weather } from './weather.js';
 import { Sites } from './sites.js';
-import { LITE } from '../render/util.js';
+import { LITE, sliced } from '../render/util.js';
 import { CITY } from './cities.js';
 
 export class City {
@@ -18,9 +18,10 @@ export class City {
   async init(){
     const [roads, places] = await Promise.all([this.kl.data.roads, this.kl.data.places.then(p => p.places)]);
     this.roadsForMap = roads.ways; this.graph = new RoadGraph(roads, 'drive'); this.places = places;
-    this.ground = new GroundLayer(this); this.ground.build(); this.setQuality(this.quality, false);
+    this.ground = new GroundLayer(this); this.setQuality(this.quality, false);
     const next = () => new Promise(r => setTimeout(r, 0)); await next();      // let the page answer touches between the heavy steps
-    this.lod = new Lod(this); this.lod.build(); await next();
+    this.lod = new Lod(this); this.lod.build(); this.update(0, 0); await this.kl.open();      // the city is cut into pieces: show it. Kerbs, people, signs and far landmarks follow
+    await sliced(this.lod.restSteps()); await sliced(this.ground.steps());
     this.people = new People(this).build(); await next();
     this.weather = new Weather(this).build();
     this.street = new Street(this); this.street.build();
@@ -31,7 +32,7 @@ export class City {
     this.sites = new Sites(this); try { this.sites.build(); } catch (e) { console.warn('[sites]', e); }
     new BuildingDetail(this).load().then(d => { this.detail = d; });      // signs, awnings and roof equipment arrive after the city is usable
   }
-  get ready(){ return !!this.graph; }
+  get ready(){ return !!this.lod && this.kl.isOpen(); }
   // low / medium / high change pixel ratio, shadows, detail radius, street trees, lane dashes. Phones start low, computers medium.
   setQuality(q, rebuild = true){
     const r = this.kl.renderer, had = r.shadowMap.enabled, dpr = devicePixelRatio || 1; this.quality = q;

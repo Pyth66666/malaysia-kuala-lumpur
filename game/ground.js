@@ -3,7 +3,7 @@
 // All geometry is merged: 3 road meshes + 1 instanced tree mesh. Authored from kl_roads.json; heights = groundAt + way height.
 import * as THREE from 'three';
 import { pavingMaterial } from '../render/ground.js';
-import { faceUp, Grow } from '../render/util.js';
+import { faceUp, finish, flatNormals, Grow } from '../render/util.js';
 
 const SW = { motorway: 0, trunk: 3, primary: 3.2, secondary: 3, tertiary: 2.6, residential: 2.1, unclassified: 2.0, living_street: 2.2, trunk_link: 0, primary_link: 0, secondary_link: 0, tertiary_link: 0, motorway_link: 0 };
 const KEY = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2);
@@ -11,7 +11,8 @@ const KEY = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2);
 export class GroundLayer {
   constructor(game){ this.g = game; this.kl = game.kl; this.group = new THREE.Group(); this.group.name = 'GroundLayer'; this.group.userData.noDrape = true; this.kl.scene.add(this.group); this.stats = {}; }
   dispose(){ for (const m of [...this.group.children]){ this.group.remove(m); m.geometry?.dispose(); m.material?.dispose?.(); } }
-  build(){
+  build(){ return finish(this.steps()); }
+  *steps(){
     const t0 = performance.now(), kl = this.kl, gnd = kl.groundAt, low = (this.g.quality === 'low');
     // ---------- road furniture from the road data
     const ways = this.g.roadsForMap.filter(w => !w.t && SW[w.h] !== undefined && (w.w || 6) >= 5 && (w.p.length >= 4) && Math.max(...(w.y ?? [0])) < 0.6 && w.h !== 'service');
@@ -25,8 +26,9 @@ export class GroundLayer {
 
     const sw = { p: new Grow() }, kb = { p: new Grow() }, ln = { p: new Grow() }, treeAt = [];
     const quad = (o, a, b, c, d) => o.p.quad(a, b, c, d);
-    let sAcc, segs = 0;
+    let sAcc, segs = 0, turn = 0; yield;
     for (const w of ways){
+      if (++turn % 8 === 0) yield;
       const P = w.p, n = P.length / 2, half = (w.w || 6) / 2, Y = w.y ?? null, swd = SW[w.h] || 2, big = w.h === 'primary' || w.h === 'secondary' || w.h === 'trunk' || w.h === 'tertiary';
       const nx = new Float32Array(n), nz = new Float32Array(n), segN = [];
       for (let i = 0; i < n - 1; i++){ const dx = P[2 * i + 2] - P[2 * i], dz = P[2 * i + 3] - P[2 * i + 1], L = Math.hypot(dx, dz) || 1; segN.push([-dz / L, dx / L]); }
@@ -66,16 +68,16 @@ export class GroundLayer {
         sAcc += L; segs++;
       }
     }
-    const nTri = [sw, kb, ln].map(o => o.p.length / 9), geoOf = o => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(o.p.done(), 3)); g.computeVertexNormals(); return g; };
-    const pav = new THREE.Mesh(faceUp(geoOf(sw)), pavingMaterial(0xf4efe6));
-    const kerb = new THREE.Mesh(geoOf(kb), new THREE.MeshStandardMaterial({ color: 0x9d9a92, roughness: 0.95, side: THREE.DoubleSide }));
+    const nTri = [sw, kb, ln].map(o => o.p.length / 9), geoOf = o => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(o.p.done(), 3)); return g; };
+    yield; const pav = new THREE.Mesh(faceUp(geoOf(sw)), pavingMaterial(0xf4efe6));
+    yield; const kerb = new THREE.Mesh(flatNormals(geoOf(kb)), new THREE.MeshStandardMaterial({ color: 0x9d9a92, roughness: 0.95, side: THREE.DoubleSide }));
     const lines = new THREE.Mesh(faceUp(geoOf(ln)), new THREE.MeshStandardMaterial({ color: 0xeeeee6, roughness: 0.75, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
-    for (const m of [pav, kerb, lines]){ m.receiveShadow = true; m.userData.noDrape = true; m.frustumCulled = false; this.group.add(m); }
+    for (const m of [pav, kerb, lines]){ m.receiveShadow = true; m.userData.noDrape = true; m.frustumCulled = false; m.userData.whole = true; m.visible = !this.g.lod; this.group.add(m); yield; }
 
     // ---------- street trees: rain trees mostly, short runs of royal palms
     const bh = kl.buildingHeightAt, ok = treeAt.filter(t => [[0, 0], [3.2, 0], [-3.2, 0], [0, 3.2], [0, -3.2]].every(([a, b]) => bh(t[0] + a, t[2] + b) < 2.2) && !inJ(t[0], t[2])).slice(0, low ? 1500 : 5000), nt = ok.length;
     kl.foliage?.setStreet(ok.filter(t => !(kl.noTrees || []).some(([a, b, r]) => Math.hypot(t[0] - a, t[2] - b) < r)).map(t => [t[0], t[1], t[2], Math.sin(t[0] * .011) * Math.cos(t[2] * .013) > .62 ? 'palm' : 'rain', .55 + t[3] * .75]));
-    if (this.g.lod) this.g.lod.addGround();
+    if (this.g.lod) yield* this.g.lod.addGround();
     this.stats = { waysWithPavement: ways.length, junctions: nj, pavementTris: nTri[0], kerbTris: nTri[1], lineTris: nTri[2], streetTrees: nt, ms: Math.round(performance.now() - t0) };
     console.log('[ground]', this.stats); return this.stats;
   }

@@ -133,17 +133,24 @@ window.onerror = (msg, src, line) => {
 };
 </script>
 <script type="importmap">
-{"imports":{"three":"./node_modules/three/build/three.module.js",
+{"imports":{"three":"./node_modules/three/build/three.module.min.js",
 "three/addons/":"./node_modules/three/examples/jsm/"}}
+</script>
+<script>
+// Ask for everything at once: the list is written by tools/preload.py, the data requests are picked up by loadScene() and getJson()
+window.__early = {};
+if (!new URLSearchParams(location.search).get('city')){
+  for (const m of (/*PRELOAD*/'game/chunks game/cities game/city game/detail game/finder game/ground game/people game/places game/route game/sites game/street game/weather landmarks/arch landmarks/bsas landmarks/civic landmarks/facade landmarks/famous landmarks/famous_data landmarks/geom landmarks/icons landmarks/istac landmarks/jamek landmarks/jamek_data landmarks/kit landmarks/kl landmarks/kltower landmarks/merdeka landmarks/merdeka118 landmarks/merdeka_data landmarks/modern landmarks/mosques landmarks/oldtown landmarks/parts landmarks/petronas landmarks/petronas_data landmarks/precinct118 landmarks/station landmarks/trx landmarks/x106 render/buildings render/foliage render/governor render/ground render/names render/rails render/sky render/util render/vehicles roads/roads3d'/*END*/).split(' ')){ const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = './' + m + '.js'; document.head.append(l); }
+  for (const f of ['kl_city.' + (typeof DecompressionStream === 'function' ? 'pk' : 'bin'), 'kl_roads.json', 'kl_places.json', 'kl_rails.json', 'kl_woods.json']){ (__early[f] = fetch('./data/' + f)).catch(() => {}); }
+}
 </script>
 <script type="module">
 import * as THREE from 'three';
-import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITY, CITIES, cityUrl } from './game/cities.js';
 import { buildRoads3D } from './roads/roads3d.js';
 import { DAY, NIGHT, SKY_FRAGMENT, environment } from './render/sky.js';
-import { conform, faceUp, LITE } from './render/util.js';
+import { conform, faceUp, finish, flatNormals, LITE, sliced } from './render/util.js';
 import { buildCity } from './render/buildings.js';
 import { buildNames, buildLabels } from './render/names.js';
 import { mountFinder } from './game/finder.js';
@@ -222,18 +229,21 @@ const winMats = [];   // facades whose windows light up at night
 
 // ================= load city =================
 // Every data file starts downloading at once; each is parsed a single time and shared.
-const getJson = f => fetch(`./data/${f}.json`).then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); });
+const get = f => window.__early[f] ?? fetch('./data/' + f), getJson = f => get(f + '.json').then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); });
 const DATA = Object.fromEntries(['roads', 'places', 'rails', 'woods'].map(k => [k, getJson(CITY.id + '_' + k)]));
 for (const p of Object.values(DATA)) p.catch(() => {});      // handled where they are used
 const step = t => new Promise(r => { document.getElementById('loading').textContent = t; setTimeout(r, 0); });      // let the page draw its progress
 // data/<city>_city.bin (tools/pack_city.py): outlines, land areas and terrain, unpacked to the triangle lists the page works with
 async function loadScene(){
-  const res = await fetch(`./data/${CITY.id}_city.bin`); if (!res.ok) throw new Error('city data not found');
-  const reader = res.body.getReader(), parts = [], total = CITY.bytes; let got = 0;
+  const small = typeof DecompressionStream === 'function', res = await get(`${CITY.id}_city.${small ? 'pk' : 'bin'}`); if (!res.ok) throw new Error('city data not found');      // .pk: tools/squeeze_city.py
+  const reader = res.body.getReader(), parts = [], total = +res.headers.get('content-length') || (small ? CITY.packed : CITY.bytes); let got = 0;
   for (;;){ const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.byteLength; document.getElementById('loading').textContent = `Loading ${CITY.name}… ${Math.min(99, Math.round(got / total * 100))}%`; }
-  const buf = new Uint8Array(got); let p = 0; for (const c of parts){ buf.set(c, p); p += c.byteLength; }
+  const buf = small ? new Uint8Array(await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()) : new Uint8Array(got); if (!small){ let p = 0; for (const c of parts){ buf.set(c, p); p += c.byteLength; } }
   const hl = new DataView(buf.buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + hl))), T = { uint8: Uint8Array, uint16: Uint16Array, uint32: Uint32Array, int16: Int16Array, int32: Int32Array };
-  const A = k => new T[head[k][0]](buf.buffer, 4 + hl + head[k][1], head[k][2]), num = A('num'), hgt = A('hgt'), nroof = A('nroof'), dx = A('dx'), dz = A('dz'), roof = A('roof'), kind = head.kind ? A('kind') : null;      // kind: 1 = no shopfront, plus 2 x roof code
+  const planes = ([t, at, n, zz, pairs]) => {                 // byte planes -> numbers
+    const O = new T[t](n), s = O.BYTES_PER_ELEMENT, b = 4 + hl + at, h = n >> 1; for (let i = 0; i < n; i++){ let v = buf[b + i]; if (s > 1) v |= buf[b + n + i] << 8; if (s > 2) v |= buf[b + n * 2 + i] << 16 | buf[b + n * 3 + i] << 24; if (zz) v = v >>> 1 ^ -(v & 1); O[pairs ? i < h ? i * 2 : (i - h) * 2 + 1 : i] = v; } return O;
+  };
+  const A = k => small ? planes(head[k]) : new T[head[k][0]](buf.buffer, 4 + hl + head[k][1], head[k][2]), num = A('num'), hgt = A('hgt'), nroof = A('nroof'), dx = A('dx'), dz = A('dz'), roof = A('roof'), kind = head.kind ? A('kind') : null;      // kind: 1 = no shopfront, plus 2 x roof code
   let tris = 0; for (let b = 0; b < num.length; b++) tris += (num[b] - 1) * 2 + nroof[b];
   const B = new Float32Array(tris * 9), glass = new Uint8Array(tris); let o = 0, i = 0, k = 0, x = 0, z = 0;
   for (let b = 0; b < num.length; b++){
@@ -275,13 +285,15 @@ const city = new THREE.Group(); city.name = CITY.group;
     }
     return false;
   };
+  // zones by 128 m squares: a triangle is only tested against the few it could be in
+  const Q = 128, near = new Map(), NONE = []; for (const z of zones){ const [a, b, c, d] = z.circle ? [z.circle[0] - z.circle[2], z.circle[0] + z.circle[2], z.circle[1] - z.circle[2], z.circle[1] + z.circle[2]] : [z.minX, z.maxX, z.minZ, z.maxZ]; for (let i = Math.floor(a / Q); i <= Math.floor(b / Q); i++) for (let j = Math.floor(c / Q); j <= Math.floor(d / Q); j++){ const k = i * 8192 + j; (near.get(k) ?? near.set(k, []).get(k)).push(z); } }
   const B = s.buildings, C = s.glass, n = B.length / 9;
   const keep = new Uint8Array(n); let kept = 0;
   for (let t = 0; t < n; t++){
     const o = t * 9, cx = (B[o] + B[o+3] + B[o+6]) / 3, cz = (B[o+2] + B[o+5] + B[o+8]) / 3;
     const ymax = Math.max(B[o+1], B[o+4], B[o+7]);
     let drop = false;
-    for (const zn of zones){
+    for (const zn of near.get(Math.floor(cx / Q) * 8192 + Math.floor(cz / Q)) ?? NONE){
       if (ymax < zn.minY) continue;
       if (zn.circle){ if (Math.hypot(cx - zn.circle[0], cz - zn.circle[1]) < zn.circle[2]){ drop = true; break; } }
       else if (cx >= zn.minX && cx <= zn.maxX && cz >= zn.minZ && cz <= zn.maxZ && (inPoly(zn.poly, cx, cz) || nearPoly(zn.poly, cx, cz))){ drop = true; break; }
@@ -430,7 +442,7 @@ city.add(waterMesh);
     }
     const m = new THREE.Mesh(faceUp(flatGeo(new Float32Array(P))), CITY.shore ? new THREE.MeshStandardMaterial({ color: CITY.shore, roughness: .95 }) : lawnMaterial()); m.name = 'RiverBund'; m.castShadow = m.receiveShadow = true; city.add(m);
   } else if (wall.length){
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wall, 3)); g.computeVertexNormals();
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wall, 3)); flatNormals(g);
     const bank = new THREE.Mesh(g, new THREE.MeshStandardMaterial({color: 0x9a968c, roughness: 0.95, side: THREE.DoubleSide}));
     bank.name = 'RiverEmbankment'; bank.castShadow = bank.receiveShadow = true;
     city.add(bank);
@@ -497,12 +509,14 @@ if (s.terrain.sea){                    // the open sea beyond the edge of the gr
 
 // ================= trees (instanced) =================
 // Parks get trees by area; the planted ground between roads and buildings gets them on a jittered grid.
-function scatterTrees(){
-  const out = [], pos = s.green, n = pos.length / 9, areas = new Float64Array(n), R = (() => { let a = 4242; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; })();
-  const bare = LANDMARKS.noTrees, clear = (x, z, r) => { for (const [a, b, c] of bare) if (Math.abs(x - a) < c && Math.abs(z - b) < c && Math.hypot(x - a, z - b) < c) return false; for (const [a, b] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) if (buildingHeightAt(x + a, z + b) > 0.5) return false; return true; };
+function* scatterTrees(pos){
+  const out = [], n = pos.length / 9, areas = new Float64Array(n), R = (() => { let a = 4242; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; })();
+  const near = new Map(), Q = 64, NONE = []; for (const d of LANDMARKS.noTrees) for (let i = Math.floor((d[0] - d[2]) / Q); i <= Math.floor((d[0] + d[2]) / Q); i++) for (let j = Math.floor((d[1] - d[2]) / Q); j <= Math.floor((d[1] + d[2]) / Q); j++){ const k = i * 8192 + j; (near.get(k) ?? near.set(k, []).get(k)).push(d); }
+  const clear = (x, z, r) => { for (const [a, b, c] of near.get(Math.floor(x / Q) * 8192 + Math.floor(z / Q)) ?? NONE) if (Math.abs(x - a) < c && Math.abs(z - b) < c && Math.hypot(x - a, z - b) < c) return false; for (const [a, b] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) if (buildingHeightAt(x + a, z + b) > 0.5) return false; return true; };
   let total = 0; for (let t = 0; t < n; t++){ const o = t * 9; total += Math.abs((pos[o+3]-pos[o])*(pos[o+8]-pos[o+2]) - (pos[o+6]-pos[o])*(pos[o+5]-pos[o+2])) / 2; areas[t] = total; }
   const nPark = Math.min(LITE ? 4000 : 7000, total / 260);
   for (let i = 0; i < nPark; i++){
+    if (i % 256 === 0) yield;
     const pick = R() * total; let lo = 0, hi = n - 1; while (lo < hi){ const mid = (lo + hi) >> 1; areas[mid] < pick ? lo = mid + 1 : hi = mid; }
     const o = lo * 9; let u = R(), v = R(); if (u + v > 1){ u = 1 - u; v = 1 - v; }
     const x = pos[o] + u * (pos[o+3]-pos[o]) + v * (pos[o+6]-pos[o]), z = pos[o+2] + u * (pos[o+5]-pos[o+2]) + v * (pos[o+8]-pos[o+2]);
@@ -519,8 +533,8 @@ function scatterTrees(){
     const p = w.p, xs = p.filter((_, i) => !(i % 2)), zs = p.filter((_, i) => i % 2), inside = (x, z) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i+1] > z) !== (p[j+1] > z) && x < (p[j] - p[i]) * (z - p[i+1]) / (p[j+1] - p[i+1]) + p[i]) c = !c; return c; };
     for (let x = Math.max(BOUNDS.minX, Math.min(...xs)); x < Math.min(BOUNDS.maxX, Math.max(...xs)); x += 9) for (let z = Math.max(BOUNDS.minZ, Math.min(...zs)); z < Math.min(BOUNDS.maxZ, Math.max(...zs)); z += 9){ const px = x + R() * 8, pz = z + R() * 8; if (inside(px, pz) && cover.planted(px, pz) > 0.55 && clear(px, pz, 3)) out.push([px, groundAt(px, pz), pz, CITY.flat ? 'jungle' : 'rain', CITY.flat ? 0.7 + R() * 0.6 : 0.95 + R() * 0.8]); }
   }
-  for (let x = LANDB.minX; x < LANDB.maxX; x += LITE ? 26 : 19) for (let z = LANDB.minZ; z < LANDB.maxZ; z += LITE ? 26 : 19){
-    const px = x + R() * 17, pz = z + R() * 17, d = cover.planted(px, pz); if (d < 0.75 || R() > (px > BOUNDS.minX + 150 && px < BOUNDS.maxX - 150 && pz > BOUNDS.minZ + 150 && pz < BOUNDS.maxZ - 150 ? 0.34 : 0.05) || CITY.flat && cover.forest(px, pz) || !clear(px, pz, 4)) continue;
+  for (let x = LANDB.minX, q = 0; x < LANDB.maxX; x += LITE ? 26 : 19) for (let z = LANDB.minZ; z < LANDB.maxZ; z += LITE ? 26 : 19){
+    if (++q % 256 === 0) yield; const px = x + R() * 17, pz = z + R() * 17, d = cover.planted(px, pz); if (d < 0.75 || R() > (px > BOUNDS.minX + 150 && px < BOUNDS.maxX - 150 && pz > BOUNDS.minZ + 150 && pz < BOUNDS.maxZ - 150 ? 0.34 : 0.05) || CITY.flat && cover.forest(px, pz) || !clear(px, pz, 4)) continue;
     out.push([px, groundAt(px, pz), pz, 'rain', 0.7 + R() * 0.75]);
   }
   for (const [x, z, k = 'rain', size = 0.8 + R() * 0.35, up = 0] of LANDMARKS.trees) out.push([x, groundAt(x, z) + up, z, k, size]);   // mapped one by one in OSM
@@ -762,10 +776,9 @@ function updateBuses(dt){
 
 // Detailed, OSM-placed models replace the old Petronas and Sultan Abdul Samad boxes.
 const landmarks = LANDMARKS.build({ groundAt, ways: roadWays, cutToGround: o => { const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry; o.geometry = faceUp(flatGeo(conform(g.getAttribute('position').array, GRID).pos)); } });
-landmarkRigs.push(...landmarks.rigs); city.add(...landmarks.groups);
+landmarkRigs.push(...landmarks.rigs); if (landmarks.groups.length) city.add(...landmarks.groups);
+const landmarksLater = landmarks.later ?? [];       // built by landmarkQueue(), after the city is on screen
 scene.add(city);
-document.getElementById('loading').style.opacity = 0;
-setTimeout(() => { document.getElementById('loading').style.display = 'none'; }, 700);
 
 // ================= sky dome: gradient + sun disc + moon + stars =================
 const skyGeo = new THREE.SphereGeometry(9000, 32, 24);
@@ -1112,7 +1125,7 @@ const finder = mountFinder({
 { // ---- city picker: the page reloads with the other city
   document.title = `${CITY.name} 3D — City Explorer`; document.getElementById('hudCity').textContent = `${CITY.name.toUpperCase()} 3D — 1:1 scale`;
   const panel = document.getElementById('cityPick'), btn = document.getElementById('btnCity'), list = document.getElementById('cityList'), show = on => { panel.style.display = on ? 'block' : 'none'; btn.setAttribute('aria-expanded', on); if (on) document.getElementById('teleport').style.display = 'none'; };
-  for (const c of Object.values(CITIES)){
+  const shown = Object.values(CITIES).filter(c => !c.hidden || c.id === CITY.id); btn.hidden = shown.length < 2; for (const c of shown){
     const a = document.createElement('a'), here = c.id === CITY.id, n = document.createElement('b'), d = document.createElement('div'); a.href = cityUrl(c.id); n.textContent = c.name + (here ? ' (you are here)' : ''); d.textContent = c.note; d.style.cssText = 'font-size:11px;opacity:.8;margin-top:2px'; a.append(n, d);
     a.style.cssText = `display:block;text-decoration:none;background:${here ? '#2a4f8f' : '#1a2f55'};color:#dfeaff;border:1px solid ${here ? '#ffc233' : '#3a5f9e'};border-radius:8px;padding:9px 12px;font-size:13px;min-width:170px`;
     if (here){ a.setAttribute('aria-current', 'page'); a.onclick = e => { e.preventDefault(); show(false); }; } list.appendChild(a);
@@ -1191,19 +1204,21 @@ function buildingHeightAt(x, z){
   return cgrid[cz * ccols + cx] / 50;
 }
 // now that the collision grid exists, scatter + build trees
-foliage.setFixed(scatterTrees());
+const treeJob = scatterTrees(s.green);       // run by openCity(), a little at a time
 
 // ---- drape the city onto the terrain ---------------------------------------------------------
 // city-scale or ground-level meshes (buildings, roads, rails, parks, water) follow the terrain per
 // vertex; placed objects (landmarks, stations, towers) are lifted rigidly to the ground under them.
 // Instanced trees/lamps and moving vehicles/trains already use groundAt() themselves.
+let settle = () => {};       // the same for a landmark that is added later
 if (TERRAIN){
   const done = new Set(), _wp = new THREE.Vector3(), _sz = new THREE.Vector3();
   const drapeGeo = geo => {
     if (done.has(geo)) return; done.add(geo);
     const p = geo.getAttribute('position');
-    for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + groundAt(p.getX(i), p.getZ(i)));
-    p.needsUpdate = true; geo.computeBoundingBox(); geo.computeBoundingSphere();
+    if (p.isInterleavedBufferAttribute) for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + groundAt(p.getX(i), p.getZ(i)));
+    else for (let A = p.array, i = 0; i < A.length; i += 3) A[i + 1] += groundAt(A[i], A[i + 2]);
+    p.needsUpdate = true; geo.boundingBox = geo.boundingSphere = null;       // worked out again when needed
   };
   const drape = obj => {
     if (obj.userData.noDrape || obj.isInstancedMesh || obj === carParent || trains.some(t => t.g === obj)) return;
@@ -1220,6 +1235,7 @@ if (TERRAIN){
     for (const c of [...obj.children]) drape(c);
   };
   for (const c of [...city.children]) drape(c);
+  settle = drape;
 }
 addEventListener('keydown', e => {
   if (e.code === 'Space' && !fly && onGround){ vy = 7.5; onGround = false; }  // jump
@@ -1288,7 +1304,7 @@ function move(dt, g = {mx:0, mz:0, my:0}){
 
 async function exportGLB(){
   toast('Exporting GLB… this can take a few seconds', 60000);
-  const exporter = new GLTFExporter();
+  await landmarkQueue(true); const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js'), exporter = new GLTFExporter();
   const glb = await exporter.parseAsync(city, {binary:true});
   const blob = new Blob([glb], {type:'model/gltf-binary'});
   const a = document.createElement('a');
@@ -1439,7 +1455,35 @@ let _fps = 0, _fpsFrames = 0, _fpsT = performance.now();
 // dev/verification hooks
 const governor = new Governor({ renderer, sun, maxRatio: renderer.getPixelRatio() });
 s.buildings = s.glass = s.roads = s.roads_c = s.green = s.water = s.paved = s.bare = s.tarmac = null; roads3d = null;      // all built: free the raw data
+// ================= opening and the landmark queue =================
+let opened = false;
+async function openCity(){
+  if (opened) return; await step('Almost there…');
+  const near = landmarksLater.findIndex(l => Math.hypot(l.x - cam.position.x, l.z - cam.position.z) < 700); if (near >= 0) addLandmark(near);      // the one the visitor starts beside
+  await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 12000))]).catch(() => {});      // shaders are compiled side by side, off the main thread
+  if (opened) return; opened = true; renderer.setAnimationLoop(frame); const el = document.getElementById('loading'); el.style.opacity = 0; setTimeout(() => { el.style.display = 'none'; }, 700); landmarkQueue(); sliced(treeJob).then(t => foliage.setFixed(t));
+}
+function addLandmark(i){
+  return placeLandmark(finish(landmarksLater.splice(i, 1)[0].make()));
+}
+function placeLandmark(m){
+  for (const g of m.groups){ city.add(g); settle(g); g.updateMatrixWorld(true); }
+  if (m.rig) landmarkRigs.push(m.rig); m.setNight?.(night); return m.groups;
+}
+// One model at a time, nearest first, with room between them for touches. Phones build a model only when it is near enough to be seen.
+let queueRun = null;
+async function landmarkQueue(all = false){
+  if (all){ while (landmarksLater.length) addLandmark(0); return; }
+  if (queueRun) return; queueRun = true;
+  for (;;){
+    if (!landmarksLater.length) return; const p = cam.position, d = l => Math.hypot(l.x - p.x, l.z - p.z); let best = -1;
+    landmarksLater.forEach((l, i) => { if ((!LITE || d(l) < l.reach * .7 + 200) && (best < 0 || d(l) < d(landmarksLater[best]))) best = i; });
+    if (best >= 0){ try { const G = placeLandmark(await sliced(landmarksLater.splice(best, 1)[0].make())); for (const g of G) g.visible = false; await Promise.race([Promise.all(G.map(g => renderer.compileAsync(g, camera, scene))), new Promise(r => setTimeout(r, 4000))]); for (const g of G) g.visible = true; } catch (e){ console.error('[landmark]', e); } }
+    await new Promise(r => setTimeout(r, best < 0 ? 500 : LITE ? 250 : 60));
+  }
+}
 window.__kl = {
+  open: openCity, isOpen: () => opened, landmarksLeft: () => landmarksLater.length, landmarkQueue,
   noTrees: LANDMARKS.noTrees, nameTaken: (x, z) => !!names?.taken(x, z), finder, data: DATA, governor, city_id: CITY.id,
   THREE, scene, city, camera: cam, renderer,
   setView(x, y, z, yawV, pitchV){
@@ -1458,8 +1502,8 @@ window.__kl = {
   buildingInfo: built.infoAt, cityMeshes: [...built.walls, ...built.roofs], foliage, cover, DAY, NIGHT, lamps: streetLights[0]
 };
 // ================= streets, people, signs and routes (game/*.js) =================
-import('./game/city.js').then(async ({ City }) => { await (window.__life = new City(window.__kl)).init(); }).catch(e => console.error('[city] failed to load', e));
-renderer.setAnimationLoop(() => {
+step('Laying the streets…').then(() => import('./game/city.js')).then(async ({ City }) => { await (window.__life = new City(window.__kl)).init(); }).catch(e => { console.error('[city] failed to load', e); openCity(); });
+function frame(){
   const dt = Math.min(clock.getDelta(), 0.1);
   const t = clock.elapsedTime;
   governor.tick(performance.now() - (_last || performance.now()), cam.position.x, cam.position.z); _last = performance.now();
@@ -1484,7 +1528,7 @@ renderer.setAnimationLoop(() => {
   drawMinimap();
   renderer.render(scene, camera);
   if (!_drawCallReported){ _drawCallReported = true; console.log('[kl3d] draw calls/frame:', renderer.info.render.calls); }
-});
+}
 addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 </script>
 </body>

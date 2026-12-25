@@ -2,7 +2,7 @@
 
 **Live demo:** https://pyth66666.github.io/malaysia-kuala-lumpur/ (works on phones too)
 
-Three places: **Kuala Lumpur**, **Banting** (Selangor) at `?city=banting`, and the **Penang Bridge** at `?city=penang`. Switch with the City button.
+Three places: **Kuala Lumpur**, **Banting** (Selangor) at `?city=banting`, and the **Penang Bridge** at `?city=penang`. The menu offers Kuala Lumpur only; the other two are hidden (`hidden` in `game/cities.js`) but their addresses work.
 
 A 1:1-scale 3D map of Kuala Lumpur city center built from OpenStreetMap data and
 explorable in the browser: fly or walk the real streets, toggle day/night, teleport
@@ -64,7 +64,8 @@ python tools/make_buildings.py  # data/kl_buildings.json: outlines with tags
 python tools/make_places.py     # data/kl_places.json: signals, crossings, stations, shops
 python tools/make_woods.py      # data/kl_woods.json: forest outlines
 python tools/make_terrain.py    # data/kl_terrain.*: bare ground from the Copernicus GLO-30 DEM
-python tools/pack_city.py       # data/kl_city.bin: footprints, land and terrain, packed for the page (run this last)
+python tools/pack_city.py       # data/kl_city.bin: footprints, land and terrain, packed for the page
+python tools/squeeze_city.py   # data/kl_city.pk: the small download the page uses (run this last)
 ```
 
 ### Banting, the second city

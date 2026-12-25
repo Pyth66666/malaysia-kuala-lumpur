@@ -2,14 +2,14 @@
 import { CITY } from './cities.js';
 import { KINDS } from '../render/names.js';
 
-const fold = s => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N} ]/gu, ' ');
+const fold = s => /^[\x20-\x7e]*$/.test(s) ? s.toLowerCase().replace(/[^a-z0-9 ]/g, ' ') : s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N} ]/gu, ' ');
 // Malay and English words people type for a kind of place
 const WORDS = { hospital: 'hospital kecemasan emergency', clinic: 'klinik clinic doktor doctor', police: 'balai polis police station ipd', fire: 'bomba fire station', shop: 'kedai shop', food: 'makan food restoran restaurant', bank: 'bank atm', fuel: 'petrol minyak stesen fuel', school: 'sekolah school', worship: 'masjid surau tokong gereja mosque temple church', gov: 'pejabat office', market: 'pasar market' };
 const fmt = d => d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d / 10) * 10 + ' m';
 
 export function placeItems(places, spots){
-  const out = spots.map(s => ({ name: s.name, x: s.tx ?? s.x, z: s.tz ?? s.z, spot: s, group: s.group ?? '', words: s.words ?? '' })), seen = new Set(out.map(i => fold(i.name)));
-  for (const p of places){ if (!p.name || !KINDS[p.k]) continue; const f = fold(p.name); if (seen.has(f) && out.some(i => fold(i.name) === f && Math.hypot(i.x - p.x, i.z - p.z) < 120)) continue; seen.add(f); const sup = /supermarket|convenience/.test(p.tags?.shop ?? ''); out.push({ name: p.name, x: p.x, z: p.z, face: p.face, group: KINDS[p.k][0], words: (WORDS[p.k] ?? '') + (sup ? ' supermarket pasaraya kedai runcit' : '') + ' ' + (p.tags?.shop ?? '') + ' ' + (p.tags?.cuisine ?? '') }); }
+  const out = spots.map(s => ({ name: s.name, x: s.tx ?? s.x, z: s.tz ?? s.z, spot: s, group: s.group ?? '', words: s.words ?? '' })), seen = new Map(); for (const i of out){ const f = fold(i.name); seen.has(f) ? seen.get(f).push(i) : seen.set(f, [i]); }
+  for (const p of places){ if (!p.name || !KINDS[p.k]) continue; const f = fold(p.name); const same = seen.get(f); if (same?.some(i => Math.hypot(i.x - p.x, i.z - p.z) < 120)) continue; const sup = /supermarket|convenience/.test(p.tags?.shop ?? ''); out.push({ name: p.name, x: p.x, z: p.z, face: p.face, group: KINDS[p.k][0], words: (WORDS[p.k] ?? '') + (sup ? ' supermarket pasaraya kedai runcit' : '') + ' ' + (p.tags?.shop ?? '') + ' ' + (p.tags?.cuisine ?? '') }); const o = out[out.length - 1]; same ? same.push(o) : seen.set(f, [o]); }
   for (const i of out) i.key = fold(i.name + ' ' + i.words + ' ' + i.group); return out;
 }
 export function search(items, q, group, at){
