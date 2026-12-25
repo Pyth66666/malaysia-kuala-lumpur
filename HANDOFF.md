@@ -97,4 +97,6 @@ Read this first, then `README.md`. Written 2026-11-28 by the previous agent (Cla
 - **Known:** plans, positions and published heights. **Estimated:** storey heights, dome profiles, colours, and rear sides without a photograph.
 - **Open canopies:** OSM `building=roof` is packed as roof code 12 and drawn by `render/buildings.js` as a thin roof on posts. Posts can stand in a road under an elevated station.
 - **Shop rows** need at least 42 small buildings in the surrounding 270 m; elsewhere a small footprint is drawn as a house or office without a shopfront.
-- **Not modelled:** Stadium Merdeka, 118 Mall, Suria KLCC, Pos Besar are still plain OSM blocks.
+- **Merdeka 118 and TRX (Dec 2026):** `merdeka118.js` (every fold measured on photos; OSM's own tower outline is about 1.4 times too small), `precinct118.js` (lobby roof, 118 Mall, Stadium Merdeka, boulevard), `x106.js` (tower and diamond crown), `trx.js` (mall, roof park, Apple dome, Affin, HSBC, Prudential, TRX and Core Residences, Kimpton, TSLAW), shared parts in `modern.js`. Trees in `LANDMARKS.trees` can take a fifth value: metres above the ground (roof gardens).
+- **Guessed, not measured there:** Kimpton, Core Residence tops, Menara TSLAW and the park paths; few photographs were found. The stadium pitch stands level with the high north end, so you cannot walk onto it.
+- **Not modelled:** Suria KLCC, Pos Besar are still plain OSM blocks.
