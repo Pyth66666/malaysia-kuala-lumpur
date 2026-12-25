@@ -523,7 +523,7 @@ function scatterTrees(){
     const px = x + R() * 17, pz = z + R() * 17, d = cover.planted(px, pz); if (d < 0.75 || R() > (px > BOUNDS.minX + 150 && px < BOUNDS.maxX - 150 && pz > BOUNDS.minZ + 150 && pz < BOUNDS.maxZ - 150 ? 0.34 : 0.05) || CITY.flat && cover.forest(px, pz) || !clear(px, pz, 4)) continue;
     out.push([px, groundAt(px, pz), pz, 'rain', 0.7 + R() * 0.75]);
   }
-  for (const [x, z, k = 'rain', size = 0.8 + R() * 0.35] of LANDMARKS.trees) out.push([x, groundAt(x, z), z, k, size]);   // mapped one by one in OSM
+  for (const [x, z, k = 'rain', size = 0.8 + R() * 0.35, up = 0] of LANDMARKS.trees) out.push([x, groundAt(x, z) + up, z, k, size]);   // mapped one by one in OSM
   return out;
 }
 const foliage = new Foliage(scene);   // filled later, once the collision grid exists
