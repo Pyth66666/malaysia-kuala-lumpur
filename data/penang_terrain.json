@@ -1,0 +1,11 @@
+{
+ "binary": "penang_terrain.bin",
+ "minX": -6120.0,
+ "minZ": -3180.0,
+ "step": 30.0,
+ "nx": 424,
+ "nz": 201,
+ "flat": true,
+ "mesh": 30.0,
+ "source": "level plain (no elevation data)"
+}

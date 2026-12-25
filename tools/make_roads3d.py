@@ -18,7 +18,7 @@ import json, math, heapq, os, sys
 import osmium as o
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '.'))
-from cities import CITY, LAT0, LON0, data
+from cities import CITY, LAT0, LON0, NAME, data
 BBOX = CITY['box']
 PBF = sys.argv[1] if len(sys.argv) > 1 else data('.osm.pbf')
 DECK = 6.5        # metres per layer
@@ -90,6 +90,7 @@ if CITY.get('crop'):
             if len(run) > 1: cutw.append({**w, 'nodes': [q[0] for q in run], 'pts': [q[1] for q in run]})
             run = []
     ways[:] = cutw
+fix = __import__(NAME + '_local') if CITY.get('flat') else None; LINE = fix.bridge(ways, xz) if hasattr(fix, 'bridge') else None      # a long bridge with its own model
 print(len(ways), 'highways,', len(rails), 'railways', flush=True)
 
 # ---- which elevated ways actually pass over something lower? -------------------------------------
@@ -116,6 +117,7 @@ def cross(p, q, r, s):
 target = {}           # node id -> wanted height
 for k, w in enumerate(ways):
     if w['tunnel']: continue
+    if 'Y' in w: w['H'] = max(w['Y']); continue
     if w['id'] in RAISED:                                        # river bridge that climbs: full height mid-way, ramps on both sides
         run = [0]
         for a, b in zip(w['pts'], w['pts'][1:]): run.append(run[-1] + math.dist(a, b))
@@ -124,7 +126,7 @@ for k, w in enumerate(ways):
         continue
     L = lvl(w)
     if L < 1: continue
-    if CITY.get('flat') and not (w['hw'] == 'footway' and sum(math.dist(a, b) for a, b in zip(w['pts'], w['pts'][1:])) > 40):
+    if CITY.get('flat') and not CITY.get('decks') and not (w['hw'] == 'footway' and sum(math.dist(a, b) for a, b in zip(w['pts'], w['pts'][1:])) > 40):
         w['H'] = 0.35                                            # nothing here passes over a road: these are culverts and drain bridges
         for n in w['nodes']: target[n] = max(target.get(n, 0), 0.0 if w['hw'] in FOOT else 0.35)
         continue
@@ -145,6 +147,7 @@ for k, w in enumerate(ways):
         for n in (w['nodes'][0], w['nodes'][-1]): target[n] = max(target.get(n, 0), h)
 
 # ---- spread heights along the network with a ramp gradient (max-cone, Dijkstra) -------------------
+FIXED = {n: y for w in ways if 'Y' in w for n, y in zip(w['nodes'], w['Y'])}; target.update(FIXED)      # heights of a bridge model stay as they are
 adj = {}
 pos = {}
 for w in ways:
@@ -160,6 +163,7 @@ while pq:
     nh, n = heapq.heappop(pq); h = -nh
     if h < height.get(n, 0) - 1e-6: continue
     for m in adj.get(n, ()):
+        if m in FIXED: continue
         d = math.dist(pos[n], pos[m])
         c = h - GRADE * d
         if c > height.get(m, 0) + 0.05 and c > 0.3:
@@ -186,9 +190,10 @@ for w in ways:
     rec = {'h': w['hw'], 'w': round(w['w'], 1), 'p': [round(v, 1) for v in P]}
     if max(Y) > 0.05: rec['y'] = [round(v, 2) for v in Y]
     if w['oneway']: rec['o'] = 1
+    if w.get('own'): rec['own'] = 1                  # drawn by a landmark model, here only for the traffic
     if w['name'] and w['hw'] not in FOOT: rec['n'] = w['name']           # street names (race routing, labels)
     out.append(rec)
-json.dump({'deck': DECK, 'grade': GRADE, 'source': 'OpenStreetMap highway bridge/layer/tunnel tags', 'ways': out},
+json.dump({**({'bridge': LINE} if LINE else {}), 'deck': DECK, 'grade': GRADE, 'source': 'OpenStreetMap highway bridge/layer/tunnel tags', 'ways': out},
           open(data('_roads.json'), 'w', encoding='utf8'), separators=(',', ':'), ensure_ascii=False)
 names = sorted({w['name'] for w in ways if w.get('H', 0) > 5 and w['name']})
 print('wrote', data('_roads.json'), len(out), 'ways,', n_el, 'elevated,', sum(1 for w in ways if w['tunnel']), 'tunnels')

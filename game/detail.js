@@ -57,7 +57,7 @@ export class BuildingDetail {
   }
   update(px, pz, force){
     if (!this.data?.length) return; if (!force && Math.hypot(px - this.center[0], pz - this.center[1]) < REBUILD) return; this.center = [px, pz];
-    const t0 = performance.now(), q = this.g.state.s.settings.quality, R = RADIUS[q] ?? 250; const near = [];
+    const t0 = performance.now(), q = this.g.quality, R = RADIUS[q] ?? 250; const near = [];
     for (let dx = -Math.ceil(R / 100); dx <= Math.ceil(R / 100); dx++) for (let dz = -Math.ceil(R / 100); dz <= Math.ceil(R / 100); dz++) for (const b of this.grid.get((Math.floor(px / 100) + dx) + ',' + (Math.floor(pz / 100) + dz)) ?? []) if (Math.hypot(b.x - px, b.z - pz) < R) near.push(b);
     this.clear(); const gnd = this.kl.groundAt, bodies = new Merger(), roofs = new Merger(), glassM = new Merger(), glow = new Merger(), signs = [], awn = new Merger(); let counts = {};
     for (const b of near){

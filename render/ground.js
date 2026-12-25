@@ -89,7 +89,7 @@ export function waterMaterial(){
   const m = new THREE.MeshStandardMaterial({ color: 0x4b5a45, roughness: .09, metalness: .05, envMapIntensity: 1.15, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); m.name = 'water'; m.userData.time = { value: 0 }; m.userData.noUv = true;
   m.onBeforeCompile = sh => { VARY(sh); sh.uniforms.uWT = m.userData.time; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uWT;')
     .replace('#include <normal_fragment_maps>', `
-vec2 wp = vWP.xz; float d = 0.35, fade = 1.0 / (1.0 + length(vViewPosition) * 0.012);
+vec2 wp = vWP.xz; float d = 0.35, vd = length(vViewPosition) * 0.012, fade = 1.0 / (1.0 + vd + vd * vd * 0.6);      // far waves are finer than a pixel: left in, they flicker
 #define WV(p) (kn((p) * 0.9 + vec2(uWT * 0.5, uWT * 0.2)) * 0.6 + kn((p) * 2.3 - vec2(uWT * 0.4, uWT * 0.6)) * 0.4)
 float w0 = WV(wp), wx = WV(wp + vec2(d, 0.0)), wz = WV(wp + vec2(0.0, d)); normal = normalize((viewMatrix * vec4(normalize(vec3((w0 - wx) * 0.5 * fade, 1.0, (w0 - wz) * 0.5 * fade)), 0.0)).xyz);`)
     .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.75 + 0.5 * kn(vWP.xz / 27.0);'); };

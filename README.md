@@ -2,10 +2,10 @@
 
 **Live demo:** https://pyth66666.github.io/malaysia-kuala-lumpur/ (works on phones too)
 
-Two cities: **Kuala Lumpur**, and **Banting** (Selangor) at `?city=banting`. Switch with the City button.
+Three places: **Kuala Lumpur**, **Banting** (Selangor) at `?city=banting`, and the **Penang Bridge** at `?city=penang`. Switch with the City button.
 
 A 1:1-scale 3D map of Kuala Lumpur city center built from OpenStreetMap data and
-playable in the browser: fly or walk the real streets, toggle day/night, teleport
+explorable in the browser: fly or walk the real streets, toggle day/night, teleport
 to landmarks, and export the whole city to Blender.
 
 ## Quick start
@@ -70,7 +70,7 @@ python tools/pack_city.py       # data/kl_city.bin: footprints, land and terrain
 ### Banting, the second city
 
 `tools/cities.py` holds the box and origin of each city; add the city name to any command above, for example
-`python tools/make_places.py banting`. The page side (start point, place list, map labels, jobs) is `game/cities.js`.
+`python tools/make_places.py banting`. The page side (start point, place list, map labels, entrances) is `game/cities.js`.
 OSM has few outlines in Banting, so run `python tools/make_footprints.py banting` right after `make_clip.py`: it adds
 Microsoft's building footprints and cuts long slabs into shop rows.
 
@@ -106,15 +106,17 @@ Facade styles, paint colours, shop names, roof equipment, most single trees and 
 
 | Path | Purpose |
 |------|---------|
-| `index.html` | the whole viewer/game (three.js r160, ES modules) |
+| `index.html` | the whole viewer (three.js r160, ES modules) |
 | `pbf_to_scene.py` | OSM PBF → binary scene converter |
 | `osm_to_scene.py` | legacy Overpass-JSON converter (reference only) |
 | `server.js` | static server (`npm start`, `--lan` for phone) |
 | `landmarks/kl.js`, `landmarks/banting.js` | which landmarks a city has; `banting_town.js` has the clinic, police, hospital front, Econsave and petrol stations |
 | `landmarks/jugra.js` | Istana Bandar, Masjid Diraja Sultan Alaeddin, Bukit Jugra: lighthouse, viewpoint and hiking trail |
+| `landmarks/penang.js` | the Penang Bridge: towers, stay cables, deck, piers, rock islands, lamps; its line comes from `tools/penang_local.py` |
 | `landmarks/banting_schools.js` | SMK Banting, SK Sri Langat, the Sidek house and badminton monument |
 | `landmarks/parts.js` | roofs, balustrades, shutters, school blocks and weathered finishes shared by those two |
 | `game/finder.js` | the place search |
+| `game/city.js` | starts the street life (people, signals, signs, pavements, weather) and draws the yellow "Show way" line |
 | `landmarks/` | detailed landmark models (Petronas, KL Tower, Merdeka 118, Dataran Merdeka, Masjid Jamek, Exchange 106) |
 | `roads/roads3d.js` | elevated roads, ramps and piers from `data/kl_roads.json` |
 | `tools/` | `make_roads3d.py`, `make_terrain.py` |

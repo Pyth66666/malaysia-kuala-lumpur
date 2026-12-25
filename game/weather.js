@@ -6,7 +6,7 @@ import * as THREE from 'three';
 const RAIN_N = { low: 900, medium: 2200, high: 4500 };
 
 export class Weather {
-  constructor(game){ this.g = game; this.kl = game.kl; this.mode = 'clear'; this.k = 0; this.target = 0; this.flash = 0; this.nextFlash = 8; this.mats = []; this.saved = null; this.rain = null; this.sound = null; this.dusk = false; }
+  constructor(game){ this.g = game; this.kl = game.kl; this.mode = 'clear'; this.k = 0; this.target = 0; this.flash = 0; this.nextFlash = 8; this.mats = []; this.saved = null; this.rain = null; this.dusk = false; }
   build(){
     // ----- rain streaks: N segments in a box (±R) around the camera, each falls and wraps
     const N = RAIN_N.high, R = 28, H = 24; this.R = R; this.H = H; const pos = new Float32Array(N * 6), seed = new Float32Array(N * 3);
@@ -36,7 +36,6 @@ roughnessFactor = mix(roughnessFactor, 0.06 + 0.1 * (1.0 - pud), wetK);`)
   }
   setMode(mode){
     this.mode = mode; this.target = mode === 'rain' ? 1 : 0; this.dusk = mode === 'dusk'; this.applyDusk();
-    this.g.toast(mode === 'rain' ? 'Monsoon rain' : mode === 'dusk' ? 'Dusk' : 'Clear sky'); if (mode === 'rain') this.startSound(); else this.stopSound();
   }
   applyDusk(){
     const kl = this.kl, sc = kl.scene; if (!this.dusk){ kl.skyMat.uniforms.uDusk.value = 0; kl.skyMat.uniforms.sunDir.value.set(-500, 1100, 350).normalize(); if (this.saved){ kl.setNight(!!this.saved.night); this.saved = null; } return; }
@@ -47,15 +46,12 @@ roughnessFactor = mix(roughnessFactor, 0.06 + 0.1 * (1.0 - pud), wetK);`)
     kl.skyMat.uniforms.uNight.value = 0; kl.skyMat.uniforms.uDusk.value = 1; kl.skyMat.uniforms.sunDir.value.set(-900, 70, -500).normalize();
     for (const m of kl.winLit ?? []) m.emissiveIntensity = 0.9;
   }
-  startSound(){ const a = this.g.audio; if (!a.ctx || this.sound) return; const c = a.ctx, n = c.sampleRate * 2, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
-    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = b; s.loop = true; f.type = 'bandpass'; f.frequency.value = 3200; f.Q.value = 0.6; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(a.master); s.start(); this.sound = { s, g }; }
-  stopSound(){ if (this.sound){ try { this.sound.g.gain.setTargetAtTime(0, this.g.audio.ctx.currentTime, 0.4); const s = this.sound.s; setTimeout(() => { try { s.stop(); } catch {} }, 1500); } catch {} this.sound = null; } }
   update(dt, cx, cy, cz){
     this.k += (this.target - this.k) * Math.min(1, dt * 0.6); const k = this.k; this.kl.skyMat.uniforms.uStorm.value = k * (this.kl.getState().night ? 0.0 : 1.0); this.uWet.value = k; this.uTime.value += dt;
-    const on = k > 0.02; this.rain.visible = on; if (this.sound) this.sound.g.gain.setTargetAtTime(0.10 * k, this.g.audio.ctx.currentTime, 0.3);
+    const on = k > 0.02; this.rain.visible = on;
     const kl = this.kl, sc = kl.scene;
     if (on){
-      const q = this.g.state.s.settings.quality, n = Math.floor(RAIN_N[q] * k), pos = this.rain.geometry.getAttribute('position'), S = this.seed, R = this.R, H = this.H, t = this.uTime.value, fall = 24, wind = 3;
+      const q = this.g.quality, n = Math.floor(RAIN_N[q] * k), pos = this.rain.geometry.getAttribute('position'), S = this.seed, R = this.R, H = this.H, t = this.uTime.value, fall = 24, wind = 3;
       for (let i = 0; i < n; i++){
         const y = ((S[i * 3 + 1] - t * fall) % H + H) % H, x = cx + S[i * 3] + (H - y) * 0.0 + wind * 0.0, z = cz + S[i * 3 + 2], gy = cy - 2 + y;
         pos.setXYZ(i * 2, x, gy, z); pos.setXYZ(i * 2 + 1, x + wind * 0.05, gy + 0.9, z);
@@ -65,7 +61,7 @@ roughnessFactor = mix(roughnessFactor, 0.06 + 0.1 * (1.0 - pud), wetK);`)
       if (!this.saveEnv){ this.saveEnv = { fog: sc.fog.clone(), expo: kl.renderer.toneMappingExposure }; }
       const night = !!kl.getState().night; sc.fog.near = THREE.MathUtils.lerp((night ? kl.NIGHT : kl.DAY).fogNear, 120, k); sc.fog.far = THREE.MathUtils.lerp((night ? kl.NIGHT : kl.DAY).fogFar, 1400, k);
       sc.fog.color.lerp(new THREE.Color(night ? 0x14181f : 0x7d8791), Math.min(1, k * 0.08));
-      this.nextFlash -= dt; if (this.nextFlash < 0){ this.flash = 1; this.nextFlash = 7 + Math.random() * 14; if (this.sound) this.g.audio.noise(1.2, 90, 0.35); } this.flash = Math.max(0, this.flash - dt * 4);
+      this.nextFlash -= dt; if (this.nextFlash < 0){ this.flash = 1; this.nextFlash = 7 + Math.random() * 14; } this.flash = Math.max(0, this.flash - dt * 4);
       const amb = sc.getObjectByProperty('isAmbientLight', true); if (amb && this.flash > 0) amb.intensity += this.flash * 1.2 * dt * 8 * 0;
     } else if (this.saveEnv){ const night = !!kl.getState().night; sc.fog.near = (night ? kl.NIGHT : kl.DAY).fogNear; sc.fog.far = (night ? kl.NIGHT : kl.DAY).fogFar; this.saveEnv = null; }
   }

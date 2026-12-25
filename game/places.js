@@ -1,12 +1,3 @@
-// Loads data/kl_places.json (made by tools/make_places.py) and exposes job sites with real OSM ids.
-// A job site's door is the point on the building outline (or street edge) closest to the nearest road, facing the street.
-export async function loadPlaces(url = './data/kl_places.json'){
-  try { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return (await r.json()).places; } catch (e) { console.warn('[places] none:', e.message); return []; }
-}
-export const byKind = (places, k) => places.filter(p => p.k === k);
-export function nearestOf(places, k, x, z, pred = () => true){
-  let b = null, bd = 1e18; for (const p of places) if (p.k === k && pred(p)){ const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd){ bd = d; b = p; } } return b;
-}
 // closest point on a polyline outline to (x,z) -> {x,z,nx,nz} with (nx,nz) the outward-ish direction from the outline toward (x,z)
 export function closestOnOutline(outline, x, z){
   let best = null, bd = 1e18;

@@ -42,7 +42,7 @@ export function buildRoads3D(R){
     const col = FOOT.has(hw) ? ROAD_COL.foot : (MAJOR.has(hw) || w.w >= 10) ? ROAD_COL.big : ROAD_COL.small;
     const Lp = i => [P[2 * i] + nx[i] * half, P[2 * i + 1] + nz[i] * half];
     const Rp = i => [P[2 * i] - nx[i] * half, P[2 * i + 1] - nz[i] * half];
-    for (let i = 0; i < n - 1; i++){
+    for (let i = 0; !w.own && i < n - 1; i++){      // own: a landmark model draws it, the line stays for the traffic
       const y0 = H(i) + 0.1, y1 = H(i + 1) + 0.1;
       const [l0x, l0z] = Lp(i), [l1x, l1z] = Lp(i + 1), [r0x, r0z] = Rp(i), [r1x, r1z] = Rp(i + 1);
       roads.push(l0x, y0, l0z, l1x, y1, l1z, r1x, y1, r1z, l0x, y0, l0z, r1x, y1, r1z, r0x, y0, r0z);
@@ -78,7 +78,7 @@ export function buildRoads3D(R){
 
     // ---- piers along the elevated stretches -----------------------------------------------------
     let acc = 16;
-    for (let i = 0; Y && i < n - 1; i++){
+    for (let i = 0; Y && !w.own && i < n - 1; i++){
       const x0 = P[2 * i], z0 = P[2 * i + 1], x1 = P[2 * i + 2], z1 = P[2 * i + 3];
       const L = Math.hypot(x1 - x0, z1 - z0); if (L < 0.01) continue;
       const ux = (x1 - x0) / L, uz = (z1 - z0) / L;
@@ -102,7 +102,7 @@ export function buildRoads3D(R){
 
     if ((MAJOR.has(hw) || hw === 'tertiary') && w.w >= 5){            // roads with lane lines, lamps and traffic
       const flat = []; for (let i = 0; i < n; i++) flat.push(P[2 * i], -P[2 * i + 1]);   // legacy format: (x, north)
-      centers.push(flat); centersH.push(Y ? Array.from(Y) : null); centersInfo.push({ w: w.w, oneway: !!w.o, hw });
+      centers.push(flat); centersH.push(Y ? Array.from(Y) : null); centersInfo.push({ w: w.w, oneway: !!w.o, hw, own: !!w.own });
     }
   }
 

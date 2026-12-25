@@ -1,10 +1,10 @@
 {
  "binary": "kl_terrain.bin",
- "minX": -5037.60009765625,
- "minZ": -3135.830078125,
+ "minX": -7101.3798828125,
+ "minZ": -3613.139892578125,
  "step": 15.0,
- "nx": 559,
- "nz": 599,
- "datumASL": 45.85,
+ "nx": 710,
+ "nz": 631,
+ "datumASL": 45.46,
  "source": "Copernicus GLO-30 DEM (ESA), buildings masked, canopy suppressed"
 }
