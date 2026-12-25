@@ -90,3 +90,11 @@ Read this first, then `README.md`. Written 2026-11-28 by the previous agent (Cla
 - Wants things to look **real and accurate**, and will spot errors such as a highway in KLCC Park or floating rivers. Check accuracy before claiming it's done.
 - Short, plain-language replies; likes a live link at the end.
 - Wants the site to work on mobile too: touch controls exist in explorer mode.
+
+## Famous places of Kuala Lumpur
+
+- **Frames:** each site in `landmarks/famous_data.js` (`FRAME`) has an origin and an angle; `OUT` holds its OSM outlines in that frame. `landmarks/arch.js` has the shared walls, arches, domes and the `Site` class.
+- **Known:** plans, positions and published heights. **Estimated:** storey heights, dome profiles, colours, and rear sides without a photograph.
+- **Open canopies:** OSM `building=roof` is packed as roof code 12 and drawn by `render/buildings.js` as a thin roof on posts. Posts can stand in a road under an elevated station.
+- **Shop rows** need at least 42 small buildings in the surrounding 270 m; elsewhere a small footprint is drawn as a house or office without a shopfront.
+- **Not modelled:** Stadium Merdeka, 118 Mall, Suria KLCC, Pos Besar are still plain OSM blocks.

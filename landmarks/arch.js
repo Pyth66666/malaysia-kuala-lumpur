@@ -93,7 +93,7 @@ export class Site {
   ground(x, z){ return this.groundAt(...this.world(x, z)) - this.y; }                                    // real ground here, in the site's own heights
   put(mesh){ const [x, z] = this.world(mesh.position.x, mesh.position.z); mesh.position.set(x, mesh.position.y + this.y, z); mesh.rotation.y -= this.a; this.extra.push(mesh); return mesh; }
   done(){
-    const out = [], add = (q, mat, fin, stain) => { if (!this[q].p.length) return; const m = this[q].mesh(this.name + ' ' + q, mat); if (fin) finish(m, fin, stain); out.push(m); this[q] = null; return m; };
+    const out = [], add = (q, mat, fin, stain) => { if (!this[q].p.length) return; const m = this[q].mesh(this.name + ' ' + q, { shadowSide: THREE.BackSide, ...mat }); if (fin) finish(m, fin, stain); out.push(m); this[q] = null; return m; };
     add('k', { roughness: .85 }, 'plaster', this.stain); add('r', { roughness: .75 }, this.roof); add('l', { roughness: .8 }, 'screen'); add('m', { roughness: .42, metalness: .12 }); add('g', { roughness: .3, metalness: .75, emissive: '#5a3c08', emissiveIntensity: .35 });
     add('d', { roughness: .16, metalness: .35 }); const lit = add('w', { roughness: .5, emissive: '#ffc873', emissiveIntensity: 0 }); add('t', { roughness: .95 }, LITE ? null : 'leaf');
     const f = add('f', { roughness: .92, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); if (f) f.castShadow = false; const p = add('p', { roughness: .06, metalness: .25, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }); if (p) p.castShadow = false;

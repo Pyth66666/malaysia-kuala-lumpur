@@ -5,7 +5,7 @@ const spot = (name, x, z, tx, tz, y = 1.7) => ({ name, x, y, z, tx, tz, walk: y 
 
 export const CITIES = {
   kl: {
-    id: 'kl', name: 'Kuala Lumpur', group: 'KualaLumpur', file: 'kuala_lumpur_center', bytes: 2.9e6, note: 'KLCC, KL Tower, Dataran Merdeka',
+    id: 'kl', name: 'Kuala Lumpur', group: 'KualaLumpur', file: 'kuala_lumpur_center', bytes: 4.08e6, note: 'KLCC, KL Tower, Merdeka 118, ISTAC, Istana Negara',
     start: { x: -160, z: 210 }, buses: [0xd7263d, 0x2e86de, 0xf0c419, 0xd7263d],                 // RapidKL red/blue/yellow
     spots: [
       spot('KLCC Park', 232, 204, 10, -13), spot('Petronas Towers', 95, 75, 10, -13), spot('Sky (view city)', -620, 760, 10, -13, 420),
@@ -13,14 +13,22 @@ export const CITIES = {
       spot('Dataran Merdeka', -2005, 935, -2031, 1113), spot('KL Sentral', -2680, 2540, -2812, 2592), spot('Bukit Bintang', -78, 1200, -344, 1182),
       spot('Chinatown (Petaling St)', -1470, 1610, -1448, 1571), spot('Masjid Jamek', -1735, 1035, -1780, 989), spot('Exchange 106 (TRX)', 700, 1900, 775, 1775),
       spot('KL Tower Sky Deck', -883 + 11.4, 546.5, -1219, 1780, 301.7), spot('Highway overpass', 300, 900, 10, -13),
+      spot('ISTAC', -4170, -780, -4185, -850), spot('Masjid Negara', -2275, 1885, -2270, 1800), spot('Masjid Wilayah', -4440, -1475, -4575, -1583), spot('Islamic Arts Museum', -2350, 1800, -2440, 1800),
+      spot('KL Railway Station', -2145, 2070, -2070, 2045), spot('KTM headquarters', -2150, 2065, -2115, 1950, 24), spot('Dayabumi', -2080, 1500, -1961, 1419, 30), spot('Tugu Negara', -3101, 1038, -3103, 987),
+      spot('Muzium Negara', -2703, 2275, -2703, 2221), spot('Central Market', -1790, 1425, -1806, 1360), spot('Sri Mahamariamman Temple', -1676, 1604, -1698, 1591), spot('Parliament', -3530, 1010, -3595, 900, 25),
+      spot('Istana Budaya', -1000, -1720, -870, -1830, 28), spot('Menara Maybank', -1300, 1235, -1366, 1158), spot('Planetarium Negara', -2430, 2075, -2462, 2028), spot('Thean Hou Temple', -2662, 3910, -2668, 3985), spot('Istana Negara gate', -4870, -195, -4925, -225), spot('Istana Negara', -5130, -290, -5339, -407, 45),
     ],
     blips: [
       { name: 'KLCC', x: 10, z: -13, c: '#ffd25e' }, { name: 'M118', x: -1219, z: 1780, c: '#e0a0ff' }, { name: 'KLTw', x: -883, z: 546, c: '#7fe0ff' },
       { name: 'X106', x: 775, z: 1775, c: '#9fd0ff' }, { name: 'Jamek', x: -1780, z: 989, c: '#ffd27f' }, { name: 'SAS', x: -1926, z: 1011, c: '#7fe08f' },
+      { name: 'ISTAC', x: -4185, z: -850, c: '#e8a07a' }, { name: 'Negara', x: -2265, z: 1750, c: '#7fc4ff' }, { name: 'Wilayah', x: -4575, z: -1583, c: '#7fc4ff' }, { name: 'Istana', x: -5339, z: -407, c: '#ffd25e' },
+      { name: 'Parlimen', x: -3600, z: 890, c: '#e6e6e0' }, { name: 'Tugu', x: -3103, z: 987, c: '#d0a060' }, { name: 'Muzium', x: -2703, z: 2221, c: '#d0a060' }, { name: 'Station', x: -2080, z: 2030, c: '#e6e6e0' }, { name: 'Budaya', x: -854, z: -1840, c: '#7fe0ff' }, { name: 'Thean Hou', x: -2670, z: 3980, c: '#ff8f6b' },
     ],
     labels: [
       { n: 'Petronas Towers', x: 0, z: 0 }, { n: 'Merdeka 118', x: -1225, z: 1800 }, { n: 'Masjid Jamek', x: -1780, z: 1000 },
       { n: 'Dataran Merdeka', x: -1850, z: 1250 }, { n: 'Bukit Bintang', x: -78, z: 1200 }, { n: 'KL Sentral', x: -2830, z: 2517 }, { n: 'Jalan Alor', x: -330, z: 1334 },
+      { n: 'ISTAC', x: -4185, z: -850 }, { n: 'Menara Maybank', x: -1366, z: 1158 }, { n: 'Planetarium Negara', x: -2462, z: 2028 }, { n: 'Berjaya Times Square', x: -147, z: 1700 }, { n: 'Masjid Negara', x: -2265, z: 1750 }, { n: 'Masjid Wilayah', x: -4575, z: -1583 }, { n: 'Istana Negara', x: -5339, z: -407 }, { n: 'Parlimen', x: -3600, z: 890 }, { n: 'Tugu Negara', x: -3103, z: 987 },
+      { n: 'Muzium Negara', x: -2703, z: 2221 }, { n: 'KL Railway Station', x: -2080, z: 2030 }, { n: 'Istana Budaya', x: -854, z: -1840 }, { n: 'Thean Hou Temple', x: -2670, z: 3980 },
     ],
     // where pedestrians gather: radius, weight, and how much busier at night
     crowds: [{ x: -78, z: 1214, r: 260, w: 3.0 }, { x: -330, z: 1334, r: 220, w: 3.5, night: 1.8 }, { x: -2830, z: 2517, r: 260, w: 2.4 }, { x: -1735, z: 1035, r: 220, w: 2.2 }, { x: -1700, z: 1500, r: 260, w: 2.5 }, { x: -120, z: 120, r: 260, w: 2.0 }],
