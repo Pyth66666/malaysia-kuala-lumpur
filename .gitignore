@@ -10,3 +10,5 @@ data/*.tif
 data/banting_scene_meta.json
 data/banting_extra.json
 data/*_msft.json
+!data/penang_city.bin
+data/penang_scene_meta.json

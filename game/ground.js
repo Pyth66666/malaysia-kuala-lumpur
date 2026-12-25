@@ -12,7 +12,7 @@ export class GroundLayer {
   constructor(game){ this.g = game; this.kl = game.kl; this.group = new THREE.Group(); this.group.name = 'GroundLayer'; this.group.userData.noDrape = true; this.kl.scene.add(this.group); this.stats = {}; }
   dispose(){ for (const m of [...this.group.children]){ this.group.remove(m); m.geometry?.dispose(); m.material?.dispose?.(); } }
   build(){
-    const t0 = performance.now(), kl = this.kl, gnd = kl.groundAt, low = (this.g.state.s.settings.quality === 'low');
+    const t0 = performance.now(), kl = this.kl, gnd = kl.groundAt, low = (this.g.quality === 'low');
     // ---------- road furniture from the road data
     const ways = this.g.roadsForMap.filter(w => !w.t && SW[w.h] !== undefined && (w.w || 6) >= 5 && (w.p.length >= 4) && Math.max(...(w.y ?? [0])) < 0.6 && w.h !== 'service');
     // junctions: vertices shared by 3+ distinct neighbours, over ALL drivable ways (so service roads cut pavements too)

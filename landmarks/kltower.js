@@ -1,186 +1,68 @@
-// Menara Kuala Lumpur (KL Tower), 1995. 421 m to the antenna tip, on Bukit Nanas.
-// Dimensions: observation deck 276 m, revolving restaurant 282 m, Sky Deck 300 m, roof 335 m,
-// head 7 storeys and ~45 m across (OSM building:part rings 546501414/5: Ø 46 m and Ø 36 m),
-// shaft Ø ~14 m (OSM 546282150), base building 9 m tall, Ø ~62 m (OSM 589740576).
-// Position: OSM node "Menara Kuala Lumpur" (-882.5, 546.4) m from the KLCC origin.
+// Menara Kuala Lumpur (KL Tower), 1996. 421 m to the antenna tip, on Bukit Nanas. Same model as the documentary film
+// (../menarakl-doc/film/tower.js, a separate project), shaped after photographs: fluted shaft, golden petal bowl, four white rings,
+// stepped drums, lattice mast. Here the Sky Deck at 300 m is an open terrace, because the page has a spot to stand on it.
+// Position: OSM node "Menara Kuala Lumpur" (-882.5, 546.4) m from the KLCC origin. +z faces south, y = 0 is the podium floor.
 import * as THREE from 'three';
-import { curtainWall, noiseTex } from './facade.js';
-import { prism, cap, lathe, circle, strut, ledge } from './geom.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { LITE } from '../render/util.js';
 
 export const KLTOWER = { pos: [-883.3, 546.5], obsDeck: 276, restaurant: 282, skyDeck: 300, roof: 335, tip: 421, baseR: 31 };
+const HEAD0 = 252, ROOF = KLTOWER.roof, TIP = KLTOWER.tip, PK = LITE ? 5 : 8;
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, k) => a + (b - a) * k, ss = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const T2 = Math.PI * 2;
+const paint = (g, c) => { g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (!['position', 'normal'].includes(k)) g.deleteAttribute(k); const C = new THREE.Color(c), a = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) a.set([C.r, C.g, C.b], i); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+const lathe = (pts, c, n = 96) => paint(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n), c);
+const beam = (a, b, r, c, n = 5) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r, r, d.length(), n); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); return paint(g, c); };
+const torus = (r, t, y, c) => { const g = new THREE.TorusGeometry(r, t, 8, 96); g.rotateX(Math.PI / 2); g.translate(0, y, 0); return paint(g, c); };
+const shaftR = y => 6.8 + 3.4 * Math.exp(-y / 70) + 2 * Math.exp(-y / 9);
+const RINGS = [[272.5, 19.2], [279, 21.9], [285.5, 23.1], [292, 22.6]];
+const bowlR = y => { const k = clamp((y - HEAD0) / 17); return 7.2 + 10.7 * Math.pow(k, .74); };
 
-function physical(tx, opts = {}){
-  return new THREE.MeshPhysicalMaterial({
-    map: tx.map, roughnessMap: tx.ormMap, metalnessMap: tx.ormMap, normalMap: tx.normalMap,
-    roughness: 1, metalness: 1, emissiveMap: tx.emissiveMap || null,
-    emissive: tx.emissiveMap ? 0xffffff : 0x000000, emissiveIntensity: 0, envMapIntensity: 1.1, ...opts,
-  });
+function shaft(){                                       // 32 flutes, cut as rounded grooves
+  const NA = LITE ? 128 : 256, NY = LITE ? 30 : 60, p = [], idx = [], F = 32; for (let j = 0; j <= NY; j++){ const y = HEAD0 * Math.pow(j / NY, 1.35), R = shaftR(y); for (let i = 0; i <= NA; i++){ const a = i / NA * T2, f = Math.abs(((i / NA * F) % 1) - .5) * 2, r = R * (1 - .035 * ss(.62, 1, f)); p.push(Math.cos(a) * r, y, Math.sin(a) * r); } }
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NA; i++){ const q = j * (NA + 1) + i; idx.push(q, q + NA + 1, q + 1, q + 1, q + NA + 1, q + NA + 2); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(idx); g.computeVertexNormals(); return paint(g, '#dedcd2');
 }
-const clean = g => {
-  g = g.index ? g.toNonIndexed() : g;
-  if (!g.getAttribute('normal')) g.computeVertexNormals();
-  if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2));
-  for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
-  return g;
-};
-// prism() maps v = y / tileH; shift the texture so a band that starts at y0 starts at a tile edge
-function alignTx(tx, y0){
-  const off = -((y0 / tx.tileH) % 1);
-  for (const k of ['map', 'ormMap', 'normalMap', 'emissiveMap']) if (tx[k]) tx[k].offset.y = off;
-  return tx;
+function petals(){                                      // raised pointed arches on the bowl, two rows
+  const o = [], N = 16; for (const [y0, y1, off, w] of [[HEAD0 + .3, HEAD0 + 11, 0, 1], [HEAD0 + 5, HEAD0 + 16.6, .5, 1]]) for (let i = 0; i < N; i++) for (const s of [-1, 1]){ let prev = null; for (let k = 0; k <= PK; k++){ const u = k / PK, y = mix(y0, y1, Math.pow(u, .8)), a = (i + off + s * .5 * w * (1 - Math.pow(u, 2.2))) / N * T2, r = bowlR(y) + .12, q = [Math.cos(a) * r, y, Math.sin(a) * r]; if (prev) o.push(beam(prev, q, .17, '#8c5a34', 4)); prev = q; } }
+  return o;
 }
-const merge = list => mergeGeometries(list.map(clean));
-
+function lattice(){                                     // square truss mast, 335 to 421
+  const o = [], w = y => mix(2.5, 1.15, clamp((y - ROOF) / 62)), H = [...Array(22)].map((_, i) => ROOF - 1 + i * 63 / 21), P = (y, i) => { const a = i * Math.PI / 2 + Math.PI / 4, r = w(y) * 1.414; return [Math.cos(a) * r, y, Math.sin(a) * r]; }, col = y => (y > 356 && y < 361) || (y > 374 && y < 380) ? '#b8402e' : '#cfd2d2';
+  for (let j = 0; j < H.length - 1; j++) for (let i = 0; i < 4; i++){ const c = col(H[j] + 1); o.push(beam(P(H[j], i), P(H[j + 1], i), .17, c), beam(P(H[j], i), P(H[j + 1], i + 1), .09, c, 4), beam(P(H[j + 1], i), P(H[j + 1], i + 1), .09, c, 4)); }
+  for (const y of [357, 376]) { const g = new THREE.BoxGeometry(6.2 - (y - 357) * .07, 1.1, 6.2 - (y - 357) * .07); g.translate(0, y, 0); o.push(paint(g, '#b8402e')); }
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 6; k++){ const a = i * Math.PI / 2, g = new THREE.BoxGeometry(1.0, 1.9, .28); g.translate(0, 382 + k * 2.3, 2.1); g.rotateY(a); o.push(paint(g, '#e6e6e0')); }
+  o.push(paint(new THREE.CylinderGeometry(1.35, 1.35, 13, 20).translate(0, 404, 0), '#e4e4de'), paint(new THREE.CylinderGeometry(.62, .8, 6, 14).translate(0, 413, 0), '#b8402e'), paint(new THREE.CylinderGeometry(.22, .34, 5, 8).translate(0, 418.5, 0), '#b8402e'));
+  return o;
+}
 export function buildKLTower(){
-  const K = KLTOWER;
-  const root = new THREE.Group(); root.name = 'MenaraKL';
-  root.position.set(K.pos[0], 0, K.pos[1]);
+  const G = new THREE.Group(); G.name = 'MenaraKL'; G.position.set(KLTOWER.pos[0], 0, KLTOWER.pos[1]);
+  const uNight = { value: 0 }, uHue = { value: new THREE.Color(.75, .3, .95) };          // floodlights: off by day, slowly changing colour at night
+  // vL = position on the tower itself, so the lighting does not depend on where the hill puts it
+  const mat = (key, o, emis = '') => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7, envMapIntensity: .8, side: THREE.DoubleSide, ...o });
+    m.onBeforeCompile = sh => { Object.assign(sh.uniforms, { uNight, uHue }); sh.vertexShader = 'varying vec3 vL;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvL = transformed;');
+      sh.fragmentShader = 'varying vec3 vL; uniform float uNight; uniform vec3 uHue;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + (key === 'shaft' ? 'diffuseColor.rgb *= 0.93 + 0.07 * step(0.04, fract(vL.y / 3.6)); diffuseColor.rgb *= 0.92 + 0.08 * smoothstep(0.0, 40.0, vL.y);' : '')).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + emis); };
+    m.customProgramCacheKey = () => 'klt-' + key; return m; };
+  const add = (list, m, par = G) => { const q = new THREE.Mesh(mergeGeometries(list), m); q.castShadow = q.receiveShadow = true; par.add(q); return q; };
+  add([shaft()], mat('shaft', { roughness: .62 }, 'totalEmissiveRadiance += diffuseColor.rgb * uNight * uHue * (0.16 + 0.55 * exp(-max(vL.y - 8.0, 0.0) / 60.0) + 0.42 * smoothstep(130.0, 246.0, vL.y));'));
+  add([lathe([...Array(17)].map((_, i) => { const y = HEAD0 + i / 16 * 17; return [bowlR(y), y]; }), '#b58670'), torus(7.5, .5, HEAD0 + .2, '#8c5a34'), ...petals()], mat('bowl', { roughness: .5 }, 'totalEmissiveRadiance += diffuseColor.rgb * uNight * vec3(1.0, 0.62, 0.22) * (0.75 + 2.2 * exp(-max(vL.y - 252.0, 0.0) / 5.0));'));
+  // dark recessed glazing behind the rings
+  add([lathe([[17.8, 268.6], [18.4, 270], [20.6, 276], [22, 283], [22, 290], [20.6, 295], [17.4, 298.6]], '#1d2529')], mat('glass', { roughness: .16, metalness: .55, envMapIntensity: 1.2 }, 'float az = atan(vL.z, vL.x) * 24.0 / 6.2832 * 3.0; float fl = floor(vL.y / 6.5); float lt = step(0.35, fract(sin(floor(az) * 12.9 + fl * 78.2) * 437.5)); totalEmissiveRadiance += vec3(1.0, 0.72, 0.38) * uNight * lt * 0.75 * smoothstep(0.08, 0.2, fract(az)) * step(268.5, vL.y);'));
+  // white ring beams with scalloped soffits and struts
+  { const o = []; for (const [y, r] of RINGS){ o.push(lathe([[r - 2.2, y - .5], [r + .55, y - .75], [r + .75, y + .1], [r + .55, y + .8], [r - 2.2, y + .55]], '#e9e8df', 120)); const N = 24; for (let i = 0; i < N; i++){ const a = i / N * T2, h = Math.PI / N * .62, pt = (b, rr, yy) => [Math.cos(b) * rr, yy, Math.sin(b) * rr], P = [pt(a - h, r + .35, y - .6), pt(a + h, r + .35, y - .6), pt(a + h * .55, r - .5, y - 2.6), pt(a - h * .55, r - .5, y - 2.6)], g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3].flatMap(k => P[k]), 3)); g.computeVertexNormals(); o.push(paint(g, '#e4deb8')); } }
+    for (let k = 0; k < 24; k++){ const a = (k + .5) / 24 * T2; for (let j = 0; j < 3; j++){ const [y0, r0] = RINGS[j], [y1, r1] = RINGS[j + 1]; o.push(beam([Math.cos(a) * r0, y0, Math.sin(a) * r0], [Math.cos(a) * r1, y1, Math.sin(a) * r1], .14, '#55585a', 4)); } }
+    add(o, mat('ring', { roughness: .55 }, 'totalEmissiveRadiance += diffuseColor.rgb * uNight * uHue * 0.62;')); }
+  { const o = []; for (const [y, r] of RINGS) for (let i = 0; i < 24; i++){ const a = i / 24 * T2, g = new THREE.SphereGeometry(.2, 6, 5); g.translate(Math.cos(a) * (r + .3), y - 1.3, Math.sin(a) * (r + .3)); o.push(paint(g, '#fff')); } add(o, mat('lamp', {}, 'totalEmissiveRadiance += vec3(1.0, 0.95, 0.8) * uNight * 5.0;')); }
+  // roof, sky deck, stepped drums and dishes
+  { const o = [lathe([[17.4, 298.6], [22.4, 298], [22.2, 299], [16, 299.5], [12.5, 299.7], [12.5, 300], [9.4, 300], [9.4, 316], [8.8, 316.6], [7.2, 317], [6.9, 324], [6.2, 324.6], [5, 325], [4.6, 334], [4.9, 334.2], [4.9, 335], [.1, 335.2]], '#8f938e')]; for (const [y, r] of [[310, 9.6], [316, 9.6], [324, 7.1]]) o.push(torus(r, .22, y, '#d9dad4')); for (let i = 0; i < 22; i++){ const a = i * 2.39, r = i % 2 ? 9.2 : 6.9, y = i % 2 ? 312 + (i % 3) : 319 + (i % 3), g = new THREE.SphereGeometry(.95, 10, 6, 0, T2, 0, 1.15); g.rotateZ(-Math.PI / 2); g.translate(r + .4, y, 0); g.rotateY(-a); o.push(paint(g, '#e8e8e2')); }
+    for (let i = 0; i < 48; i++){ const a = i / 48 * T2, x = Math.cos(a) * 12.4, z = Math.sin(a) * 12.4; o.push(beam([x, 300, z], [x, 301.3, z], .05, '#d9dad4', 4)); } o.push(torus(12.4, .06, 301.3, '#d9dad4'));
+    add(o, mat('roof', { roughness: .6 }, 'totalEmissiveRadiance += diffuseColor.rgb * uNight * uHue * 0.5;')); }
+  const mast = new THREE.Group(); G.add(mast); add(lattice(), mat('mast', { roughness: .5, metalness: .25 }, 'totalEmissiveRadiance += diffuseColor.rgb * uNight * vec3(0.8, 0.85, 1.0) * 0.55;'), mast);
+  const bc = new THREE.Mesh(mergeGeometries([[0, TIP, 0], [3.2, 376, 3.2], [-3.2, 376, -3.2], [3.2, 357, -3.2], [-3.2, 357, 3.2]].map(p => new THREE.SphereGeometry(p[1] === TIP ? .7 : .5, 8, 6).translate(...p))), new THREE.MeshBasicMaterial({ color: 0xff3a24, toneMapped: false })); mast.add(bc);
+  // podium: round base building with an arched entrance on the south side
+  { const pm = mat('pod', { roughness: .7 }, 'float a2 = atan(vL.z, vL.x) * 30.0 / 3.14159; float w2 = step(1.0, vL.y) * step(vL.y, 5.6) * smoothstep(0.08, 0.14, fract(a2)); totalEmissiveRadiance += vec3(1.0, 0.7, 0.36) * uNight * 0.8 * w2 * step(29.9, length(vL.xz));');  const o = [lathe([[30, -1], [30, 5.8], [31.2, 6], [31.2, 8.6], [30.6, 9], [12, 9.8], [11, 9.8]], '#d8cdb9', 120), lathe([[30.05, .8], [30.05, 5.5]], '#46606a', 120)]; for (let i = 0; i < 40; i++){ const a = i / 40 * T2; o.push(paint(new THREE.CylinderGeometry(.36, .42, 6.2, 8).translate(Math.cos(a) * 31, 3, Math.sin(a) * 31), '#e8dfcc')); } o.push(paint(new THREE.BoxGeometry(15, 12.5, 5).translate(0, 6.1, 32), '#e2d8c4')); const sh = new THREE.Shape(); sh.moveTo(-4, 0); sh.lineTo(-4, 5.4); sh.quadraticCurveTo(-3.6, 8.2, 0, 10); sh.quadraticCurveTo(3.6, 8.2, 4, 5.4); sh.lineTo(4, 0); o.push(paint(new THREE.ShapeGeometry(sh).translate(0, 0, 34.56), '#20323c')); add(o, pm); }
 
-  // --- materials -----------------------------------------------------------------------------
-  const concreteRough = noiseTex({ size: 256, base: '#9a9a9a', vary: 0.35, specks: 9000, seed: 31 });
-  concreteRough.colorSpace = THREE.NoColorSpace;
-  const concrete = new THREE.MeshPhysicalMaterial({ color: 0xe9ebe8, roughness: 0.62, metalness: 0.0, roughnessMap: concreteRough,
-    map: noiseTex({ size: 256, base: '#e4e5e1', vary: 0.05, specks: 6000, seed: 32 }), emissive: 0xd8e4ff, emissiveIntensity: 0 });
-  const ribMat = new THREE.MeshPhysicalMaterial({ color: 0xf4f4f0, roughness: 0.45, metalness: 0.1, emissive: 0xffffff, emissiveIntensity: 0 });
-  const steel = new THREE.MeshPhysicalMaterial({ color: 0xc9cdd2, roughness: 0.35, metalness: 1, envMapIntensity: 1.3, emissive: 0xffffff, emissiveIntensity: 0 });
-  const redWhite = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.3 });
-  const obsTx = curtainWall({ tileW: 2.4, floorH: 8, floors: 1, px: 48, mullion: 1.2, mullionW: 0.09,
-    bands: [{ h: 0.8, kind: 'steel' }, { h: 6.6, kind: 'glass', metal: 60 }, { h: 0.6, kind: 'steel' }],
-    glass: '#294a63', glassVar: 0.12, steel: '#e6e8ea', litChance: 1, warm: [255, 222, 170], seed: 41 });
-  alignTx(obsTx, 273);
-  const obsMat = physical(obsTx, { envMapIntensity: 1.4 });
-  const restTx = curtainWall({ tileW: 3, floorH: 7, floors: 1, px: 48, mullion: 1.5, mullionW: 0.08,
-    bands: [{ h: 0.9, kind: 'steel' }, { h: 5.4, kind: 'glass', metal: 70 }, { h: 0.7, kind: 'steel' }],
-    glass: '#1f3d57', glassVar: 0.15, steel: '#e9ebed', litChance: 1, warm: [255, 200, 140], seed: 42 });
-  alignTx(restTx, 283);
-  const restMat = physical(restTx, { envMapIntensity: 1.4 });
-  const baseTx = curtainWall({ tileW: 6, floorH: 9, floors: 1, px: 32, mullion: 2, mullionW: 0.12,
-    bands: [{ h: 0.6, kind: 'dark' }, { h: 5.2, kind: 'glass' }, { h: 3.2, kind: 'steel', rough: 170, metal: 0 }],
-    glass: '#3b6d86', steel: '#ece7dc', litChance: 1, warm: [255, 230, 190], seed: 43 });
-  const baseMat = physical(baseTx);
-  const beacon = new THREE.MeshBasicMaterial({ color: 0xff2a1a });
-
-  // --- base building: round 9 m podium with a cream parapet and glazed ground floor -------------
-  const base = circle(K.baseR, 64);
-  root.add(new THREE.Mesh(prism(base, 0, 9, { tileW: 6, tileH: 9, smoothDeg: 40 }), baseMat));
-  const roof = new THREE.Mesh(merge([ledge(base, circle(9.5, 64), 9)]), new THREE.MeshStandardMaterial({ color: 0x8f9a8e, roughness: 0.9 }));
-  root.add(roof);
-  // entrance: Islamic pointed arch portal with a small blue glass dome (faces the drive-up, south)
-  const portal = [];
-  portal.push(new THREE.BoxGeometry(14, 13, 4).translate(0, 6.5, K.baseR + 1.2));
-  const dome = lathe([[4.2, 0], [4.3, 1.5], [3.8, 3.4], [2.4, 5], [0.5, 6], [0.01, 6.3]], 28); dome.translate(0, 13, K.baseR + 1.2);
-  root.add(new THREE.Mesh(merge(portal), concrete));
-  root.add(new THREE.Mesh(dome, new THREE.MeshPhysicalMaterial({ color: 0x2f6fa8, roughness: 0.15, metalness: 0.4, envMapIntensity: 1.4 })));
-  const archTx = new THREE.Mesh(new THREE.PlaneGeometry(8, 10), new THREE.MeshStandardMaterial({ color: 0x1a2a38, roughness: 0.2, metalness: 0.5, emissive: 0xffd8a0, emissiveIntensity: 0 }));
-  archTx.position.set(0, 5, K.baseR + 3.25); root.add(archTx);
-
-  // --- shaft: tapering concrete, Ø 16 m at the base -> Ø 12 m under the head, with the lift spine --
-  const shaft = [];
-  shaft.push(prism(circle(8.2, 48), 9, 30, { tileW: 4, tileH: 4, smoothDeg: 40, taperTo: 0.92 }));
-  shaft.push(prism(circle(7.55, 48), 30, 252, { tileW: 4, tileH: 4, smoothDeg: 40, taperTo: 0.8 }));
-  // flared foot where the shaft meets the podium roof
-  shaft.push(lathe([[11, 9], [9.4, 11], [8.6, 14], [8.2, 18]], 48));
-  const shaftMesh = new THREE.Mesh(merge(shaft), concrete); shaftMesh.castShadow = true; root.add(shaftMesh);
-  // four vertical ribs (the structural pilasters seen as light lines up the shaft)
-  const ribs = [];
-  for (let i = 0; i < 4; i++){
-    const a = i * Math.PI / 2 + Math.PI / 4;
-    ribs.push(strut([Math.cos(a) * 8.15, 12, Math.sin(a) * 8.15], [Math.cos(a) * 6.1, 252, Math.sin(a) * 6.1], 0.55, 0.45, 8));
-  }
-  root.add(new THREE.Mesh(merge(ribs), ribMat));
-
-  // --- the head ------------------------------------------------------------------------------
-  // under-bowl: concrete bell from the shaft out to the observation floor, with 24 radial ribs
-  const bowlProfile = [[6.05, 252], [6.4, 256], [8.5, 260], [11.6, 264], [14.8, 267.5], [17.6, 270.5], [19.6, 273]];
-  const bowl = lathe(bowlProfile, 64);
-  const bowlMesh = new THREE.Mesh(bowl, concrete); bowlMesh.castShadow = true; root.add(bowlMesh);
-  const hrib = [];
-  for (let i = 0; i < 24; i++){
-    const a = i / 24 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-    for (let k = 0; k < bowlProfile.length - 1; k++){
-      const [r0, y0] = bowlProfile[k], [r1, y1] = bowlProfile[k + 1];
-      hrib.push(strut([c * (r0 + 0.25), y0, s * (r0 + 0.25)], [c * (r1 + 0.25), y1, s * (r1 + 0.25)], 0.32, 0.32, 6));
-    }
-  }
-  const head = [];
-  // observation deck glass (273-281), slab, restaurant glass (283-290, the widest ring), top slab
-  root.add(new THREE.Mesh(prism(circle(20.2, 72), 273, 281, { tileW: 2.4, tileH: 8, smoothDeg: 40, taperTo: 1.03 }), obsMat));
-  head.push(prism(circle(22.6, 72), 281, 283, { tileW: 4, tileH: 4, smoothDeg: 40 }));
-  head.push(cap(circle(22.6, 72), 281, false)); head.push(ledge(circle(22.6, 72), circle(20.8, 72), 283));
-  head.push(ledge(circle(20.2, 72), circle(19.6, 72), 273));
-  root.add(new THREE.Mesh(prism(circle(21.4, 72), 283, 290, { tileW: 3, tileH: 7, smoothDeg: 40, taperTo: 1.04 }), restMat));
-  head.push(prism(circle(23.2, 72), 290, 292, { tileW: 4, tileH: 4, smoothDeg: 40 }));
-  head.push(cap(circle(23.2, 72), 290, false));
-  // upper roof: a shallow dome stepping in to the Sky Deck (open-air ring at 300 m)
-  head.push(lathe([[23.2, 292], [22, 294.2], [19.4, 296.4], [16, 298.3], [12.6, 299.6], [12.6, 300]], 72));
-  head.push(ledge(circle(12.6, 64), circle(9.2, 64), 300));
-  // Sky Deck glass balustrade posts
-  for (let i = 0; i < 48; i++){ const a = i / 48 * Math.PI * 2; head.push(strut([Math.cos(a) * 12.4, 300, Math.sin(a) * 12.4], [Math.cos(a) * 12.4, 301.3, Math.sin(a) * 12.4], 0.06, 0.06, 4)); }
-  head.push(prism(circle(12.45, 64), 301.2, 301.4, { tileW: 4, tileH: 4, smoothDeg: 40 }));
-  const balustrade = new THREE.Mesh(prism(circle(12.4, 64), 300, 301.2, { tileW: 4, tileH: 4, smoothDeg: 40 }),
-    new THREE.MeshPhysicalMaterial({ color: 0xcfe6f0, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
-  root.add(balustrade);
-  // crown: three stacked drums tapering to the roof at 335 m (plant rooms + the mast foot)
-  head.push(prism(circle(9.2, 48), 300, 309, { tileW: 4, tileH: 4, smoothDeg: 40, taperTo: 0.86 }));
-  head.push(ledge(circle(9.2 * 0.86, 48), circle(6.4, 48), 309));
-  head.push(prism(circle(6.4, 40), 309, 322, { tileW: 4, tileH: 4, smoothDeg: 40, taperTo: 0.8 }));
-  head.push(ledge(circle(6.4 * 0.8, 40), circle(4, 40), 322));
-  head.push(prism(circle(4, 32), 322, K.roof, { tileW: 4, tileH: 4, smoothDeg: 40, taperTo: 0.85 }));
-  const headMesh = new THREE.Mesh(merge(head), ribMat); headMesh.castShadow = true; root.add(headMesh);
-  root.add(new THREE.Mesh(merge(hrib), ribMat));
-  // the coloured light ring under the bowl (KL Tower's night show)
-  const glow = new THREE.Mesh(prism(circle(19.9, 72), 271.8, 272.9, { tileW: 4, tileH: 4, smoothDeg: 40 }),
-    new THREE.MeshBasicMaterial({ color: 0x000000 }));
-  root.add(glow);
-
-  // --- antenna mast 335 -> 421 m: stepped steel tube with platform rings, red-white top -------------
-  const mast = [];
-  mast.push(strut([0, K.roof, 0], [0, 362, 0], 3.1, 2.4, 20));
-  mast.push(strut([0, 362, 0], [0, 392, 0], 1.6, 1.15, 16));
-  mast.push(strut([0, 392, 0], [0, 410, 0], 0.75, 0.5, 12));
-  for (const [y, r] of [[342, 4.2], [352, 3.8], [362, 3.3], [376, 2.2], [392, 1.9]]){
-    const t = new THREE.TorusGeometry(r, 0.22, 6, 28); t.rotateX(Math.PI / 2); t.translate(0, y, 0); mast.push(t);
-    mast.push(cap(circle(r, 28), y - 0.05, true));
-  }
-  const mastMesh = new THREE.Mesh(merge(mast), steel); mastMesh.castShadow = true; root.add(mastMesh);
-  // top 11 m painted in aviation red/white bands
-  const bands = [];
-  for (let i = 0; i < 4; i++){
-    const y0 = 410 + i * 2.75;
-    bands.push({ g: strut([0, y0, 0], [0, y0 + 2.75, 0], 0.5 - i * 0.08, 0.42 - i * 0.08, 10), red: i % 2 === 0 });
-  }
-  root.add(new THREE.Mesh(merge(bands.filter(b => b.red).map(b => b.g)), new THREE.MeshPhysicalMaterial({ color: 0xd8261c, roughness: 0.5 })));
-  root.add(new THREE.Mesh(merge(bands.filter(b => !b.red).map(b => b.g)), redWhite));
-  const lights = [];
-  for (const y of [K.tip, 392.4, 362.4, K.roof + 0.5]){
-    const n = y === K.tip ? 1 : 4;
-    for (let i = 0; i < n; i++){
-      const a = i / n * Math.PI * 2, r = y === K.tip ? 0 : (y > 390 ? 1.9 : y > 360 ? 3.3 : 4.1);
-      const s = new THREE.SphereGeometry(y === K.tip ? 0.7 : 0.45, 10, 8); s.translate(Math.cos(a) * r, y, Math.sin(a) * r); lights.push(s);
-    }
-  }
-  const beacons = new THREE.Mesh(merge(lights), beacon); root.add(beacons);
-
-  // --- night + animation -----------------------------------------------------------------------
-  let night = false;
-  function setNight(on){
-    night = on;
-    obsMat.emissiveIntensity = on ? 1.1 : 0;
-    restMat.emissiveIntensity = on ? 1.25 : 0;
-    baseMat.emissiveIntensity = on ? 0.9 : 0;
-    archTx.material.emissiveIntensity = on ? 0.8 : 0;
-    concrete.emissiveIntensity = on ? 0.16 : 0;    // floodlit shaft
-    ribMat.emissiveIntensity = on ? 0.1 : 0;
-    steel.emissiveIntensity = on ? 0.12 : 0;
-    obsMat.envMapIntensity = restMat.envMapIntensity = on ? 0.5 : 1.4;
-    if (!on) glow.material.color.set(0x8a8f96);
-  }
-  const col = new THREE.Color();
-  function update(t){
-    beacons.visible = (t % 1.6) < 0.9;               // aviation lights pulse
-    if (night){ col.setHSL((t * 0.03) % 1, 0.85, 0.55); glow.material.color.copy(col); ribMat.emissive.copy(col).lerp(new THREE.Color(1, 1, 1), 0.55); }
-  }
-  setNight(false);
-  return { group: root, setNight, update };
+  const setNight = on => { uNight.value = on ? 1 : 0; };
+  const update = t => { bc.visible = (t % 1.6) < .9; if (uNight.value) uHue.value.setHSL((t * .02 + .78) % 1, .8, .62); };      // aviation lights pulse, the show changes colour
+  return { group: G, setNight, update };
 }

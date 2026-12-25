@@ -305,7 +305,7 @@ if FLAT:
         from shapely.ops import split
         big = EDGE.buffer(6000, join_style='mitre')
         cut = split(big, __import__('shapely').line_merge(unary_union([LineString(c) for c in COAST if c[0] != c[-1]]))); sea = next(p for p in cut.geoms if p.contains(Point(CITY['sea'][0], -CITY['sea'][1])))
-        sea = sea.difference(unary_union([Polygon(c) for c in COAST if c[0] == c[-1] and len(c) > 3])); SEA = [[round(x), round(-y)] for x, y in Polygon(sea.exterior).simplify(25).exterior.coords]; WATER.append(sea.intersection(OUT)); print('sea', round(sea.area / 1e6), 'km2')
+        sea = sea.difference(unary_union([Polygon(c) for c in COAST if c[0] == c[-1] and len(c) > 3 and math.hypot(sum(p[0] for p in c) / len(c), sum(p[1] for p in c) / len(c)) > getattr(fix, 'ISLETS', 0)])); SEA = [[round(x), round(-y)] for x, y in Polygon(sea.exterior).simplify(25).exterior.coords]; WATER.append(sea.intersection(OUT)); print('sea', round(sea.area / 1e6), 'km2')
     lay(__import__('shapely').affinity.scale(unary_union(WATER).simplify(.6), 1, -1, origin=(0, 0)), 'water', -.6)
 if os.path.exists(data('_extra.json')):               # outlines OSM does not have (tools/make_footprints.py)
     for b in json.load(open(data('_extra.json')))['b']:

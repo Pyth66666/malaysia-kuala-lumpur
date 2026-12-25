@@ -146,6 +146,13 @@ for axis in (0, 1):
     sm = sum(k[i] * np.take(p, range(i, i + sm.shape[axis]), axis=axis) for i in range(5))
 ground = sm
 
+# level building platforms: the DEM sees tree tops and roofs, but these landmarks stand on graded sites
+for (px, pz, ang, x0, x1, z0, z1, *lift) in CITY.get('pads', []):      # box in a frame turned by ang around px, pz
+    c, sn = math.cos(ang), math.sin(ang); U = (X - px) * c + (Z - pz) * sn; V = -(X - px) * sn + (Z - pz) * c
+    out_d = np.hypot(np.maximum(np.maximum(x0 - U, U - x1), 0), np.maximum(np.maximum(z0 - V, V - z1), 0))
+    lvl = float(np.median(ground[out_d == 0])) + (lift[0] if lift else 0); t = np.clip((out_d - 12) / 45, 0, 1); t = t * t * (3 - 2 * t)
+    print(f'  platform at {px:.0f},{pz:.0f}: {lvl:.1f} m ASL'); ground = lvl * (1 - t) + ground * t
+
 def at(x, z):
     i = (x - minX) / STEP; j = (z - minZ) / STEP
     i0, j0 = int(i), int(j); fi, fj = i - i0, j - j0

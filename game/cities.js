@@ -1,6 +1,6 @@
 // The cities the site can show. Pick one with ?city=banting; Kuala Lumpur is the default. Everything that differs between
 // cities lives here and in landmarks/<id>.js. Positions are metres from that city's origin, x east, z south.
-// No DOM and no three.js in here: the game logic also runs in Node.
+// No DOM and no three.js in here: the route test also runs in Node.
 const spot = (name, x, z, tx, tz, y = 1.7) => ({ name, x, y, z, tx, tz, walk: y < 10 });
 
 export const CITIES = {
@@ -24,12 +24,12 @@ export const CITIES = {
     ],
     // where pedestrians gather: radius, weight, and how much busier at night
     crowds: [{ x: -78, z: 1214, r: 260, w: 3.0 }, { x: -330, z: 1334, r: 220, w: 3.5, night: 1.8 }, { x: -2830, z: 2517, r: 260, w: 2.4 }, { x: -1735, z: 1035, r: 220, w: 2.2 }, { x: -1700, z: 1500, r: 260, w: 2.5 }, { x: -120, z: 120, r: 260, w: 2.0 }],
-    jobs: {},                                                                                      // the jobs are written for KL
-    trips: null,
+    // entrances with their own canopy (game/sites.js)
+    fronts: { taxi: { x: -2829.7, z: 2517.0, osmId: 'n902314937' }, hospital: { x: -854.9, z: 1286.5, osmId: 'w24581947' } },
   },
   banting: {
     id: 'banting', name: 'Banting', group: 'Banting', file: 'banting', bytes: 1.74e6, note: 'Old town, Istana Bandar, Bukit Jugra',
-    flat: true, start: { x: 208, z: 3, yaw: 1.4 }, buses: [0xc8202b, 0xc8202b, 0xb81d28, 0xf2f0ea],        // the red buses of the bus station
+    flat: true, water: 0x7d6a49, start: { x: 208, z: 3, yaw: 1.4 }, buses: [0xc8202b, 0xc8202b, 0xb81d28, 0xf2f0ea],        // the red buses of the bus station
     spots: [
       spot('Town centre', 208, 3, 60, 44), { ...spot('Klinik Zahara & Rosly', -17, 291, -30, 293), group: 'Health', words: 'klinik clinic doktor doctor' }, { ...spot('Balai Polis Banting (IPD Kuala Langat)', -826, 954, -893, 930), group: 'Police & fire', words: 'police station balai polis ipd' }, { ...spot('Econsave Banting', 452, 241, 480, 234), group: 'Shops', words: 'supermarket pasaraya' }, spot('Jambatan Banting', 960, -92, 1160, -168), spot('Sky (view town)', 620, 900, -60, 60, 330),
       spot('Masjid At-Taqwa', -1072, 292, -1107, 354), spot('Bazar Banting', 150, 200, 117, 232), spot('Uptown Banting tents', 172, 196, 138, 166),
@@ -56,16 +56,23 @@ export const CITIES = {
       { n: 'Istana Bandar', x: -6799, z: -5124, y: 20 }, { n: 'Masjid Diraja Sultan Alaeddin', x: -6901, z: -5493, y: 28 }, { n: 'Rumah Api Jugra', x: -9370, z: -2451, y: 32 }, { n: 'Bukit Jugra (224 m)', x: -8567, z: -3159, y: 26 }, { n: 'SMK Banting', x: 3040, z: -800, y: 20 }, { n: 'SK Sri Langat', x: -855, z: 420, y: 14 }, { n: 'Rumah Sidek', x: -1184, z: 1642, y: 10 }, { n: 'Monumen Badminton', x: -1125, z: 1666, y: 7 },
     ],
     crowds: [{ x: 60, z: 60, r: 280, w: 2.4 }, { x: 130, z: 190, r: 160, w: 3.0, night: 1.6 }, { x: 44, z: 262, r: 120, w: 2.6 }, { x: -1100, z: 330, r: 130, w: 1.8 }, { x: -785, z: 1165, r: 130, w: 2.0, night: 1.4 }],
-    // outline: the wall the job door goes on, here the front of the hospital's main block
-    jobs: { driver: { name: 'Hentian Banting', x: 80, z: 258, osmId: null }, doctor: { name: 'Hospital Banting', x: -886, z: 1114, osmId: null, outline: [[-896.1, 1123.5], [-907.5, 1119.1], [-901.3, 1103.3], [-917.6, 1097]] }, test: { name: 'Town centre test booth', x: 208, z: 3, osmId: null } },
-    trips: [{ name: 'Masjid At-Taqwa', x: -1100, z: 290 }, { name: 'Hospital Banting', x: -870, z: 1130 }, { name: 'Dataran Banting', x: -760, z: 1075 }, { name: 'Stadium Jugra', x: 2110, z: -600 }, { name: 'Econsave', x: 530, z: 260 }],
+    // outline: the wall the canopy goes on, here the front of the hospital's main block
+    fronts: { taxi: { x: 80, z: 258 }, hospital: { x: -886, z: 1114, outline: [[-896.1, 1123.5], [-907.5, 1119.1], [-901.3, 1103.3], [-917.6, 1097]] } },
+  },
+  penang: {
+    id: 'penang', name: 'Penang Bridge', group: 'Penang', file: 'penang_bridge', bytes: 7.2e5, note: 'Jambatan Pulau Pinang, Gelugor, Perai',
+    flat: true, water: 0x4f6b66, shore: 0x8d8576, start: { x: -140, z: -27, yaw: -1.35, deck: true }, buses: [0x1f4fa3, 0x1f4fa3, 0xf2f0ea, 0xd7263d],      // Rapid Penang blue
+    spots: [
+      { ...spot('On the bridge (main span)', -140, -27, 113, 13), deck: true }, spot('Bridge from the sea, north', 330, -300, 0, 0, 22), spot('Bridge from the sea, south', -420, 330, 0, 0, 14), spot('Under the main span', -60, 62, 40, -40, 5.5),
+      spot('Tower top', -190, -95, 60, 10, 112), { ...spot('On the bridge (viaduct)', -1700, -262, 0, 0), deck: true }, spot('Sky (whole bridge)', -900, 620, 150, 0, 260), spot('Sky (from Perai)', 5300, 500, 3000, 350, 170), spot('Sky (from Gelugor)', -3900, -900, -1500, -260, 190),
+    ],
+    blips: [{ name: 'Main span', x: 0, z: 0, c: '#ffd25e' }],
+    labels: [{ n: 'Jambatan Pulau Pinang', x: 0, z: 0, y: 112 }],
+    crowds: [], fronts: {},
   },
 };
 
 const wanted = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('city');
 export const CITY = Object.hasOwn(CITIES, wanted ?? '') ? CITIES[wanted] : CITIES.kl;
 // address of the same page showing another city, keeping switches such as ?lite=1
-export function cityUrl(id, href = location.href){ const u = new URL(href); id === 'kl' ? u.searchParams.delete('city') : u.searchParams.set('city', id); u.searchParams.delete('play'); return u.href; }
-// where the player wakes up: one place per city. KL keeps the original save field, so old saves still work.
-export const getSpawn = s => (CITY.id === 'kl' ? s.spawn : s.spawns?.[CITY.id]) ?? CITY.start;
-export const setSpawn = (s, p) => { if (CITY.id === 'kl') s.spawn = p; else (s.spawns ??= {})[CITY.id] = p; };
+export function cityUrl(id, href = location.href){ const u = new URL(href); id === 'kl' ? u.searchParams.delete('city') : u.searchParams.set('city', id); return u.href; }

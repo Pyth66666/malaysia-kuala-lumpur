@@ -1,4 +1,4 @@
-// Job-site buildings (pass B): landmark-quality dressing for the places where jobs happen, placed from real OSM footprints.
+// Dressed entrances and streets, placed from real OSM footprints (CITY.fronts in cities.js).
 //  * Hospital Tung Shin ER (blocks 558283258/60/65): emergency canopy, ambulance bay with a parked ambulance, red cross sign, lit doors.
 //  * Jalan Alor food street: stalls, plastic chairs and tables, red lanterns on strings, steam puffs (night-bright).
 //  * KL Sentral taxi bay: shelter roof, queue rails, taxi sign.
@@ -17,7 +17,7 @@ const labelTex = (txt, bg, fg, w = 512, h = 128, font = 'bold 54px system-ui') =
 const vMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
 
 export class Sites {
-  constructor(game){ this.g = game; this.kl = game.kl; this.group = new THREE.Group(); this.group.name = 'JobSites'; this.group.userData.noDrape = true; this.kl.scene.add(this.group); this.glow = []; this.steam = null; this.t = 0; this.stats = {}; }
+  constructor(game){ this.g = game; this.kl = game.kl; this.group = new THREE.Group(); this.group.name = 'Sites'; this.group.userData.noDrape = true; this.kl.scene.add(this.group); this.glow = []; this.steam = null; this.t = 0; this.stats = {}; }
   gnd(x, z){ return this.kl.groundAt(x, z); }
   build(){
     this.hospital(); this.alor(); this.sentral();
@@ -27,7 +27,7 @@ export class Sites {
   static dir(a, b){ const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1; return [dx / L, dz / L]; }
 
   hospital(){
-    const door = this.g.interact.doors.find(d => d.job.meta.id === 'doctor')?.door; if (!door) return; const M = new Mesher(), G = new Mesher(), y = this.gnd(door.x, door.z), nx = door.nx, nz = door.nz, tx = -nz, tz = nx, ry = Math.atan2(nx, nz);
+    const door = this.g.doors.hospital; if (!door) return; const M = new Mesher(), G = new Mesher(), y = this.gnd(door.x, door.z), nx = door.nx, nz = door.nz, tx = -nz, tz = nx, ry = Math.atan2(nx, nz);
     const at = (a, b, up) => [door.x + nx * a + tx * b, y + up, door.z + nz * a + tz * b];
     // canopy: flat roof on 4 posts over the entrance, red stripe, ambulance bay marking on the ground
     let p = at(3.2, 0, 3.6); M.box(p[0], p[1], p[2], 9, 0.35, 6.4, 0xe8ebee, ry); p = at(3.2, 0, 3.95); M.box(p[0], p[1], p[2], 9.1, 0.18, 6.5, 0xd32f2f, ry);
@@ -89,7 +89,7 @@ export class Sites {
   }
 
   sentral(){
-    const door = this.g.interact.doors.find(d => d.job.meta.id === 'driver')?.door; if (!door) return; const M = new Mesher(), y = this.gnd(door.x, door.z), nx = door.nx, nz = door.nz, tx = -nz, tz = nx, ry = Math.atan2(nx, nz), at = (a, b, up) => [door.x + nx * a + tx * b, y + up, door.z + nz * a + tz * b];
+    const door = this.g.doors.taxi; if (!door) return; const M = new Mesher(), y = this.gnd(door.x, door.z), nx = door.nx, nz = door.nz, tx = -nz, tz = nx, ry = Math.atan2(nx, nz), at = (a, b, up) => [door.x + nx * a + tx * b, y + up, door.z + nz * a + tz * b];
     let p = at(3, 0, 3.2); M.box(p[0], p[1], p[2], 10, 0.25, 4, 0x1f8a70, ry); for (const b of [-4.6, 4.6]) for (const a of [1.4, 4.6]){ p = at(a, b, 1.6); M.cyl(p[0], p[1], p[2], 0.1, 3.2, 0x4a5058, 6); }
     for (let i = -4; i <= 4; i++){ p = at(7.2, i * 1.1, 0.5); M.cyl(p[0], p[1], p[2], 0.04, 1.0, 0xb0b5ba, 5); } p = at(7.2, 0, 1.02); M.box(p[0], p[1], p[2], 9.0, 0.05, 0.05, 0xb0b5ba, ry);
     p = at(2.2, 0, 4.0); this.sign(door, p, 'TAKSI · KERETA', '#1f8a70', '#ffffff', 5.6, 0.9, ry); this.add(M, null, 'SentralBay');

@@ -75,10 +75,10 @@ export class Lod {
     this.g.kl.scene.updateMatrixWorld(true); console.log('[lod] chunked', this.sets.length, 'meshes,', this.sets.reduce((a, s) => a + s.tiles.length, 0), 'tiles,', tris, 'triangles');
   }
   update(px, pz, py = 0){
-    const q0 = this.g.state.s.settings.quality, reach = this.g.kl.governor?.reach ?? 1, up = (1 + Math.min(1.6, Math.max(0, py - 40) / 180)) * reach;
+    const q0 = this.g.quality, reach = this.g.kl.governor?.reach ?? 1, up = (1 + Math.min(1.6, Math.max(0, py - 40) / 180)) * reach;
     this.g.kl.foliage?.update(px, py, pz, { low: 70, medium: 120, high: 210 }[q0] ?? 120, ({ low: 700, medium: 1100, high: 2200 }[q0] ?? 1100) * up);
-    const qd = { low: 260, medium: 420, high: 700 }[this.g.state.s.settings.quality] ?? 420; for (const c of this.inst ?? []) c.update(px, pz, c.m === this.g.kl.lamps?.poolInst ? qd * (1 + (up - 1) * 4) : qd);     // lamp glow carries far when seen from the air
-    const jump = Math.hypot(px - (this.px ?? 1e9), pz - (this.pz ?? 1e9)) > 40; if ((this.tick++ & 7) !== 0 && !jump) return; this.px = px; this.pz = pz; /* at once after a teleport */ const q = this.g.state.s.settings.quality, F = (this.far[q] ?? 2200) * up;
+    const qd = { low: 260, medium: 420, high: 700 }[this.g.quality] ?? 420; for (const c of this.inst ?? []) c.update(px, pz, c.m === this.g.kl.lamps?.poolInst ? qd * (1 + (up - 1) * 4) : qd);     // lamp glow carries far when seen from the air
+    const jump = Math.hypot(px - (this.px ?? 1e9), pz - (this.pz ?? 1e9)) > 40; if ((this.tick++ & 7) !== 0 && !jump) return; this.px = px; this.pz = pz; /* at once after a teleport */ const q = this.g.quality, F = (this.far[q] ?? 2200) * up;
     for (const s of this.sets) for (const m of s.tiles){ const d = Math.hypot(m.userData.cx - px, m.userData.cz - pz) - m.userData.r; m.visible = d < F * s.farScale; }
   }
   stats(){ let vis = 0, all = 0, tri = 0; for (const s of this.sets) for (const m of s.tiles){ all++; if (m.visible){ vis++; tri += m.geometry.index.count / 3; } } return { tiles: all, visible: vis, visibleTris: tri }; }

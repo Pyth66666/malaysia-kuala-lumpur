@@ -12,6 +12,9 @@ const FIN = {
   metal: `vec3 N = normalize(cross(dFdx(vWP), dFdy(vWP))); vec2 T = normalize(vec2(-N.z, N.x) + 1e-5); float nr = 1.0 - smoothstep(20.0, 70.0, length(vViewPosition)); diffuseColor.rgb *= 1.0 - nr * 0.22 * smoothstep(0.7, 1.0, abs(fract(dot(vWP.xz, T) / 0.42) - 0.5) * 2.0); diffuseColor.rgb *= 0.86 + 0.24 * kn(vWP.xz / 4.3);`,
   // black algae streaks run down from every ledge, heavier low down
   plaster: `float a = vWP.x * 0.77 + vWP.z * 0.64, s = kn(vec2(a * 2.3, vWP.y * 0.22)) * kn(vec2(a * 7.1, vWP.y * 0.5 + 3.0)); diffuseColor.rgb *= 1.0 - STAIN * smoothstep(0.30, 0.62, s); diffuseColor.rgb *= 0.92 + 0.13 * kn(vec2(a, vWP.y) / 1.7);`,
+  // pierced screen of eight-pointed stars; far away the holes become a darker tone
+  screen: `vec3 N = normalize(cross(dFdx(vWP), dFdy(vWP))); vec2 T = normalize(vec2(-N.z, N.x) + 1e-5), q = abs(fract(vec2(dot(vWP.xz, T), vWP.y) / 1.05) - 0.5); float fr = smoothstep(25.0, 80.0, length(vViewPosition)); bool hole = max(q.x, q.y) < 0.27 || q.x + q.y < 0.38 || min(q.x, q.y) > 0.40;
+    if (hole && fr < 0.5) discard; diffuseColor.rgb *= 1.0 - (hole ? 0.62 : 0.0) * fr;`,
   dirt: `float a = kn(vWP.xz / 0.9), b = kn(vWP.xz / 0.17), c = kn(vWP.xz / 4.7); diffuseColor.rgb *= 0.62 + 0.42 * a + 0.26 * b; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.062, 0.022), 0.55 * smoothstep(0.62, 0.8, b) * smoothstep(0.35, 0.7, c));`,
   grass: `float a = kn(vWP.xz / 7.0), b = kn(vWP.xz / 1.3), f = 1.0 - smoothstep(8.0, 45.0, length(vViewPosition)), c = kn(vWP.xz / 0.07), d = kn(vWP.zx / 0.19); diffuseColor.rgb *= 0.74 + 0.30 * a + 0.16 * b; diffuseColor.rgb *= 1.0 + f * (0.55 * (c - 0.5) + 0.40 * (d - 0.5)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.25, 1.02, 0.75), 0.5 * kn(vWP.xz / 11.0));`,
   leaf: `float a = kn(vWP.xz * 5.0 + vWP.y * 3.0), b = kn(vWP.xy * 9.0 + vWP.z * 4.0); diffuseColor.rgb *= 0.42 + 0.7 * a * b + 0.35 * b;`,

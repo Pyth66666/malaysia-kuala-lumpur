@@ -1,6 +1,6 @@
 // Pedestrians (pass D): instanced low-poly people walking along real footways (the walk graph), with a walk cycle done in the
 // vertex shader (legs/arms swing from a per-instance phase), so thousands cost 2 draw calls. Density is higher near Bukit Bintang,
-// Jalan Alor (more at night), KL Sentral and the job sites. People near the player are re-spawned as the player moves.
+// Jalan Alor (more at night), KL Sentral and the dressed entrances. People are re-spawned around the camera as it moves.
 import * as THREE from 'three';
 import { RoadGraph } from './route.js';
 import { CITY } from './cities.js';
@@ -37,9 +37,9 @@ vCol = cid < 0.5 ? shirt : (cid < 1.5 ? pants : (cid < 2.5 ? skin : vec3(0.1, 0.
     this.mesh = new THREE.InstancedMesh(geo, mat, N); this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.userData.noDrape = true; this.mesh.castShadow = false; this.kl.scene.add(this.mesh); this.geo = geo;
     this.stats = { built: true }; return this;
   }
-  density(x, z, night){ let d = 0.25; for (const h of HOT){ const k = Math.hypot(x - h.x, z - h.z); if (k < h.r) d = Math.max(d, h.w * (1 - k / h.r * 0.6) * (night && h.night ? h.night : 1)); } for (const j of this.g.jobs ?? []){ const k = Math.hypot(x - j.meta.place.x, z - j.meta.place.z); if (k < 120) d = Math.max(d, 2.0); } return d; }
+  density(x, z, night){ let d = 0.25; for (const h of HOT){ const k = Math.hypot(x - h.x, z - h.z); if (k < h.r) d = Math.max(d, h.w * (1 - k / h.r * 0.6) * (night && h.night ? h.night : 1)); } for (const f of Object.values(this.g.doors)){ const k = Math.hypot(x - f.x, z - f.z); if (k < 120) d = Math.max(d, 2.0); } return d; }
   spawn(px, pz){
-    const night = !!this.kl.getState().night, q = this.g.state.s.settings.quality, N = COUNT[q] ?? 220, W = this.walk, R = Math.random, list = []; let tries = 0;
+    const night = !!this.kl.getState().night, q = this.g.quality, N = COUNT[q] ?? 220, W = this.walk, R = Math.random, list = []; let tries = 0;
     while (list.length < N && tries++ < N * 12){
       const a = R() * 6.283, d = 12 + Math.sqrt(R()) * 170, x = px + Math.cos(a) * d, z = pz + Math.sin(a) * d; if (R() > this.density(x, z, night) / 3.2) continue;
       const n = W.nearest(x, z, 60); if (n < 0) continue; const nd = W.nodes[n]; if (Math.hypot(nd.x - x, nd.z - z) > 40) continue;
