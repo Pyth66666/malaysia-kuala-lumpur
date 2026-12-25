@@ -2,17 +2,23 @@
 import * as THREE from 'three';
 import { canvas, lin } from '../render/util.js';
 
+const EU = new THREE.Euler(), PV = new THREE.Vector3(), tint = new Map(), shade = c => { let v = tint.get(c); if (!v) tint.set(c, v = lin(c)); return v; };
+const BOX = new THREE.BoxGeometry(1, 1, 1), cyls = new Map();      // shared shapes: a model is thousands of boxes and posts
 export const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
 // Collects coloured pieces into one mesh. `at(x, z, ry)` moves the working frame: local x right, y up, z to the front.
 export class Kit {
   constructor(){ this.p = []; this.n = []; this.c = []; this.f = new THREE.Matrix4(); }
   at(x, z, ry = 0, y = 0){ this.f.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(Y, ry), ONE); return this; }
-  add(geo, x, y, z, col, ry = 0, rx = 0, rz = 0){
-    const g = geo.index ? geo.toNonIndexed() : geo.clone(); M4.compose(new THREE.Vector3(x, y, z), Q.setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), ONE).premultiply(this.f); g.applyMatrix4(M4);
-    const p = g.getAttribute('position'), n = g.getAttribute('normal'), c = lin(col); for (let i = 0; i < p.count; i++){ this.p.push(p.getX(i), p.getY(i), p.getZ(i)); this.n.push(n.getX(i), n.getY(i), n.getZ(i)); this.c.push(...c); } return this;
+  add(geo, x, y, z, col, ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1){       // sx, sy, sz stretch the shape before it is turned (boxes only: normals are not corrected)
+    const e = M4.compose(PV.set(x, y, z), Q.setFromEuler(EU.set(rx, ry, rz, 'YXZ')), ONE).premultiply(this.f).elements, P = geo.attributes.position.array, N = geo.attributes.normal.array, I = geo.index?.array, n = I ? I.length : P.length / 3, [r, g, b] = shade(col), p = this.p, m = this.n, c = this.c;
+    for (let i = 0; i < n; i++){
+      const k = (I ? I[i] : i) * 3, a = P[k] * sx, u = P[k + 1] * sy, v = P[k + 2] * sz, h = N[k], q = N[k + 1], w = N[k + 2];
+      p.push(e[0] * a + e[4] * u + e[8] * v + e[12], e[1] * a + e[5] * u + e[9] * v + e[13], e[2] * a + e[6] * u + e[10] * v + e[14]);
+      m.push(e[0] * h + e[4] * q + e[8] * w, e[1] * h + e[5] * q + e[9] * w, e[2] * h + e[6] * q + e[10] * w); c.push(r, g, b);
+    } return this;
   }
-  box(x, y, z, w, h, d, col, ry, rx, rz){ return this.add(new THREE.BoxGeometry(w, h, d), x, y + h / 2, z, col, ry, rx, rz); }        // y = underside
-  cyl(x, y, z, r, h, col, r2 = r, seg = 14){ return this.add(new THREE.CylinderGeometry(r2, r, h, seg), x, y + h / 2, z, col); }
+  box(x, y, z, w, h, d, col, ry, rx, rz){ return this.add(BOX, x, y + h / 2, z, col, ry, rx, rz, w, h, d); }        // y = underside
+  cyl(x, y, z, r, h, col, r2 = r, seg = 14){ const key = r2 + '|' + r + '|' + h + '|' + seg; let g = cyls.get(key); if (!g){ if (cyls.size > 400) cyls.clear(); cyls.set(key, g = new THREE.CylinderGeometry(r2, r, h, seg)); } return this.add(g, x, y + h / 2, z, col); }
   mesh(name, o = {}){ const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
     const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, side: THREE.DoubleSide, ...o })); m.name = name; m.castShadow = m.receiveShadow = true; return m; }
 }

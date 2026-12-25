@@ -6,7 +6,7 @@ import { PADANG, SQUARE, TREES, FOUNTAIN } from './merdeka_data.js';
 import { rng } from './facade.js';
 import { lawnMaterial, pavingMaterial } from '../render/ground.js';
 import { polyCap, strut, lathe } from './geom.js';
-import { buildBsas } from './bsas.js';
+import { bsasSteps } from './bsas.js';
 
 export const MERDEKA = {
   clockTower: [-1926.0, 1011.0],                 // beside the 1894 foundation-stone plaque in OSM
@@ -40,11 +40,12 @@ function malaysiaFlag(){
 function nonIdx(list){ return list.map(g => { g = g.index ? g.toNonIndexed() : g; if (!g.getAttribute('normal')) g.computeVertexNormals(); if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2)); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; }); }
 const merge = list => mergeGeometries(nonIdx(list));
 
-export function buildMerdeka(){
+export function* merdekaSteps(){
   const M = MERDEKA;
   const root = new THREE.Group(); root.name = 'DataranMerdeka';
-  const bsas = buildBsas(); root.add(bsas.group);
+  const bsas = yield* bsasSteps(); yield; root.add(bsas.group);
 
+  yield;
   // ---- the padang: mown cricket field with stripes along its long axis ---------------------
   const stripeC = cnv(64, 64), sg = stripeC.getContext('2d'), R = rng(5);
   sg.fillStyle = '#4f8a3a'; sg.fillRect(0, 0, 64, 64); sg.fillStyle = '#5f9a45'; sg.fillRect(0, 0, 32, 64);
@@ -62,6 +63,7 @@ export function buildMerdeka(){
   pave.userData.followGround = true;
   pave.receiveShadow = true; root.add(pave);
 
+  yield;
   // ---- 95 m flagpole with the Jalur Gemilang ------------------------------------------------
   const [fx, fz] = M.flagpole, FH = M.flagpoleH;
   const poleMat = new THREE.MeshStandardMaterial({ color: 0xe9ecef, metalness: 0.7, roughness: 0.3, emissive: 0xffffff, emissiveIntensity: 0 });
@@ -75,6 +77,7 @@ export function buildMerdeka(){
   const flag = new THREE.Mesh(flagGeo, new THREE.MeshStandardMaterial({ map: malaysiaFlag(), side: THREE.DoubleSide, roughness: 0.8, emissive: 0xffffff, emissiveIntensity: 0, emissiveMap: null }));
   flag.position.set(fx + 0.2, FH - 0.4, fz); flag.rotation.y = -0.6; flag.castShadow = true; root.add(flag);
 
+  yield;
   // ---- Queen Victoria Fountain (1897), cast iron tiers -------------------------------------
   const ironMat = new THREE.MeshStandardMaterial({ color: 0x3f6f78, metalness: 0.5, roughness: 0.5 });
   const fnt = lathe([[0, 0], [3.4, 0], [3.4, 0.7], [3.0, 0.75], [0.6, 0.9], [0.5, 2.6], [1.9, 2.9], [2.0, 3.2], [0.4, 3.3], [0.3, 4.6], [1.0, 4.8], [1.05, 5.0], [0.25, 5.1], [0.2, 6.2], [0.45, 6.5], [0.05, 7.2]], 8);

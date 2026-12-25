@@ -67,10 +67,22 @@ export function conform(pos, grid, { col = null, keep = null, groundAt = null, t
 
 // Flat ground pieces must be wound upward: double-sided materials flip the light on triangles that face down.
 export function faceUp(g){
-  const p = g.getAttribute('position'), all = Object.values(g.attributes).filter(a => a !== g.attributes.normal);
-  for (let i = 0; i < p.count; i += 3){
-    if ((p.getZ(i + 1) - p.getZ(i)) * (p.getX(i + 2) - p.getX(i)) - (p.getX(i + 1) - p.getX(i)) * (p.getZ(i + 2) - p.getZ(i)) >= 0) continue;
-    for (const a of all){ const n = a.itemSize, A = a.array; for (let k = 0; k < n; k++){ const t = A[(i + 1) * n + k]; A[(i + 1) * n + k] = A[(i + 2) * n + k]; A[(i + 2) * n + k] = t; } }
+  const P = g.getAttribute('position').array, all = Object.entries(g.attributes).filter(([k]) => k !== 'normal').map(([, a]) => [a.array, a.itemSize]);
+  for (let i = 0, o = 0; o < P.length; i += 3, o += 9){
+    if ((P[o + 5] - P[o + 2]) * (P[o + 6] - P[o]) - (P[o + 3] - P[o]) * (P[o + 8] - P[o + 2]) >= 0) continue;
+    for (const [A, n] of all) for (let k = 0; k < n; k++){ const t = A[(i + 1) * n + k]; A[(i + 1) * n + k] = A[(i + 2) * n + k]; A[(i + 2) * n + k] = t; }
   }
-  g.computeVertexNormals(); return g;
+  return flatNormals(g);
 }
+// computeVertexNormals() for a plain list of triangles, several times faster
+export function flatNormals(g){
+  const P = g.getAttribute('position').array, N = new Float32Array(P.length);
+  for (let o = 0; o < P.length; o += 9){
+    const ax = P[o + 6] - P[o + 3], ay = P[o + 7] - P[o + 4], az = P[o + 8] - P[o + 5], bx = P[o] - P[o + 3], by = P[o + 1] - P[o + 4], bz = P[o + 2] - P[o + 5], x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, l = Math.sqrt(x * x + y * y + z * z) || 1;
+    N[o] = N[o + 3] = N[o + 6] = x / l; N[o + 1] = N[o + 4] = N[o + 7] = y / l; N[o + 2] = N[o + 5] = N[o + 8] = z / l;
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); return g;
+}
+// Long jobs are written as generators: finish() runs one at once, sliced() a few milliseconds at a time so the page stays usable.
+export function finish(job){ for (;;){ const r = job.next(); if (r.done) return r.value; } }
+export async function sliced(job, ms = 8){ for (;;){ const t = performance.now(); do { const r = job.next(); if (r.done) return r.value; } while (performance.now() - t < ms); await new Promise(r => setTimeout(r, 12)); } }

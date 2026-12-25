@@ -1,3 +1,12 @@
+# Update, 2026-12-26: faster first load, one city in the menu
+
+- **Banting and Penang are hidden** (`hidden: true` in `game/cities.js`). The City button disappears when only one city is offered. Their addresses (`?city=banting`, `?city=penang`) still open; delete `hidden` to offer them again.
+- **The page now loads `data/<city>_city.pk`**, not the `.bin` (kept for browsers without DecompressionStream). After `tools/pack_city.py` run `python tools/squeeze_city.py`.
+- **After adding or removing a module run `python tools/preload.py`**: it rewrites the list in `index.html` that fetches all modules at once.
+- **The city opens before it is finished.** `openCity()` shows it with the tiles round the visitor; far tiles, trees and kerbs follow in slices (`sliced()` in `render/util.js`). Landmarks come from `landmarkQueue()`, nearest first; phones build one only when it is in reach. A new landmark goes in the `later` list in `landmarks/kl.js`, or in `BUILD` in `landmarks/famous.js` with its place and reach.
+- `__kl.landmarksLeft()` counts the models not built yet.
+- `Kit.add` works on the arrays directly; its stretch arguments are for boxes only.
+
 # Update, 2026-12-25: KL Tower from the film
 
 `landmarks/kltower.js` is now the tower from the documentary (`../menarakl-doc/film/tower.js`, a separate project: do not edit it from here). It replaces the older model; that one is in git.

@@ -1,7 +1,7 @@
 // KL's rail lines at their real level (data/kl_rails.json): the monorail on its concrete beam, LRT and MRT viaducts, KTM
 // tracks on the ground. Tunnels are not drawn. Stations and trains ride at the height of the line.
 import * as THREE from 'three';
-import { canvas, canvasTex, faceUp, Grow } from './util.js';
+import { canvas, canvasTex, faceUp, Grow, flatNormals } from './util.js';
 
 const UP = { monorail: 9.5, light_rail: 9, subway: 11, rail: 7.5 };
 // join ways that share an end into long chains, then give every 10 m sample a smooth height
@@ -49,7 +49,7 @@ export function buildRails(data, places, groundAt){
     else { for (const o of [-.72, .72]) sweep(steel, p, q, RAIL(o)); if (high) sweep(conc, p, q, DECK); else quad(bed, at(p, -2.1, -.16), at(q, -2.1, -.16), at(q, 2.1, -.16), at(p, 2.1, -.16)); }
     if (high && i % 3 === 1){ const under = p.y - (c.t === 'monorail' ? 1.5 : 1.7); post(p.x, p.z, p.g - .5, under, c.t === 'monorail' ? .55 : .85); if (c.t !== 'monorail') sweep(conc, { ...p, y: under, x: p.x - p.nz * .8, z: p.z + p.nx * .8 }, { ...p, y: under, x: p.x + p.nz * .8, z: p.z - p.nx * .8 }, [[-1.9, 0], [1.9, 0], [.9, -1.1], [-.9, -1.1]]); }
   }
-  const mesh = (P, mat, name, cast) => { if (!P.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P.done(), 3)); if (name === 'bed') faceUp(g); else g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.name = 'Rail_' + name; m.castShadow = cast; m.receiveShadow = true; m.userData.noDrape = true; group.add(m); };
+  const mesh = (P, mat, name, cast) => { if (!P.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P.done(), 3)); if (name === 'bed') faceUp(g); else flatNormals(g); const m = new THREE.Mesh(g, mat); m.name = 'Rail_' + name; m.castShadow = cast; m.receiveShadow = true; m.userData.noDrape = true; group.add(m); };
   const cm = new THREE.MeshStandardMaterial({ color: 0xa9a69d, roughness: .9, side: THREE.DoubleSide });
   mesh(conc, cm, 'viaduct', true); mesh(steel, new THREE.MeshStandardMaterial({ color: 0x8c8f93, roughness: .35, metalness: .85, side: THREE.DoubleSide }), 'steel', false); mesh(bed, new THREE.MeshStandardMaterial({ color: 0x6f685c, roughness: 1, side: THREE.DoubleSide }), 'bed', false);
 
