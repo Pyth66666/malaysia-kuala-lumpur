@@ -118,6 +118,7 @@ Facade styles, paint colours, shop names, roof equipment, most single trees and 
 | `game/finder.js` | the place search |
 | `game/city.js` | starts the street life (people, signals, signs, pavements, weather) and draws the yellow "Show way" line |
 | `landmarks/` | detailed landmark models (Petronas, KL Tower, Merdeka 118, Dataran Merdeka, Masjid Jamek, Exchange 106) |
+| `landmarks/famous.js` | Kuala Lumpur's other famous buildings: `istac.js`, `mosques.js` (Negara, Wilayah, Islamic Arts Museum), `station.js` (Railway Station, KTM, Dayabumi), `civic.js` (Tugu, Muzium, Parliament, Istana Negara, Istana Budaya), `oldtown.js` (Central Market, Sri Mahamariamman, Thean Hou), `icons.js` (Maybank, Four Seasons, Maxis, Times Square, Planetarium, Stadium Negara) |
 | `roads/roads3d.js` | elevated roads, ramps and piers from `data/kl_roads.json` |
 | `tools/` | `make_roads3d.py`, `make_terrain.py` |
 | `data/kl_scene.bin` | generated triangle data (~21 MB, not in git) |

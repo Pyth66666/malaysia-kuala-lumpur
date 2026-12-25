@@ -208,24 +208,35 @@ const TILE = ['#e8d6cc', '#d8b9a8', '#c9a898', '#b8aca4', '#a89f98', '#f0dfd2', 
 // roof codes from tools/banting_local.py: red, brown, dark grey, blue, green, cream, pink, white, concrete, orange, dark red. small: a low town where shop rows and halls have pitched roofs
 const ROOF = [null, '#d2553f', '#8d6e60', '#77797a', '#6f9cc4', '#5f9079', '#e6d9b4', '#e09a98', '#eceeec', '#b9b6ae', '#d98d63', '#a4776a'].map(c => c && lin(c));
 export function buildCity(s, groundAt, small = false){
-  const B = s.buildings, list = parseBuildings(B, s.glass), bufs = {}, roofF = new Buf(), roofT = new Buf(), at = new Map(); for (const k in STYLE) bufs[k] = new Buf();
+  const B = s.buildings, list = parseBuildings(B, s.glass), bufs = {}, roofF = new Buf(), roofT = new Buf(), canopy = new Buf(), at = new Map(); for (const k in STYLE) bufs[k] = new Buf();
+  // shop rows belong to dense town blocks. Out among the hills and lawns the same small footprint is a bungalow, a quarters block or an office.
+  const C = 90, cov = new Map(); if (!small) for (const b of list){ if (b.roofCode === 12) continue; let a = 0; for (let i = 0; i < b.ring.length - 1; i++) a += b.ring[i][0] * b.ring[i + 1][1] - b.ring[i + 1][0] * b.ring[i][1]; if (Math.abs(a) > 1800) continue; const q = Math.floor(b.ring[0][0] / C) + ',' + Math.floor(b.ring[0][1] / C); cov.set(q, (cov.get(q) || 0) + 1); }
+  const town = (x, z) => { const i = Math.floor(x / C), j = Math.floor(z / C); let s = 0; for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) s += cov.get((i + u) + ',' + (j + v)) || 0; return s >= 42; };
   const kept = [], stats = { buildings: list.length, gables: 0, guessed: 0 };
   for (const b of list){
     const r = b.ring; if (r.length < 4) continue; let a2 = 0; for (let i = 0; i < r.length - 1; i++) a2 += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1];
     const area = Math.abs(a2) / 2, sg = a2 > 0 ? 1 : -1, H = hash2(r[0][0], r[0][1]), block = hash1(Math.floor(r[0][0] / 70) * 7919 + Math.floor(r[0][1] / 70) * 104729);
-    let h = b.h; if (h === 10){ stats.guessed++; const fl = small ? 2 : area > 1500 ? 3 : 2 + (block > .3) + (block > .8 && H > .4); h = +(fl * 3.4 + .4 + H * .7).toFixed(2); }
+    if (b.roofCode === 12){                                                    // an open canopy (walkway, petrol station, station platform): a thin roof on posts that you can walk under
+      const box = obb(r); if (!box) continue; let g0 = -1e9; for (const [x, z] of r) g0 = Math.max(g0, groundAt(x, z)); const y = g0 + (b.h !== 10 ? b.h : area > 1200 && box.w > 70 ? 12 : area > 400 ? 6 : 3.4), t = area > 400 ? .7 : .3, c = FLAT[H * FLAT.length | 0], pc = lin('#c9ccca'), nP = Math.max(3.5, area > 400 ? 9 : 5), e = area > 400 ? .22 : .09;
+      for (const q of b.roof){ const o = q * 9, P = v => [0, 3, 6].map(k => [B[o + k], v, B[o + k + 2]]); for (const v of [y, y - t]) canopy.tri(...P(v), ...P(v).map(p => [p[0] / 5, p[2] / 5]), c); }
+      for (let i = 0; i < r.length - 1; i++){ const [ax, az] = r[i], [bx, bz] = r[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < .05) continue; const A = [ax, y - t, az], D = [bx, y - t, bz], E = [bx, y, bz], F = [ax, y, az]; canopy.tri(A, D, E, [0, 0], [1, 0], [1, .1], c); canopy.tri(A, E, F, [0, 0], [1, .1], [0, .1], c);
+        const n = L < 2.4 ? 0 : Math.max(1, Math.round(L / nP)); for (let q = 0; q < n; q++){ const u = (q + .06) / n, x = ax + (bx - ax) * u + (box.cx - ax) * .015, z = az + (bz - az) * u + (box.cz - az) * .015, gy = groundAt(x, z) - .3; for (const [x0, z0, x1, z1] of [[-e, -e, e, -e], [e, -e, e, e], [e, e, -e, e], [-e, e, -e, -e]]){ const a = [x + x0, gy, z + z0], b2 = [x + x1, gy, z + z1], c2 = [x + x1, y - t, z + z1], d2 = [x + x0, y - t, z + z0]; canopy.tri(a, b2, c2, [0, 0], [.1, 0], [.1, 1], pc); canopy.tri(a, c2, d2, [0, 0], [.1, 1], [0, 1], pc); } } }
+      for (let q = b.tri0, z = b.roof.length ? b.roof[b.roof.length - 1] : b.tri0 + (r.length - 1) * 2 - 1; q <= z; q++) for (const k of [1, 4, 7]) B[q * 9 + k] = 0; stats.canopies = (stats.canopies || 0) + 1; continue;
+    }
+    let h = b.h; if (h === 10){ stats.guessed++; const fl = small || area < 900 && !town(r[0][0], r[0][1]) ? 2 : area > 1500 ? 3 : 2 + (block > .3) + (block > .8 && H > .4); h = +(fl * 3.4 + .4 + H * .7).toFixed(2); }
     // the scene file is also the collision and minimap data, so write the new height back
     if (h !== b.h){ for (let t = b.tri0, e = b.roof.length ? b.roof[b.roof.length - 1] : b.tri0 + (r.length - 1) * 2 - 1; t <= e; t++) for (const k of [1, 4, 7]) if (B[t * 9 + k] === b.h) B[t * 9 + k] = h; }
     let lo = 1e9, hi = -1e9; for (const [x, z] of r){ const g = groundAt(x, z); lo = Math.min(lo, g); hi = Math.max(hi, g); }
     const base = Math.min(hi, lo + 3), top = base + h, box = obb(r); if (!box) continue; const rect = area / box.area;
-    const style = b.glass ? (H < .55 ? 'curtain' : H < .85 ? 'ribbon' : 'condo') : h > 24 ? (H < .62 ? 'condo' : 'ribbon') : area < 900 ? 'shop' : 'low', S = STYLE[style];
-    const paint = lin(S.paint[Math.floor(hash1(H * 1e9) * S.paint.length)]), street = h > 5.5 && h < 90 && area > 60 && !b.house, fh = street ? S === STYLE.shop ? 3.5 : 4 : 0;
+    if (!small && !b.glass && !b.house && area < 900 && h <= 24 && !town(r[0][0], r[0][1])){ if (area < 420) b.house = true; else b.rural = true; }
+    const style = b.glass ? (H < .55 ? 'curtain' : H < .85 ? 'ribbon' : 'condo') : h > 24 ? (H < .62 ? 'condo' : 'ribbon') : area < 900 && !b.rural ? 'shop' : 'low', S = STYLE[style];
+    const paint = lin(S.paint[Math.floor(hash1(H * 1e9) * S.paint.length)]), street = h > 5.5 && h < 90 && area > 60 && !b.house && !b.rural, fh = street ? S === STYLE.shop ? 3.5 : 4 : 0;
     kept.push({ ring: r, area, top, base, house: b.house }); const info = { base, top, h, style, box, rect, area, gable: false }; for (const [x, z] of r) at.set(Math.round(x * 2) + ',' + Math.round(z * 2), info);
     for (let i = 0; i < r.length - 1; i++){
       const [ax, az] = r[i], [bx, bz] = r[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < .05) continue; const nx = (bz - az) / L * sg, nz = -(bx - ax) / L * sg;
       if (base - lo > .1){ const [pa, pb] = sg > 0 ? [r[i], r[i + 1]] : [r[i + 1], r[i]]; bufs[style].wall(...pa, ...pb, lo - .6, base, nx, nz, .002, .002, .03, .035, paint, H, base, top); }   // plinth on sloping sites
       // terraces are split into shop-lots about 6 m wide, each with its own paint
-      const units = style === 'shop' && L > 9 ? Math.round(L / 6.2) : 1, floors = Math.max(1, Math.round((h - fh) / S.floor));
+      const units = style === 'shop' && L > 9 && !b.house ? Math.round(L / 6.2) : 1, floors = Math.max(1, Math.round((h - fh) / S.floor));
       for (let q = 0; q < units; q++){
         const t0 = q / units, t1 = (q + 1) / units, x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0, x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1, l = L / units;
         const H2 = units > 1 ? hash2(x0 + z1, z0) : H, col = units > 1 ? lin(PAINT[Math.floor(H2 * PAINT.length)]) : paint, bays = l < 1.7 ? 0 : Math.max(1, Math.round(l / S.bay)), u0 = Math.floor(H2 * 8);
@@ -257,7 +268,7 @@ export function buildCity(s, groundAt, small = false){
     }
   }
   const RM = roofMaterials(), walls = []; for (const k in bufs){ const m = bufs[k].mesh(facadeMaterial(k)); if (m) walls.push(m); }
-  const roofs = [roofF.mesh(RM.flat), roofT.mesh(RM.tile)].filter(Boolean); stats.triangles = [...walls, ...roofs].reduce((a, m) => a + m.geometry.getAttribute('position').count / 3, 0);
+  const roofs = [roofF.mesh(RM.flat), roofT.mesh(RM.tile), canopy.mesh(Object.assign(RM.flat.clone(), { name: 'canopy', side: THREE.DoubleSide, onBeforeCompile: RM.flat.onBeforeCompile, customProgramCacheKey: RM.flat.customProgramCacheKey }))].filter(Boolean); stats.triangles = [...walls, ...roofs].reduce((a, m) => a + m.geometry.getAttribute('position').count / 3, 0);
   // building at (or within half a metre of) a footprint corner
   const infoAt = (x, z) => { const X = Math.round(x * 2), Z = Math.round(z * 2); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++){ const v = at.get((X + i) + ',' + (Z + j)); if (v) return v; } return null; };
   return { walls, roofs, infoAt, stats, list: kept };

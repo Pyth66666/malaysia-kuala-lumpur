@@ -130,7 +130,7 @@ def orient_ring(pts):
     return pts
 
 OSM_ID, ROOFS = 0, {}
-kinds = []             # per building: 1 = no shopfront (houses, schools, hospitals, flats), plus roof code x 2; only packed for cities with added outlines
+kinds = []             # per building: 1 = no shopfront (houses, schools, hospitals, flats), plus roof code x 2
 HOUSES = ('house', 'terrace', 'detached', 'semidetached_house', 'bungalow', 'residential')
 def simplify_ring(pts, max_pts):
     """Cap vertex count (stride sampling) so ear clipping stays O(n^3)-safe; keep closure."""
@@ -150,7 +150,7 @@ def process_polygon(t, ring):
     ring = simplify_ring(ring, 64 if "building" in t else 128)
     bh = None
     if "building" in t:
-        bh = bheight(t); kinds.append(int(t["building"] in HOUSES or t["building"] in ("school", "hospital", "apartments", "industrial") or OSM_ID == 959932250) + 2 * int(t.get("_roof") or (ROOFS.get(OSM_ID, 0))))
+        bh = bheight(t); kinds.append(int(t["building"] in HOUSES or t["building"] in ("school", "hospital", "apartments", "industrial") or OSM_ID == 959932250) + 2 * int(t.get("_roof") or (ROOFS.get(OSM_ID, 0)) or 12 * (not ROOFS and t["building"] in ("roof", "carport", "canopy"))))         # 12 = an open canopy on posts
         col = palette_for(t, bh) if not ROOFS else (.9, .8, .7)            # blue-ish means a glass tower: there are none in a small town
         add_walls(ring, bh, out["buildings"], out["buildings_c"], col)
         add_colored_tris(earclip(ring), out["buildings"], out["buildings_c"], bh, col)
@@ -326,7 +326,7 @@ with open(data("_scene.bin"), "wb") as f:
         meta["arrays"][key] = {"byteOffset": offset, "byteLength": arr.itemsize*len(arr), "count": len(arr)}
         offset += arr.itemsize*len(arr)
 
-if FLAT: meta['kinds'] = kinds
+meta['kinds'] = kinds
 if SEA: meta['sea'] = SEA
 with open(data("_scene_meta.json"), "w") as f:
     json.dump(meta, f)

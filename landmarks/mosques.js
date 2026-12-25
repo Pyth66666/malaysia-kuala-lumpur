@@ -2,8 +2,8 @@
 // satellite picture, walls from photographs. Known height: the Masjid Negara minaret, 73 m. The other heights are read off photographs.
 import * as THREE from 'three';
 import { OUT } from './famous_data.js';
-import { Site, wall, rect, around, slab, band, merlons, column, dome, chhatri, finial, star, inside, palm, lamp, LITE } from './arch.js';
-import { gable, rail, bush } from './parts.js';
+import { Site, wall, rect, around, slab, band, merlons, dome, chhatri, finial, star, inside, palm, LITE } from './arch.js';
+import { rail } from './parts.js';
 import { board } from './kit.js';
 
 const flat = (P) => { const s = new THREE.Shape(); P.forEach(([x, z], i) => s[i ? 'lineTo' : 'moveTo'](x, -z)); return new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2); };
@@ -29,16 +29,17 @@ export function buildNegara(groundAt){
   // pools under the open sky, blue tiles
   for (const P of pools){ slab(k, P, 0, F - .7, '#2d7ea3'); p.add(flat(P), 0, F - .35, 0, '#2f8fb4'); const [x0, x1, z0, z1] = [P[0][0], P[1][0], P[2][1], P[0][1]]; if (x1 - x0 > 20) for (let i = 0; i < 6; i++) for (let j = 0; j < 7; j++) w.add(new THREE.SphereGeometry(.05, 4, 3), x0 + 4 + i * 8, F + j * .3, (z0 + z1) / 2, '#e8f4f8'); }
   // the meeting hall with its folded, arched roof
-  const Z0 = -26.5, Z1 = 22.5, nf = 12, s = (Z1 - Z0) / nf; around(rect(-3, 20.6, Z0 + 1, Z1 - 1), (a, b, u, v) => { screen(l, a, b, u, v, F - 4, 12); const L = Math.hypot(u - a, v - b); w.box((a + u) / 2 + (v - b) / L * 1, .2, (b + v) / 2 - (u - a) / L * 1, L - 1.5, 11, .1, '#4b4a42', -Math.atan2(v - b, u - a)); }); for (let i = 0; i < nf; i++) for (let j = 0; j < 8; j++){ const A = q => { const a = Math.PI * (.12 + .76 * q); return [8.85 - Math.cos(a) * 14, 5.5 + Math.sin(a) * 11.5]; }, [xa, ya] = A(j / 8), [xb, yb] = A((j + 1) / 8), L = Math.hypot(xb - xa, yb - ya), G = gable(L + .1, s, 1.7); k.add(G, (xa + xb) / 2, (ya + yb) / 2, Z0 + (i + .5) * s, i % 2 ? '#f5f4ef' : W, 0, 0, Math.atan2(yb - ya, xb - xa)); }
+  const Z0 = -26.5, Z1 = 22.5, nf = 12, s = (Z1 - Z0) / nf; around(rect(-3, 20.6, Z0 + 1, Z1 - 1), (a, b, u, v) => { screen(l, a, b, u, v, F - 4, 12); const L = Math.hypot(u - a, v - b); w.box((a + u) / 2 + (v - b) / L * 1, .2, (b + v) / 2 - (u - a) / L * 1, L - 1.5, 11, .1, '#4b4a42', -Math.atan2(v - b, u - a)); }); { const v = [], n = LITE ? 8 : 16, A = (q, e) => { const a = Math.PI * (.1 + .8 * q), R = e ? 0 : 1.7; return [8.8 - Math.cos(a) * (13.6 + R), 5.4 + Math.sin(a) * (11.2 + R)]; }; for (let i = 0; i < nf * 2; i++) for (let j = 0; j < n; j++){ const e = i % 2, z0 = Z0 + i * s / 2, z1 = z0 + s / 2, a0 = A(j / n, e), a1 = A((j + 1) / n, e), b0 = A(j / n, !e), b1 = A((j + 1) / n, !e); v.push(...a0, z0, ...b1, z1, ...a1, z0, ...a0, z0, ...b0, z1, ...b1, z1); }
+    const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); G.computeVertexNormals(); k.add(G, 0, 0, 0, '#f5f4ef'); for (const z of [Z0 + 1.2, Z1 - 1.2]){ const E = new THREE.Shape(); for (let j = 0; j <= n; j++){ const [x, y] = A(j / n, 1); E[j ? 'lineTo' : 'moveTo'](x, y); } d.add(new THREE.ShapeGeometry(E), 0, 0, z, '#39454a'); } }
   // Makam Pahlawan: white seven-pointed star over a ring pool
   const [hx, hz] = [-89.6, -34.1]; k.cyl(hx, -4, hz, 21, 4.3, '#cfcabd', 20.6, 48); p.add(new THREE.RingGeometry(13, 19.6, 56).rotateX(-Math.PI / 2), hx, .42, hz, '#3c8fa8'); k.cyl(hx, .2, hz, 12.8, .4, '#e8e6dc', 12.8, 40); star(k, hx, 5.4, hz, 7, 21, 16, 10.5, '#f5f4ef', { col2: '#e3e1d8', fold: 1.6, pow: 1.15, lip: .45, ry: .2 }); for (let i = 0; i < 14; i++){ const a = (i + .5) / 14 * Math.PI * 2; k.box(hx + Math.cos(a) * 12.4, .4, hz + Math.sin(a) * 12.4, .4, 7, 1.6, W, -a); } finial(g, hx, 16, hz, 3, '#d9a93a', true);
   // steps to the main entrance (south-east), forecourt trees
-  for (let i = 0; i < 9; i++) k.box(29, 0, 4 + i * .42, 42, F - (i + 1) * .46, .44, '#d6d1c4'); const sg = S.put(board('MASJID NEGARA', 9, 1, '#f3f2ec', '#8a6a1f', 29, H + .3, 4.2, 0)); sg.material.roughness = .8;
+  for (let i = 0; i < 9; i++) k.box(29, 0, 4 + i * .42, 42, F - (i + 1) * .46, .44, '#d6d1c4'); const sg = S.put(board('MASJID NEGARA', 9, 1, '#f3f2ec', '#8a6a1f', 29, 1.6, 8.3, 0)); sg.material.roughness = .8;
   for (let i = 0; i < 9; i++) palm(t, 60 + (i % 3) * 8, S.ground(60 + (i % 3) * 8, 12 + (i / 3 | 0) * 9), 12 + (i / 3 | 0) * 9, 8.5, { royal: true, seed: i }); return S.done();
 }
 
 export function buildWilayah(groundAt){
-  const S = new Site('Masjid Wilayah', 'wilayah', groundAt, { reach: 4200, stain: .16 }), { k, m, d, g, w, f, t, p, l } = S, O = OUT.wilayah, C = '#cfc6b4', C2 = '#e2dbca', D = '#5fa3a8', RB = '#d9e6e2', [cx, cz] = [-6.8, 2.9], B = 1.6;
+  const S = new Site('Masjid Wilayah', 'wilayah', groundAt, { reach: 4200, stain: .16 }), { k, m, d, g, w, f, t, p, l } = S, O = OUT.wilayah, C = '#b5a88f', C2 = '#cbbfa6', D = '#4d8f98', RB = '#d9e6e2', [cx, cz] = [-6.8, 2.9], B = 1.6;
   const walls = (P, y, h, o = {}) => { around(P, (a, b, u, v) => wall(k, a, b, u, v, y, h, C, { bay: 5.2, ow: 2.5, oh: h * .72, sill: .5, kind: 'point', back: d, trim: .28, trimCol: C2, dp: .7, ...o })); band(k, P, y + h - .4, .5, .35, C2); };
   for (const L of O.lakes) p.add(flat(L), 0, -1.1, 0, '#2d5a48'); skirt(k, O.all, -7, B, '#bdb39f', 1); slab(k, O.all, B - .5, .5, C2); f.add(flat(O.all), 0, B + .03, 0, '#d8cfbe');
   // terraces stepping down to the lake, all battlemented
@@ -64,7 +65,7 @@ export function buildWilayah(groundAt){
   // two minarets of sandstone, with gilt balconies and tall pointed caps
   for (const [x, z] of [[33.4, -42.7], [33.7, 49]]){ k.box(x, -4, z, 9, B + 24, 9, C); for (const y of [B + 11, B + 19.4]) k.box(x, y, z, 9.6, .7, 9.6, C2); for (let q = 0; q < 4; q++){ const a = q * Math.PI / 2; for (const u of [-2.4, 0, 2.4]) d.box(x + Math.cos(a) * 4.5 - Math.sin(a) * u, B + 12.6, z + Math.sin(a) * 4.5 + Math.cos(a) * u, .12, 5, 1.2, '#3a3a35', -a); }
     k.cyl(x, 21, z, 3.5, 13, C2, 3.1, 8); for (let i = 0; i < 8; i++){ const a = (i + .5) * Math.PI / 4; k.cyl(x + Math.cos(a) * 3.3, 21, z + Math.sin(a) * 3.3, .3, 13, C, .3, 6); } const bal = (y, r) => { k.cyl(x, y - 1.2, z, r * .72, 1.2, C2, r, 16); g.cyl(x, y, z, r, 1.1, '#c79a35', r, 16); }; bal(34.6, 4.6); k.cyl(x, 34.6, z, 2.7, 11, C2, 2.4, 8); bal(46, 3.8); k.cyl(x, 46, z, 1.9, 6.4, C2, 1.8, 8); k.cyl(x, 52.2, z, 2.5, .4, C2, 2.5, 12); g.cyl(x, 52.6, z, 2.1, 8, '#c79a35', .15, 12); finial(g, x, 60, z, 3.6, '#d9a93a', true); }
-  for (let i = 0; i < 26; i++){ const x = 62 + i * 3.4, z = 88 - i * 3 + 14; palm(t, x, S.ground(x, z), z, 6.5, { royal: true, seed: i }); } return S.done();
+  for (let i = 0; i < 24; i++){ const x = 62 + i * 4, z = 111 - i * 3.35; palm(t, x, S.ground(x, z), z, 6.5, { royal: true, seed: i }); } return S.done();
 }
 
 export function buildIslamicMuseum(groundAt){
@@ -72,6 +73,10 @@ export function buildIslamicMuseum(groundAt){
   for (const [q, h] of [['a', H], ['b', H - 1], ['c', H], ['d', H - 4]]){ const P = O[q]; if (!P) continue; skirt(k, P, -9, .3, '#d5d0c4', .7); around(P, (a, b, u, v) => { wall(k, a, b, u, v, .2, 4.6, W, { bay: 6, ow: 4.4, oh: 3.4, sill: .3, kind: 'rect', back: d, backCol: '#33454b', bars: 3, trimCol: '#d9d6cc' }); wall(k, a, b, u, v, 4.8, h - 4.8, W, { bay: 6, ow: 1.3, oh: 4, sill: 1.6, kind: 'point', back: d, backCol: '#33454b', trim: .16, trimCol: '#dcd8cc' }); }); band(k, P, 4.6, .35, .2, '#e6e2d6'); band(k, P, h - .1, 1, .25, W); slab(k, P, h - .3, .3, '#dedbd0'); }
   for (const [x, z] of [[16.2, -18.9], [39.2, -25.8], [-2.8, 17.2], [-38.3, -21.9]]){ k.cyl(x, H - .5, z, 6.7, 1.6, W, 6.7, 40); dome(m, x, H + 1.1, z, 6.2, 5.4, T, { kind: 'point', seg: 40 }); if (!LITE) for (let j = 1; j < 5; j++) m.add(new THREE.TorusGeometry(6.2 * Math.cos(j * .3) ** .92 + .02, .06, 4, 40).rotateX(Math.PI / 2), x, H + 1.1 + Math.sin(j * .3) * 4.9, z, '#d8e8e4'); finial(g, x, H + 6.3, z, 2); }
   // the tiled entrance portal: a tall iwan in blue and gold
-  const [px, pz] = [51.4, -31]; const a = Math.atan2(-31.8, -9) ; k.box(px + 1.2, 0, pz, 2.2, H + 2, 9.5, '#2f6f8f', .28); g.box(px + 2.34, 1, pz - .3, .1, H, 8.4, '#c79a35', .28); w.box(px + 2.42, .3, pz - .3, .1, 9.6, 5, '#27545e', .28); k.box(px + 2.5, .2, pz - .3, .1, 10.4, .5, '#e9e4d2', .28);
+  const [px, pz] = [51.4, -31]; const a = Math.atan2(-31.8, -9) ; { const c = Math.cos(.28), n = Math.sin(.28), Q = (o, s) => [px + 1.2 + o * c + s * n, pz - o * n + s * c], [ax, az] = Q(1.6, 5.2), [bx, bz] = Q(1.6, -5.2), hh = H + 2.4;
+    wall(k, ax, az, bx, bz, 0, hh, '#2f6f8f', { n: 1, ow: 6.4, oh: 11.4, kind: 'point', dp: 2.6, back: w, backCol: '#27545e', trim: .5, trimCol: '#e9d9a6' });
+    for (const [s, wd, o, col] of [[4.9, .45, 1.75, '#e9d9a6'], [4.2, .7, 1.7, '#1f4f7a'], [3.6, .25, 1.78, '#d2a640']]) for (const e of [-1, 1]){ const [x, z] = Q(o, s * e); k.box(x, 0, z, .16, hh, wd, col, .28); }
+    for (const [y, h, o, col] of [[hh - .5, .5, 1.8, '#e9d9a6'], [hh - 1.7, .9, 1.74, '#1f4f7a'], [hh - 2.1, .2, 1.8, '#d2a640']]){ const [x, z] = Q(o, 0); k.box(x, y, z, .16, h, 10.2, col, .28); }
+    if (!LITE) for (let i = 0; i < 15; i++){ for (const e of [-1, 1]){ const [x, z] = Q(1.82, 4.2 * e); g.box(x, .5 + i * .85, z, .08, .34, .34, i % 2 ? '#d2a640' : '#7fc4cc', .28, 0, .785); } const [x, z] = Q(1.86, -4.6 + i * .66); g.box(x, hh - 1.42, z, .08, .34, .34, i % 2 ? '#7fc4cc' : '#d2a640', .28, 0, .785); } }
   S.put(board('ISLAMIC ARTS MUSEUM MALAYSIA', 11, 1.1, '#f4f2ec', '#3a5560', 16, H - 1, -41.3, Math.PI + .28)); for (let i = 0; i < 8; i++){ const x = 4 + i * 6, z = -44 - i * 1.7; palm(t, x, S.ground(x, z), z, 7, { royal: true, seed: i }); } return S.done();
 }
