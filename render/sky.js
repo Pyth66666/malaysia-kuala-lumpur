@@ -8,7 +8,7 @@ export const NIGHT = { bg: new THREE.Color(0x141622), fogC: new THREE.Color(0x1a
 
 export const SKY_FRAGMENT = `
     varying vec3 vDir;
-    uniform float uNight, uDusk, uStorm, uTime;
+    uniform float uNight, uDusk, uStorm, uTime, uWar, uLinear;
     uniform vec3 dayTop, dayHorizon, nightTop, nightHorizon, sunDir, moonDir;
     float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719))) * 43758.5453); }
     ${NOISE}
@@ -23,6 +23,7 @@ export const SKY_FRAGMENT = `
       vec3 dayCol = mix(disp(dayHorizon), disp(dayTop), pow(h, 0.48));
       vec3 nightCol = mix(disp(nightHorizon), disp(nightTop), pow(h, 0.42));
       vec3 duskCol = mix(vec3(1.0, 0.62, 0.34), vec3(0.34, 0.32, 0.56), pow(h, 0.45));
+      duskCol = mix(duskCol, mix(vec3(1.0, 0.63, 0.27), vec3(0.55, 0.23, 0.15), pow(h, 0.6)), uWar);      // uWar: burning orange (kaiju/war.js)
       dayCol = mix(dayCol, duskCol, uDusk);
       dayCol = mix(dayCol, mix(vec3(0.60, 0.63, 0.66), vec3(0.40, 0.43, 0.47), pow(h, 0.5)), uStorm);
       float sunAmt = max(dot(dir, sunDir), 0.0);
@@ -34,7 +35,7 @@ export const SKY_FRAGMENT = `
         #else
         float lit = clamp(0.62 + (n - fbm(cp + sunDir.xz * 0.16)) * 3.2, 0.0, 1.0);
         #endif
-        vec3 cl = mix(vec3(0.70, 0.74, 0.79), vec3(1.0, 0.995, 0.98), lit); cl = mix(cl, mix(vec3(0.52, 0.40, 0.50), vec3(1.0, 0.70, 0.50), lit), uDusk); cl = mix(cl, cl * 0.62, uStorm);
+        vec3 cl = mix(vec3(0.70, 0.74, 0.79), vec3(1.0, 0.995, 0.98), lit); cl = mix(cl, mix(vec3(0.52, 0.40, 0.50), vec3(1.0, 0.70, 0.50), lit), uDusk); cl = mix(cl, mix(vec3(0.17, 0.09, 0.09), vec3(0.98, 0.44, 0.17), lit * lit), uWar); cl = mix(cl, cl * 0.62, uStorm);
         dayCol = mix(dayCol, cl, c * 0.92); nightCol = mix(nightCol, vec3(0.20, 0.17, 0.18), c * 0.45);      // city glow under the clouds
       }
       vec3 col = mix(dayCol, nightCol, uNight);
@@ -44,15 +45,16 @@ export const SKY_FRAGMENT = `
       col += mix(daySun, nightMoon, uNight);
       if (uNight > 0.5 && dir.y > 0.2){ vec3 cell = floor(dir * 420.0); if (hash(cell) > 0.9988) col += vec3(0.5) * hash(cell + 1.0) * smoothstep(0.2, 0.6, dir.y); }   // few stars: KL is bright
       col += (hash(vec3(gl_FragCoord.xy, 1.0)) - 0.5) / 180.0;                  // dither, so the gradient does not band
+      if (uLinear > 0.0) col = pow(max(col, 0.0), vec3(2.2)) * uLinear;      // drawn into a picture that is toned later
       gl_FragColor = vec4(col, 1.0);
     }`;
 
 // What glass and wet roads reflect: sky, clouds, and a blurred skyline with greenery below it.
-export function environment(renderer, night){
+export function environment(renderer, night, war){
   const W = 1024, H = 512, c = canvas(W, H), g = c.getContext('2d'), R = rng(77);
-  const sky = g.createLinearGradient(0, 0, 0, H / 2); (night ? [[0, '#05060c'], [.7, '#12131d'], [1, '#3a2c26']] : [[0, '#5f8fc4'], [.55, '#a3bfd8'], [1, '#dfe6ea']]).forEach(([k, v]) => sky.addColorStop(k, v));
+  const sky = g.createLinearGradient(0, 0, 0, H / 2); (night ? [[0, '#05060c'], [.7, '#12131d'], [1, '#3a2c26']] : war ? [[0, '#7a4030'], [.55, '#c97a4a'], [1, '#ffc088']] : [[0, '#5f8fc4'], [.55, '#a3bfd8'], [1, '#dfe6ea']]).forEach(([k, v]) => sky.addColorStop(k, v));
   g.fillStyle = sky; g.fillRect(0, 0, W, H / 2);
-  if (!night) for (let i = 0; i < 120; i++){ const x = R() * W, y = H * (.08 + R() * .36), r = 14 + R() * 46, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r * .6, r * 2, r * 1.2); }
+  if (!night) for (let i = 0; i < 120; i++){ const x = R() * W, y = H * (.08 + R() * .36), r = 14 + R() * 46, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, war ? 'rgba(70,30,24,.6)' : 'rgba(255,255,255,.55)'); gr.addColorStop(1, war ? 'rgba(70,30,24,0)' : 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r * .6, r * 2, r * 1.2); }
   const gnd = g.createLinearGradient(0, H / 2, 0, H); (night ? [[0, '#2a221d'], [1, '#0c0b0c']] : [[0, '#8f9288'], [.3, '#76776d'], [1, '#5c5b54']]).forEach(([k, v]) => gnd.addColorStop(k, v)); g.fillStyle = gnd; g.fillRect(0, H / 2, W, H / 2);
   for (let x = 0; x < W;){ const w = 6 + R() * 26, h = R() < .18 ? 60 + R() * 70 : 8 + R() * 34, v = night ? 14 + R() * 16 : 120 + R() * 90; g.fillStyle = `rgb(${v | 0},${v * 1.01 | 0},${v * (night ? 1.1 : 1.02) | 0})`; g.fillRect(x, H / 2 - h, w, h + 4); if (night) for (let k = 0; k < h * w / 34; k++){ g.fillStyle = R() < .7 ? '#ffcf8a' : '#dfe9ff'; g.fillRect(x + R() * w, H / 2 - R() * h, 1.6, 1.6); } x += w * (.8 + R() * .8); }
   if (!night) for (let i = 0; i < 90; i++){ g.fillStyle = `rgba(${50 + R() * 30 | 0},${78 + R() * 30 | 0},${42 + R() * 16 | 0},.8)`; g.beginPath(); g.ellipse(R() * W, H / 2 + 3, 10 + R() * 22, 5 + R() * 9, 0, 0, 7); g.fill(); }

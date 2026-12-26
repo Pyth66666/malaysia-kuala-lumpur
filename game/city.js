@@ -10,6 +10,7 @@ import { Lod } from './chunks.js';
 import { People } from './people.js';
 import { Weather } from './weather.js';
 import { Sites } from './sites.js';
+import { Transit } from './transit.js';
 import { LITE, sliced } from '../render/util.js';
 import { CITY } from './cities.js';
 
@@ -25,10 +26,11 @@ export class City {
     this.people = new People(this).build(); await next();
     this.weather = new Weather(this).build();
     this.street = new Street(this); this.street.build();
-    this.kl.signalStop = (x, z, dx, dz) => this.street.mustStop(x, z, dx, dz, performance.now() / 1000);
+    this.kl.traffic.signal = (x, z, dx, dz) => this.street.mustStop(x, z, dx, dz, performance.now() / 1000); this.kl.traffic.setStops(places.filter(p => p.k === 'busstop'));
     for (const [id, f] of Object.entries(CITY.fronts)){                       // entrances that get a canopy, at their real OSM outline
       const pl = f.osmId && this.places.find(p => p.id === f.osmId); this.doors[id] = doorFor(pl ? { x: pl.x, z: pl.z, o: pl.o } : { x: f.x, z: f.z, o: f.outline }, this.graph);
     }
+    if (this.kl.rails && this.kl.traffic.stops.length + this.kl.rails.stops.length && !this.kl.playing) this.transit = new Transit(this);      // ride the buses and trains
     this.sites = new Sites(this); try { this.sites.build(); } catch (e) { console.warn('[sites]', e); }
     new BuildingDetail(this).load().then(d => { this.detail = d; });      // signs, awnings and roof equipment arrive after the city is usable
   }
@@ -63,7 +65,7 @@ export class City {
   }
   update(dt, t){
     const c = this.kl.camera.position, d = Math.min(dt, 0.1);
-    this.sites?.update(d, !!this.kl.getState().night); this.weather?.update(d, c.x, c.y, c.z); this.people?.update(d, c.x, c.z);
+    this.sites?.update(d, !!this.kl.getState().night); this.weather?.update(d, c.x, c.y, c.z); this.people?.update(d, c.x, c.z); this.transit?.update(d);
     this.lod?.update(c.x, c.z, Math.max(0, c.y - this.kl.groundAt(c.x, c.z)));
     if (this.detail){ this.detail.update(c.x, c.z); this.detail.tick(); }
     this.street?.update(performance.now() / 1000, c.x, c.z);

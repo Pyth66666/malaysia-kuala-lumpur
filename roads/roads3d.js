@@ -17,7 +17,7 @@ const C_DECK = [0.60, 0.59, 0.56], C_SOFFIT = [0.36, 0.36, 0.35], C_PARAPET = [0
 
 const WHOLE = [[0, 1]];
 // parts of a segment (starting `run` metres along its way) that are outside the stretches x = [from, to, from, to, ...]
-function gaps(x, run, len){
+export function gaps(x, run, len){
   const out = []; let at = 0;
   for (let k = 0; k < x.length && len > 0; k += 2){ const a = (x[k] - run) / len, b = (x[k + 1] - run) / len; if (b <= at || a >= 1) continue; if (a > at) out.push([at, a]); at = Math.max(at, b); }
   if (at < 1) out.push([at, 1]); return out;
@@ -72,7 +72,7 @@ export function buildRoads3D(R){
     const Rp = i => [P[2 * i] - nx[i] * half, P[2 * i + 1] - nz[i] * half];
     let run = 0;
     for (let i = 0; !w.own && i < n - 1; i++){      // own: a landmark model draws it, the line stays for the traffic
-      const y0 = H(i) + 0.1, y1 = H(i + 1) + 0.1;
+      const lift = FOOT.has(hw) && Math.max(H(i), H(i + 1)) < .3 ? .025 : .1, y0 = H(i) + lift, y1 = H(i + 1) + lift;      // paths lie under the paving, streets over it
       const [l0x, l0z] = Lp(i), [l1x, l1z] = Lp(i + 1), [r0x, r0z] = Rp(i), [r1x, r1z] = Rp(i + 1);
       const len = Math.hypot(P[2 * i + 2] - P[2 * i], P[2 * i + 3] - P[2 * i + 1]);
       for (const [a, b] of w.x ? gaps(w.x, run, len) : WHOLE){                  // a footpath stops at the edge of a street

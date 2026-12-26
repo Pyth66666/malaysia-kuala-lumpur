@@ -1,3 +1,17 @@
+# Update, 2026-12-26: the kaiju game, version 2 (cat and soldier)
+
+- **`?play=cat`** opens it (`&skip` leaves the opening out, `&role=cat` or `&role=man` picks the role); without that address nothing in `kaiju/` is loaded and the explorer is unchanged. A start screen over the running battle, an opening of about 20 s for each role, then three missions. Cat: run to a shop, bring home three kittens in the dark (night vision, V), lure Gegar under the air strikes. Soldier: bring six people to the truck, run to the jet, fight Gegar from the air (back, chest, mouth).
+- `kaiju/play.js` is the shared stage `g` (Gegar's hearing and steering, health, checkpoints, falling, camera shake); `catrole.js` and `manrole.js` are the roles, each with `missions` of `{ begin, line, sub, goal, step }`. `soldier.js` model and arms, `jet.js` flight, tracers, rocks and parachute, `hud.js` everything the player reads. `prepare()` must run before `game/city.js` cuts the city into tiles.
+- Explorer: people are Rocketbox avatars (`game/crowd.js`, baked by `tools/bake_people.mjs`), buses and trains can be ridden (`game/transit.js`), KLCC is in `landmarks/petronas.js` and `landmarks/klcc.js`.
+- `move.js`: cat movement as pure numbers, on exact prisms plus `decks` (raised roads, piers, parapets). `town.js`: solids, opened shops, fish spots, `buildDecks()`.
+- `gegar.js` the kaiju, feet stay planted; `cat.js` the cat with shell fur; `skin.js` loads their `.bin` models, sculpted by `tools/sculpt.mjs`.
+- `crush.js`: buildings sink in the vertex shader from a small map texture (`stomp()`); it must `take()` tiles that arrive late. `war.js` orange sky, smoke, jets, missiles. `story.js` the opening. `sound.js` positioned sound. `vision.js` cat sight. `crowd.js` people (Microsoft Rocketbox, MIT, `tools/bake_people.mjs`).
+- `kaiju/sound/*.mp3` were made with ElevenLabs; making them again costs credits.
+- Hooks in the explorer: `kl.sunOff`, `kl.flow`, `kl.draw`, `kl.fear`, sky uniforms `uWar`, `uLinear`. `kl.actor` replaces the visitor's own `move()`.
+- Why it is built this way: `kaiju/DESIGN.md`. Tests: `tools/test_cat.mjs`, `tools/browser_cat.mjs`, `tools/browser_gegar.mjs <part> [phone]`, `tools/browser_ride.mjs`.
+- Tests: `node tools/test_cat.mjs`, `tools/browser_cat.mjs [phone]`, `tools/browser_gegar.mjs [phone] [story]`.
+- Known gaps: trees cannot be climbed; landmarks cannot be crushed, Gegar walks round them; 359 of 2405 raised ways have a step over 45 cm where roads merge; 20 to 27 fps on an Intel UHD laptop; not tried on a real phone.
+
 # Update, 2026-12-26: the big map
 
 - **`game/bigmap.js`** (Map button, small map, key M): a flat canvas map of the city with places by group, search, **Pin the way** and **Teleport** for any place or point. The city part is drawn once a little larger than the screen (`drawBase()`) and only moved until the hand rests. The 3D view pauses while it is open.
