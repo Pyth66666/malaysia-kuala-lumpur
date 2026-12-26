@@ -44,3 +44,21 @@ Kamera spring, masa bingkai dilicinkan, langkah naik kaki lima dilicinkan, pusin
 ## Perlu kebenaran pengguna
 - Muat turun askar Microsoft Rocketbox (MIT, GitHub Microsoft): model, 4 tekstur dan animasi lari, kira-kira 45 MB; dalam permainan kira-kira 0.5 MB.
 - ElevenLabs: 7 ayat suara, 2 bunyi, 1 muzik.
+
+## Jejak dan pencapaian (2026-12-26)
+| Sumber | Pelajaran | Kesan pada Gegar |
+|---|---|---|
+| Ghost of Tsushima (Guiding Wind) | Penunjuk arah di dalam dunia, bukan pada HUD | Tapak kaki bercahaya di jalan, ikut pintu dan naik dinding |
+| Lucas Blair, Game Developer | Ukur prestasi, bukan sekadar siap; popup kecil semasa main, penerangan penuh kemudian | Bintang ikut masa dan tumbang; notis kecil; senarai penuh dengan P |
+| Earth Defense Force | Senjata baru menarik orang ulang misi; dapat barang yang sama itu mengecewakan | Setiap pencapaian buka satu kuasa yang tetap dan diketahui, tiada nasib |
+
+## Fasa 2: tiga minggu kemudian (2026-12-26)
+| Sumber | Pelajaran | Kesan pada Gegar |
+|---|---|---|
+| Left 4 Dead, AI Director (Valve, Mike Booth) | Tekanan naik, kemuncak, kemudian rehat; musuh muncul di luar pandangan | Tiga gelombang di klinik dengan rehat dan nyawa semula; zombi muncul di tempat yang tidak kelihatan |
+| Days Gone | Gerombolan berlari ke arah bunyi | Tembakan memanggil zombi; suar menarik mereka menjauh |
+| Stray (Zurk) | Kucing tidak menang dengan bergaduh, ia lari dan memanjat; senjata datang kemudian | Oyen selamat di dinding dan bumbung; Cakar hanya selepas dibuka |
+
+Cerita: Hari 1 Gegar mati dan orang bersorak. Hari 9 debu dari bangkainya turun. Hari 21 mereka yang menyedutnya sudah menjadi zombi.
+- **Askar:** cari Doktor Aina, pertahankan klinik tiga gelombang, pasang tiga bom dan bakar bangkai.
+- **Kucing:** cari tiga botol ubat, bawa zombi masuk perangkap jet, hantar penawar ke mulut Gegar. Yang sakit sembuh.
