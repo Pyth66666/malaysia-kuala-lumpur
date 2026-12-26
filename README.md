@@ -33,7 +33,7 @@ Do not use `python -m http.server` — it serves `.js` as `text/plain` and break
 | G | Export city as GLB |
 | T | Find a place: search or tap a group, then go there or follow the yellow line |
 | 1–0, -, = | Teleport to 12 places |
-| H | Hide/show HUD |
+| H or ? | Show/hide the controls |
 | M / Map button / click the small map | Big map: drag, zoom, search, show one kind of place; tap a place or any point, then **Pin the way** or **Teleport** |
 
 ## How it works
@@ -143,3 +143,7 @@ Press **G** → downloads `kuala_lumpur_center.glb` at real-world scale
 
 Map data © OpenStreetMap contributors, available under the ODbL.
 Banting building outlines: also Microsoft Global ML Building Footprints (2026-02-03), ODbL.
+
+## Credits of the kaiju game
+
+People: Microsoft Rocketbox avatars (MIT, licence in `game/people/`). Sound, music and narration: made with ElevenLabs.

@@ -40,6 +40,7 @@
        background:rgba(10,15,35,.6);color:#dfeaff;border:2px solid rgba(120,160,220,.5);
        font-size:14px;font-weight:600;touch-action:none;z-index:6;display:none}
   @media (min-width:701px){ #hud{max-width:calc(100vw - 500px)} }      /* never under the top buttons */
+  #hud dl{display:grid;grid-template-columns:auto auto;gap:5px 22px;margin:8px 0 0} #hud dt{color:#c4d2ea} #hud dd{margin:0;font-weight:600;text-align:right}
   #hud.min{display:none}
   #crosshair{position:fixed;left:50%;top:50%;width:14px;height:14px;transform:translate(-50%,-50%);
        pointer-events:none;z-index:5;display:none}
@@ -64,7 +65,7 @@
   .padBtn.on,.padBtn:active{background:rgba(60,110,190,.75)}
   body.touch{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
   body.touch canvas{touch-action:none}
-  body.touch #hud{display:none}
+  body.touch #hud,body.touch #btnHelp{display:none}
   body.touch .padBtn{display:flex}
   body.touch #topBtns{top:calc(8px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));gap:6px}
   body.touch #topBtns button{padding:8px 9px;font-size:12px;min-height:40px}
@@ -94,10 +95,7 @@
 </style>
 </head>
 <body>
-<div id="hud" role="note"><b id="hudCity">KUALA LUMPUR 3D — 1:1 scale</b><br>
-<b>Drag mouse</b> or <b>gamepad right stick</b> = look 360° · WASD/left stick move<br>
-Space/C or triggers rise/sink · Shift or A sprint · F walk/fly · N day/night · G export GLB<br>
-M map · T places · 1–0,-,= teleport · H hide HUD</div>
+<div id="hud" class="min" role="dialog" aria-label="Controls"><b>Controls</b><dl><dt>Look around</dt><dd>Drag</dd><dt>Move</dt><dd>W A S D</dd><dt>Up / down</dt><dd>Space / C</dd><dt>Faster</dt><dd>Shift</dd><dt>Walk or fly</dt><dd>F</dd><dt>Day or night</dt><dd>N</dd><dt>Map</dt><dd>M</dd><dt>Places</dt><dd>T</dd><dt>This list</dt><dd>H</dd></dl></div>
 <div id="mode" role="status" aria-live="polite">DAY · FLY</div>
 <div id="osm" style="position:fixed;bottom:calc(2px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);font-size:10px;color:#cfd6e4;background:rgba(10,15,35,.55);padding:1px 7px;border-radius:6px;z-index:6;white-space:nowrap">Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:#7fd3ff">OpenStreetMap</a> · terrain © Copernicus DEM</div>
 <div id="topBtns">
@@ -106,6 +104,7 @@ M map · T places · 1–0,-,= teleport · H hide HUD</div>
   <button id="btnDay" aria-label="Toggle day and night">Night</button>
   <button id="btnMode" aria-label="Flying. Press to walk"><span class="mWalk">Walk</span><span class="mFly">Fly</span></button>
   <button id="btnMap" aria-label="Open the map" aria-expanded="false">Map</button>
+  <button id="btnHelp" aria-label="Show the controls" aria-expanded="false" aria-controls="hud">?</button>
 </div>
 <div id="cityPick" class="uiPanel" role="dialog" aria-label="Choose a city" style="display:none">
   <b style="color:#7fd3ff">CHOOSE A CITY</b>
@@ -143,7 +142,7 @@ window.onerror = (msg, src, line) => {
 // Ask for everything at once: the list is written by tools/preload.py, the data requests are picked up by loadScene() and getJson()
 window.__early = {};
 if (!new URLSearchParams(location.search).get('city')){
-  for (const m of (/*PRELOAD*/'game/bigmap game/chunks game/cities game/city game/detail game/finder game/ground game/people game/places game/route game/sites game/street game/weather landmarks/arch landmarks/bsas landmarks/civic landmarks/facade landmarks/famous landmarks/famous_data landmarks/geom landmarks/icons landmarks/istac landmarks/jamek landmarks/jamek_data landmarks/kit landmarks/kl landmarks/kltower landmarks/merdeka landmarks/merdeka118 landmarks/merdeka_data landmarks/modern landmarks/mosques landmarks/oldtown landmarks/parts landmarks/petronas landmarks/petronas_data landmarks/precinct118 landmarks/station landmarks/trx landmarks/x106 render/buildings render/foliage render/governor render/ground render/names render/rails render/sky render/util render/vehicles roads/roads3d'/*END*/).split(' ')){ const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = './' + m + '.js'; document.head.append(l); }
+  for (const m of (/*PRELOAD*/'game/bigmap game/chunks game/cities game/city game/crowd game/detail game/finder game/ground game/people game/places game/route game/sites game/street game/transit game/weather landmarks/arch landmarks/bsas landmarks/civic landmarks/facade landmarks/famous landmarks/famous_data landmarks/geom landmarks/icons landmarks/istac landmarks/jamek landmarks/jamek_data landmarks/kit landmarks/kl landmarks/klcc landmarks/kltower landmarks/merdeka landmarks/merdeka118 landmarks/merdeka_data landmarks/modern landmarks/mosques landmarks/oldtown landmarks/parts landmarks/petronas landmarks/petronas_data landmarks/precinct118 landmarks/station landmarks/trx landmarks/x106 render/buildings render/foliage render/governor render/ground render/names render/rails render/sky render/traffic render/util render/vehicles roads/roads3d'/*END*/).split(' ')){ const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = './' + m + '.js'; document.head.append(l); }
   for (const f of ['kl_city.' + (typeof DecompressionStream === 'function' ? 'pk' : 'bin'), 'kl_roads.json', 'kl_places.json', 'kl_rails.json', 'kl_woods.json']){ (__early[f] = fetch('./data/' + f)).catch(() => {}); }
 }
 </script>
@@ -160,7 +159,7 @@ import { mountFinder } from './game/finder.js';
 import { mountBigMap } from './game/bigmap.js';
 import { coverMask, groundMaterial, lawnMaterial, asphaltMaterial, tarmacMaterial, pavingMaterial, waterMaterial, hinterland } from './render/ground.js';
 import { Foliage } from './render/foliage.js';
-import { saloon, bus } from './render/vehicles.js';
+import { Traffic } from './render/traffic.js';
 import { Governor } from './render/governor.js';
 import { buildRails } from './render/rails.js';
 const LANDMARKS = await import(`./landmarks/${CITY.id}.js`);   // only the chosen city's models are downloaded
@@ -195,7 +194,7 @@ const SHADOW_TEXEL = 1000 / 2048;  // frustum width / map size
 function updateSunFollow(){
   const px = Math.round(cam.position.x / SHADOW_TEXEL) * SHADOW_TEXEL;
   const pz = Math.round(cam.position.z / SHADOW_TEXEL) * SHADOW_TEXEL;
-  sun.position.set(px - 500, 1100, pz + 350);
+  const o = window.__kl?.sunOff; if (o) sun.position.set(px + o.x, o.y, pz + o.z); else sun.position.set(px - 500, 1100, pz + 350);      // sunOff: another place for the sun (kaiju/war.js)
   sun.target.position.set(px, 0, pz);
   sun.target.updateMatrixWorld();
 }
@@ -218,10 +217,7 @@ function setNight(on){
   winMats.forEach(m => { m.emissiveIntensity = on ? (m.userData.night ?? 0.85) : 0.0; });
   landmarkRigs.forEach(r => r.setNight && r.setNight(on));
   streetLights.forEach(l => { l.headOn.emissiveIntensity = on ? 3.0 : 0; l.poolInst.visible = on; });
-  if (typeof headlightMat !== 'undefined'){
-    headlightMat.emissiveIntensity = on ? 2.0 : 0.0;
-    taillightMat.emissiveIntensity = on ? 1.5 : 0.0;
-  }
+  if (typeof traffic !== 'undefined') { traffic.setNight(on); rails?.setNight(on); }
   updateModeEl();
 }
 renderer.toneMappingExposure = DAY.expo;
@@ -257,7 +253,7 @@ async function loadScene(){
     for (let t = 0; t < nroof[b]; t++, k += 3){ B.set([X[roof[k]], h, Z[roof[k]], X[roof[k+1]], h, Z[roof[k+1]], X[roof[k+2]], h, Z[roof[k+2]]], o); o += 9; }
   }
   const s = { buildings: B, glass, centers: [] };
-  for (const f of ['green', 'water', 'bare', 'paved', 'tarmac']){ if (!head[f]) continue; const d = A(f), r = new Float32Array(d.length / 2 * 3), y = { green: .05, water: -.6, bare: .04, paved: .14, tarmac: .05 }[f]; let X = 0, Z = 0; for (let v = 0; v < d.length / 2; v++){ X += d[v*2]; Z += d[v*2+1]; r[v*3] = X / 100; r[v*3+1] = y; r[v*3+2] = Z / 100; } s[f] = r; }
+  for (const f of ['green', 'water', 'bare', 'paved', 'tarmac']){ if (!head[f]) continue; const d = A(f), r = new Float32Array(d.length / 2 * 3), y = { green: .05, water: -.6, bare: .04, paved: .04, tarmac: .05 }[f]; let X = 0, Z = 0; for (let v = 0; v < d.length / 2; v++){ X += d[v*2]; Z += d[v*2+1]; r[v*3] = X / 100; r[v*3+1] = y; r[v*3+2] = Z / 100; } s[f] = r; }
   const { grid } = head, d = A('terrain'), H = new Float32Array(d.length); let first = 0; for (let j = 0; j < grid.nz; j++){ let v = first; for (let q = 0; q < grid.nx; q++){ v += d[j * grid.nx + q]; if (!q) first = v; H[j * grid.nx + q] = v / 100; } } s.terrain = { ...grid, h: H };
   return s;
 }
@@ -438,7 +434,8 @@ city.add(greenMesh);
 
 // sidewalks / parking lots / school yards, and bare ground
 for (const [arr, color] of [[s.paved, 0xffffff], [s.bare, 0xd9b98a], [s.tarmac, 0]]) if (arr && arr.length){
-  const m = new THREE.Mesh(faceUp(flatGeo(conform(arr, GRID, { keep: LAND, groundAt }).pos)), color ? pavingMaterial(color) : tarmacMaterial()); m.receiveShadow = true; city.add(m);
+  const m = new THREE.Mesh(faceUp(flatGeo(conform(arr, GRID, { keep: LAND, groundAt }).pos)), color ? pavingMaterial(color) : tarmacMaterial()); if (color === 0xffffff) m.material.polygonOffsetFactor = m.material.polygonOffsetUnits = 1;      // mapped footways run on across the streets: the asphalt covers them there
+  m.receiveShadow = true; city.add(m);
 }
 
 // ground
@@ -525,7 +522,7 @@ function* scatterTrees(pos){
 }
 const foliage = new Foliage(scene);   // filled later, once the collision grid exists
 
-// ================= traffic (instanced cars) =================
+// ================= traffic (render/traffic.js) =================
 // bake an array of [geometry, matrix4] into one BufferGeometry (transforms applied to vertices)
 function bake(parts){
   const positions=[], normals=[], colors=[], uvs=[];
@@ -549,27 +546,6 @@ function bake(parts){
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs,2));
   return g;
 }
-const cars = [];
-const carParent = new THREE.Group(); carParent.name = 'Traffic';
-const MAX_CARS = LITE ? 110 : 260;
-const carColors = [0xf2f2f0, 0x22252a, 0xa9adb3, 0xe9e9e6, 0x8c1f28, 0x63676d, 0x24405e, 0xcfd2d6, 0x17181b, 0x7d2f2a, 0xf0f0ee, 0x4b5a66];   // mostly white, silver and black, as on KL roads
-const wheelMat = new THREE.MeshStandardMaterial({color:0x141416, roughness:0.9});
-const glassMat = new THREE.MeshStandardMaterial({color:0x14191d, roughness:0.06, metalness:0.2, envMapIntensity:1.3});
-const headlightMat = new THREE.MeshStandardMaterial({color:0xfff6d8, emissive:0xffeebb, emissiveIntensity:0});
-const taillightMat = new THREE.MeshStandardMaterial({color:0x55080a, emissive:0xff2a1a, emissiveIntensity:0});
-
-const { body: carBodyGeo, glass: glassGeo, wheels: wheelGeoB, head: hlGeo, tail: tlGeo } = saloon();
-const bodyMat = LITE ? new THREE.MeshStandardMaterial({color:0xffffff, roughness:0.28, metalness:0.35}) : new THREE.MeshPhysicalMaterial({color:0xffffff, roughness:0.42, metalness:0.35, clearcoat:0.9, clearcoatRoughness:0.08});
-const bodyInst = new THREE.InstancedMesh(carBodyGeo, bodyMat, MAX_CARS); bodyInst.name = 'CarBodies';
-bodyInst.castShadow = true; bodyInst.receiveShadow = true;
-const glassInst = new THREE.InstancedMesh(glassGeo, glassMat, MAX_CARS);
-const wheelInst = new THREE.InstancedMesh(wheelGeoB, wheelMat, MAX_CARS);
-const hlInst = new THREE.InstancedMesh(hlGeo, headlightMat, MAX_CARS);
-const tlInst = new THREE.InstancedMesh(tlGeo, taillightMat, MAX_CARS);
-carParent.add(bodyInst, glassInst, wheelInst, hlInst, tlInst);
-for (const m of carParent.children) m.frustumCulled = false;   // they move: a remembered first position would hide them
-city.add(carParent);
-
 // OSM cuts streets into short ways: join those that run on into each other, so traffic and lamps follow whole streets
 if (roads3d){
   const K = (x, y) => Math.round(x * 2) + ',' + Math.round(y * 2), ways = s.centers.map((p, i) => ({ p, h: roads3d.centersH[i] ?? new Array(p.length / 2).fill(0), i: roads3d.centersInfo[i] })), starts = new Map(), used = new Set(), out = [];
@@ -591,78 +567,10 @@ const roadPaths = s.centers.map((pts, ci) => {
   }
   // lane offset that keeps vehicles on the deck: one-way carriageways carry both lanes the same way
   const w = info ? info.w : 14, oneway = !!(info && info.oneway);
-  return {v, seg, cum, total, half: w / 2, oneway, lane: oneway ? Math.max(0.6, w / 4) : Math.min(3.5, w / 4)};
+  return {v, seg, cum, total, half: w / 2, oneway, hw: info?.hw};
 }).filter(p => p.total > 60);
 
-// sample a path at t (0..1) using binary search over cumulative lengths
-function posOnPath(path, t, out){
-  const d = ((t * path.total) % path.total + path.total) % path.total;
-  let lo = 0, hi = path.cum.length - 1;
-  while (lo < hi){
-    const mid = (lo + hi + 1) >> 1;
-    if (path.cum[mid] <= d) lo = mid; else hi = mid - 1;
-  }
-  const segIndex = lo;
-  const segLen = path.seg[segIndex];
-  const f = segLen > 0 ? (d - path.cum[segIndex]) / segLen : 0;
-  out.lerpVectors(path.v[segIndex], path.v[segIndex + 1], Math.min(1, Math.max(0, f)));
-  return out;
-}
-
-for (let i = 0; i < MAX_CARS && roadPaths.length; i++){
-  const path = roadPaths[i % roadPaths.length];
-  const dir = path.oneway ? 1 : (i % 2) * 2 - 1; // both directions unless one-way
-  const offset = (i % 4 < 2 ? 1 : -1) * (path.oneway ? path.lane : path.lane);
-  cars.push({path, t: Math.random(), speed: (16 + Math.random()*14) / Math.max(200, path.total), dir, offset, ci: i % carColors.length});
-  bodyInst.setColorAt(i, new THREE.Color(carColors[cars[i].ci]));
-}
-bodyInst.instanceColor.needsUpdate = true;
-
-let kl_signalStop = null; setInterval(() => { kl_signalStop = window.__kl && window.__kl.signalStop; }, 500);   // set by game/street.js once the signals are built
-const _p = new THREE.Vector3(), _p2 = new THREE.Vector3(), _M = new THREE.Matrix4();
-// Keep the traffic where it can be seen: vehicles far from the viewer reappear on a road 90-750 m away.
-let _nextMove = 0;
-function gatherTraffic(list, now){
-  if (now < _nextMove) return; const C = cam.position;
-  for (const c of list){
-    posOnPath(c.path, c.dir < 0 ? 1 - c.t : c.t, _p); if (Math.hypot(_p.x - C.x, _p.z - C.z) < 850) continue;
-    for (let k = 0; k < 10; k++){
-      const path = roadPaths[Math.random() * roadPaths.length | 0], t = Math.random(); posOnPath(path, t, _p); const d = Math.hypot(_p.x - C.x, _p.z - C.z); if (d < 90 || d > 750) continue;
-      const dir = path.oneway ? 1 : Math.random() < .5 ? 1 : -1; Object.assign(c, { path, t: dir < 0 ? 1 - t : t, dir, offset: (path.oneway && Math.random() < .5 ? -1 : 1) * path.lane, speed: (9 + Math.random() * 8) / Math.max(200, path.total) }); break;
-    }
-  }
-}
-function updateCars(dt){
-  { const now = performance.now(); gatherTraffic(cars, now); if (now >= _nextMove){ gatherTraffic(buses, now); _nextMove = now + 700; } }
-  for (let i = 0; i < cars.length; i++){
-    const c = cars[i];
-    // left-hand traffic (Malaysia): dir=-1 drives reversed in the offset lane
-    let t = c.t, look = (c.t + 0.001) % 1;
-    if (c.dir < 0){ t = 1 - t; look = (t - 0.001 + 1) % 1; }
-    posOnPath(c.path, t, _p);
-    posOnPath(c.path, look, _p2);
-    const dx = _p2.x - _p.x, dz = _p2.z - _p.z;
-    const L = Math.hypot(dx, dz) || 1;
-    const lane = c.offset * (c.dir < 0 ? -1 : 1);
-    const x = _p.x - dz/L*lane, z = _p.z + dx/L*lane;
-    const r = Math.atan2(-dx, -dz) + (c.dir < 0 ? Math.PI : 0);
-    _M.makeRotationY(r); _M.setPosition(x, _p.y + groundAt(x, z), z);
-    bodyInst.setMatrixAt(i, _M);
-    glassInst.setMatrixAt(i, _M);
-    wheelInst.setMatrixAt(i, _M);
-    hlInst.setMatrixAt(i, _M);
-    tlInst.setMatrixAt(i, _M);
-    // obey traffic lights: brake smoothly to a stop in front of a red/amber head that faces this direction of travel
-    const stop = kl_signalStop && kl_signalStop(x, z, dx / L, dz / L);
-    c.go = (c.go ?? 1) + ((stop ? 0 : 1) - (c.go ?? 1)) * Math.min(1, dt * (stop ? 2.5 : 1.2)); c.stopped = !!stop;
-    c.t = (c.t + c.speed * dt * c.go) % 1;
-  }
-  bodyInst.instanceMatrix.needsUpdate = true;
-  glassInst.instanceMatrix.needsUpdate = true;
-  wheelInst.instanceMatrix.needsUpdate = true;
-  hlInst.instanceMatrix.needsUpdate = true;
-  tlInst.instanceMatrix.needsUpdate = true;
-}
+const traffic = new Traffic({ paths: roadPaths, groundAt, colors: CITY.buses, parent: city });
 
 // ================= street lamps (instanced: pole+arm merged, head separate) =================
 const streetLights = [];
@@ -707,52 +615,13 @@ const streetLights = [];
 }
 
 // ================= railways, stations, trains (render/rails.js) =================
-const trains = [];   // kept for the terrain pass: trains are placed by their own line
-let updateTrains = () => {};
+let updateTrains = () => {}, rails = null;
 try {
   const [lines, places] = await Promise.all([DATA.rails, DATA.places]);
   if (CITY.flat){ names = buildNames(places.places, built.list, roadWays, groundAt); labels = buildLabels(CITY.labels, groundAt); scene.add(names.group, labels.group); landmarkRigs.push({ setNight: names.setNight, update: () => labels.update(cam.position, innerHeight > innerWidth) }); console.info('names:', names.count, 'boards'); }
-  const rails = buildRails(lines, places.places, groundAt); city.add(rails.group); updateTrains = rails.update;
+  rails = buildRails(lines, places.places, groundAt); city.add(rails.group); updateTrains = rails.update;
   console.info('rails:', rails.chains.length, 'lines,', rails.stations, 'stations,', rails.trains.length, 'trains');
 } catch (e){ console.warn('rails unavailable', e); }
-
-// ================= buses (on major roads, longer than cars) =================
-const { geo: busGeo, map: busMap } = bus();
-const busMat = new THREE.MeshStandardMaterial({color:0xffffff, map:busMap, roughness:0.4, metalness:.1, vertexColors:true});  // per-instance paint
-const busInst = new THREE.InstancedMesh(busGeo, busMat, 30);
-busInst.castShadow = true; busInst.receiveShadow = true;
-carParent.add(busInst); busInst.frustumCulled = false;
-const buses = [];
-{
-  const busColors = CITY.buses;
-  for (let i = 0; i < 30 && roadPaths.length; i++){
-    const path = roadPaths[(i * 7) % roadPaths.length];
-    const dir = path.oneway ? 1 : (i % 2) * 2 - 1;
-    const offset = (i % 4 < 2 ? 1 : -1) * path.lane;
-    buses.push({path, t: Math.random(), speed: (11 + Math.random()*4) / Math.max(200, path.total), dir, offset, ci: i % busColors.length});
-    busInst.setColorAt(i, new THREE.Color(busColors[buses[i].ci]));
-  }
-  busInst.instanceColor.needsUpdate = true;
-}
-const _bM = new THREE.Matrix4();
-function updateBuses(dt){
-  for (let i = 0; i < buses.length; i++){
-    const b = buses[i];
-    let t = b.t, look = (b.t + 0.001) % 1;
-    if (b.dir < 0){ t = 1 - t; look = (t - 0.001 + 1) % 1; }
-    posOnPath(b.path, t, _p);
-    posOnPath(b.path, look, _p2);
-    const dx = _p2.x - _p.x, dz = _p2.z - _p.z;
-    const L = Math.hypot(dx, dz) || 1;
-    const lane = b.offset * (b.dir < 0 ? -1 : 1);
-    const x = _p.x - dz/L*lane, z = _p.z + dx/L*lane;
-    const r = Math.atan2(-dx, -dz) + (b.dir < 0 ? Math.PI : 0);
-    _bM.makeRotationY(r); _bM.setPosition(x, _p.y + 1.33 + groundAt(x, z), z);
-    busInst.setMatrixAt(i, _bM);
-    b.t = (b.t + b.speed * dt) % 1;
-  }
-  busInst.instanceMatrix.needsUpdate = true;
-}
 
 // ================= landmarks (real-world dimensions, 1 unit = 1 meter) =================
 // Real positions computed from OSM coordinates, origin = KLCC.
@@ -768,7 +637,7 @@ const skyGeo = new THREE.SphereGeometry(9000, 32, 24);
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
   uniforms: {
-    uNight: {value: 0}, uDusk: {value: 0}, uStorm: {value: 0}, uTime: {value: 0},
+    uNight: {value: 0}, uDusk: {value: 0}, uStorm: {value: 0}, uTime: {value: 0}, uWar: {value: 0}, uLinear: {value: 0},
     dayTop: {value: new THREE.Color(0x4f86c2)},
     dayHorizon: {value: new THREE.Color(0xd3dde3)},
     nightTop: {value: new THREE.Color(0x070a14)},
@@ -881,7 +750,7 @@ function updateAirplane(dt){
 
 // ================= controls: drag 360 + WASD =================
 const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.3, 15000);
-const cam = new THREE.Object3D();
+const cam = new THREE.Object3D(); traffic.cam = cam; traffic.lens = camera;
 // start standing on Jalan Ampang sidewalk near KLCC, eye height 1.7 m
 cam.position.set(CITY.start.x, 1.7 + ((CITY.start.deck && LANDMARKS.deckAt(CITY.start.x, CITY.start.z)?.y) || groundAt(CITY.start.x, CITY.start.z)), CITY.start.z);
 cam.add(camera);
@@ -969,7 +838,8 @@ let touchRise = false;
   const jb = document.getElementById('jumpBtn');
   jb.addEventListener('pointerdown', e => {
     e.preventDefault();
-    if (!fly){ if (onGround){ vy = 7.5; onGround = false; } }
+    if (window.__kl?.actor) window.__kl.actor.tap = touchRise = true;
+    else if (!fly){ if (onGround){ vy = 7.5; onGround = false; } }
     else touchRise = true;
   });
   jb.addEventListener('pointerup', () => touchRise = false);
@@ -996,6 +866,8 @@ document.getElementById('btnTP').onclick = () => {
   const tp = document.getElementById('teleport');
   tp.style.display = tp.style.display === 'none' ? 'block' : 'none'; if (tp.style.display !== 'none') finder.refresh();
 };
+function toggleHelp(){ const off = document.getElementById('hud').classList.toggle('min'); document.getElementById('btnHelp').setAttribute('aria-expanded', !off); }
+document.getElementById('btnHelp').onclick = e => { e.currentTarget.blur(); toggleHelp(); };
 document.getElementById('btnDay').onclick = () => setNight(!night);
 document.getElementById('btnMode').onclick = () => toggleMode();
 document.getElementById('btnMap').onclick = e => { e.currentTarget.blur(); bigMap.show(); };
@@ -1023,7 +895,7 @@ let fly = true, baseSpeed = 90;
 document.body.classList.add('flymode');
 const modeEl = document.getElementById('mode');
 const crosshairEl = document.getElementById('crosshair'), btnModeEl = document.getElementById('btnMode');
-function toggleMode(){ setFly(!fly); toast(fly ? 'Flying' : 'Walking'); }      // the visitor's own switch: say what it is now
+function toggleMode(){ if (window.__kl?.actor) return; setFly(!fly); toast(fly ? 'Flying' : 'Walking'); }      // the visitor's own switch: say what it is now
 function updateModeEl(){
   btnModeEl.setAttribute('aria-label', fly ? 'Flying. Press to walk' : 'Walking. Press to fly');
   document.getElementById('jumpBtn').textContent = fly ? 'UP' : 'JUMP';
@@ -1061,7 +933,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF') toggleMode();
   if (e.code === 'KeyN') setNight(!night);
   if (e.code === 'KeyG') exportGLB();
-  if (e.code === 'KeyH') document.getElementById('hud').classList.toggle('min');
+  if (e.code === 'KeyH') toggleHelp();
 });
 addEventListener('keyup', e => keys[e.code] = false);
 // don't let a focused UI button swallow Space/Enter for the canvas; clear keys on focus loss
@@ -1100,6 +972,7 @@ function teleportTo(spot){
   vy = 0; onGround = true; groundY = G;
   if (fly === spot.walk) setFly(!spot.walk);
   if (!fly) cam.position.y = (spot.deck && LANDMARKS.deckAt?.(sx, sz)?.y || G) + EYE;
+  window.__kl.actor?.place(sx, sz, yaw);
   toast('Teleport: ' + spot.name);
   applyLook();
 }
@@ -1112,7 +985,7 @@ const finder = mountFinder({
   go: goTo, way: wayTo,
 });
 { // ---- city picker: the page reloads with the other city
-  document.title = `${CITY.name} 3D — City Explorer`; document.getElementById('hudCity').textContent = `${CITY.name.toUpperCase()} 3D — 1:1 scale`;
+  document.title = `${CITY.name} 3D — City Explorer`;
   const panel = document.getElementById('cityPick'), btn = document.getElementById('btnCity'), list = document.getElementById('cityList'), show = on => { panel.style.display = on ? 'block' : 'none'; btn.setAttribute('aria-expanded', on); if (on) document.getElementById('teleport').style.display = 'none'; };
   const shown = Object.values(CITIES).filter(c => !c.hidden || c.id === CITY.id); btn.hidden = shown.length < 2; for (const c of shown){
     const a = document.createElement('a'), here = c.id === CITY.id, n = document.createElement('b'), d = document.createElement('div'); a.href = cityUrl(c.id); n.textContent = c.name + (here ? ' (you are here)' : ''); d.textContent = c.note; d.style.cssText = 'font-size:11px;opacity:.8;margin-top:2px'; a.append(n, d);
@@ -1210,7 +1083,7 @@ if (TERRAIN){
     p.needsUpdate = true; geo.boundingBox = geo.boundingSphere = null;       // worked out again when needed
   };
   const drape = obj => {
-    if (obj.userData.noDrape || obj.isInstancedMesh || obj === carParent || trains.some(t => t.g === obj)) return;
+    if (obj.userData.noDrape || obj.isInstancedMesh || obj === traffic.group) return;
     if (obj.position.lengthSq() > 1e-6 || obj.rotation.y !== 0){          // placed: lift rigidly
       obj.getWorldPosition(_wp); obj.position.y += groundAt(_wp.x, _wp.z); return;
     }
@@ -1465,11 +1338,14 @@ window.__kl = {
   },
   setFly, setNight, teleportTo, toast, winLit: winMats, sun, ambient, hemi, skyMat,
   groundAt, buildingHeightAt, bounds: BOUNDS, cameraObj: cam, three: camera,
+  traffic, rails, playing: new URLSearchParams(location.search).has('play'), actor: null, buildings: built.list, solids: LANDMARKS.solids, blips: mapBlips,      // actor: a player with its own way of moving (kaiju/play.js)
+  input: { keys, dragging: () => canvasPtrs.size > 0, held: () => touchRise, run: () => !!(keys.ShiftLeft || keys.ShiftRight || gpSprint || touchSprint) },
   meshes: { ground, roadMesh, greenMesh },
   buildingInfo: built.infoAt, cityMeshes: [...built.walls, ...built.roofs], foliage, cover, DAY, NIGHT, lamps: streetLights[0]
 };
 // ================= streets, people, signs and routes (game/*.js) =================
-step('Laying the streets…').then(() => import('./game/city.js')).then(async ({ City }) => { await (window.__life = new City(window.__kl)).init(); }).catch(e => { console.error('[city] failed to load', e); openCity(); });
+const playFile = new URLSearchParams(location.search).get('play') === 'cat' ? './kaiju/play.js' : '', play = playFile && import(playFile);      // ?play=cat: the cat of the kaiju game (kaiju/)
+step('Laying the streets…').then(async () => { if (play) (await play).prepare(window.__kl); return import('./game/city.js'); }).then(async ({ City }) => { await (window.__life = new City(window.__kl)).init(); }).then(async () => { if (play) (await play).start(window.__kl); }).catch(e => { console.error('[city] failed to load', e); openCity(); });
 function frame(){
   const dt = Math.min(clock.getDelta(), 0.1);
   const t = clock.elapsedTime;
@@ -1487,14 +1363,13 @@ function frame(){
   const g = pollGamepad(dt);
   if (joy.active){ g.mx = joy.x; g.mz = joy.y; }
   if (fly){ if (touchRise) g.my = 1; else if (touchSink) g.my = -1; }
-  move(dt, g);
-  updateCars(dt);
-  updateBuses(dt);
-  updateTrains(dt);
+  if (window.__kl.actor) window.__kl.actor.move(dt, g); else move(dt, g);
+  const go = dt * (window.__kl.flow ?? 1); traffic.walker = fly ? null : cam.position; traffic.update(go);      // flow: how fast traffic moves (the kaiju game stops it)
+  updateTrains(go); window.__kl.actor?.after?.(dt);      // after: who rides along moves with the vehicle
   updateSunFollow();
   updateSkyFollow();
   drawMinimap();
-  renderer.render(scene, camera);
+  if (window.__kl.draw) window.__kl.draw(renderer, scene, camera); else renderer.render(scene, camera);      // draw: another way to show the frame (cat vision)
   if (!_drawCallReported){ _drawCallReported = true; console.log('[kl3d] draw calls/frame:', renderer.info.render.calls); }
 }
 addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });

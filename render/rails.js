@@ -1,7 +1,9 @@
 // KL's rail lines at their real level (data/kl_rails.json): the monorail on its concrete beam, LRT and MRT viaducts, KTM
-// tracks on the ground. Tunnels are not drawn. Stations and trains ride at the height of the line.
+// tracks on the ground. Tunnels are drawn only while somebody rides through them (game/transit.js). Every line knows its own stations
+// from their codes (KJ10, KG16, MR5 ...), and the trains run between them and call at each one.
 import * as THREE from 'three';
-import { canvas, canvasTex, faceUp, Grow, flatNormals } from './util.js';
+import { faceUp, Grow, flatNormals } from './util.js';
+import { trainCar, vehicleMaterial } from './vehicles.js';
 
 const UP = { monorail: 9.5, light_rail: 9, subway: 11, rail: 7.5 };
 // join ways that share an end into long chains, then give every 10 m sample a smooth height
@@ -28,12 +30,9 @@ function chains(lines, groundAt){
   return out;
 }
 
-function livery(kind){                                  // side of one carriage: windows, doors and a colour band
-  const c = canvas(512, 128), g = c.getContext('2d'), band = { monorail: '#c22f2b', light_rail: '#1f4f9c', subway: '#2b6f8f', rail: '#d9a11e' }[kind];
-  g.fillStyle = '#eceeef'; g.fillRect(0, 0, 512, 128); g.fillStyle = band; g.fillRect(0, 86, 512, 16); g.fillRect(0, 0, 512, 8); g.fillStyle = '#1b2227'; g.fillRect(8, 26, 496, 46);
-  for (const x of [70, 220, 370]){ g.fillStyle = '#dfe2e3'; g.fillRect(x - 4, 14, 64, 100); g.fillStyle = '#20282e'; g.fillRect(x, 24, 26, 66); g.fillRect(x + 30, 24, 26, 66); } g.fillStyle = '#4b5156'; g.fillRect(0, 116, 512, 12);
-  return canvasTex(c);
-}
+// code letters of the stations on a line, its name as people say it, and its map colour
+const LINES = [[/Kajang/, 'KG', 'MRT Kajang Line', 0x047940], [/Putrajaya/, 'PY', 'MRT Putrajaya Line', 0xe8b80c], [/Kelana Jaya/, 'KJ', 'LRT Kelana Jaya Line', 0xd50032], [/Ampang|Petaling/i, 'AG|SP', 'LRT Ampang and Sri Petaling Lines', 0xd86a10], [/Monore?a?l/, 'MR', 'KL Monorail', 0x6fa300], [/KTM/, 'K[AB]', 'KTM Komuter', 0x1f56b0], [/ERL|KLIA/, 'KE', 'KLIA Ekspres', 0x6a2c91]];
+const plain = p => (p.tags?.name || p.name || '').replace(/^[A-Z]{2}\d+[A-Z]?\s+/, '').replace(/\s*\((KG|PY|MRT|Monorail|KTM|AG SP|ERL)\).*$/, '');
 
 export function buildRails(data, places, groundAt){
   const group = new THREE.Group(); group.name = 'Railways'; group.userData.noDrape = true;
@@ -53,26 +52,33 @@ export function buildRails(data, places, groundAt){
   const cm = new THREE.MeshStandardMaterial({ color: 0xa9a69d, roughness: .9, side: THREE.DoubleSide });
   mesh(conc, cm, 'viaduct', true); mesh(steel, new THREE.MeshStandardMaterial({ color: 0x8c8f93, roughness: .35, metalness: .85, side: THREE.DoubleSide }), 'steel', false); mesh(bed, new THREE.MeshStandardMaterial({ color: 0x6f685c, roughness: 1, side: THREE.DoubleSide }), 'bed', false);
 
-  // ---- stations: platforms and a curved canopy, aligned to the line they are on
-  const seen = [], slab = new Grow(), roof = new Grow();
-  for (const p of places.filter(p => p.k === 'station')){
+  // ---- stations: a platform on the outer side of each track and one canopy over both tracks
+  const slab = new Grow(), roof = new Grow(), stops = [], st = places.filter(p => p.k === 'station');
+  for (const c of C){ const L = LINES.find(l => l[0].test(c.n)); c.stops = []; if (!L) continue; c.line = L[2]; c.color = L[3]; const re = new RegExp('^(' + L[1] + ')\\d'), by = new Map();
+    for (const p of st){ const code = (p.tags?.ref || '').split(';').find(r => re.test(r)); if (!code) continue; let d = 42, i = -1; c.S.forEach((q, k) => { const e = Math.hypot(q.x - p.x, q.z - p.z); if (e < d){ d = e; i = k; } }); if (i < 5 || i > c.S.length - 6) continue; const o = by.get(code), n = plain(p); if (!o || d < o.gap - 3) by.set(code, { code, name: n || o?.name || code, gap: d, i }); }
+    for (const s of by.values()) if (!c.stops.some(o => Math.abs(o.i - s.i) < 12)){ const q = c.S[s.i]; const e = { ...s, c, d: s.i * 10, x: q.x, y: q.y, z: q.z, under: !q.show, half: c.t === 'monorail' ? 27 : c.t === 'rail' ? 62 : 45 }; c.stops.push(e); stops.push(e); } c.stops.sort((a, b) => a.d - b.d); }
+  const canopy = (q, half, w, foot) => { const dx = q.nz, dz = -q.nx, E = s => ({ ...q, x: q.x + dx * s, z: q.z + dz * s }), N = 9, arc = []; for (let i = 0; i <= N; i++){ const a = -w + 2 * w * i / N; arc.push([a, 6.6 - a * a * 1.75 / (w * w)]); } for (let i = 0; i < N; i++) quad(roof, at(E(-half - 3), ...arc[i]), at(E(half + 3), ...arc[i]), at(E(half + 3), ...arc[i + 1]), at(E(-half - 3), ...arc[i + 1]));
+    for (let s = -half + 4; s < half; s += 11) for (const k of [-w + 1.3, w - 1.3]){ const e = E(s), X = e.x + e.nx * k, Z = e.z + e.nz * k; for (const [y0, y1, r] of [[q.y + 1, q.y + 5.4, .13], ...(q.y - q.g > 3 ? [[q.g - .5, q.y + .5, .38]] : [])]) for (let n = 0; n < 6; n++){ const a = n * 1.0472, b = a + 1.0472; quad(slab, [X + Math.cos(a) * r, y0, Z + Math.sin(a) * r], [X + Math.cos(a) * r, y1, Z + Math.sin(a) * r], [X + Math.cos(b) * r, y1, Z + Math.sin(b) * r], [X + Math.cos(b) * r, y0, Z + Math.sin(b) * r]); } } };
+  // the platform follows the track, so trains do not cut its edge in a bend
+  const deck = (c, i, half, k) => { const n = Math.round(half / 10); for (let j = Math.max(0, i - n); j < Math.min(c.S.length - 1, i + n); j++) sweep(slab, c.S[j], c.S[j + 1], [[k * 1.62, 1.0], [k * 5.8, 1.0], [k * 5.8, .4], [k * 1.62, .4]]); };
+  const seen = []; for (const s of stops){ const q = s.c.S[s.i], twin = stops.find(o => o.c !== s.c && o.code === s.code && Math.hypot(o.x - s.x, o.z - s.z) < 40), side = twin ? Math.sign((twin.x - q.x) * q.nx + (twin.z - q.z) * q.nz) || 1 : 0; s.side = -side || 1; s.twin = twin; if (!q.show) continue; s.half = Math.min(s.half, 45); for (const k of twin ? [-side] : [1, -1]) deck(s.c, s.i, s.half, k);
+    if (!seen.some(o => Math.hypot(o.x - q.x, o.z - q.z) < 60)){ const m = twin ? { ...q, x: (q.x + twin.x) / 2, z: (q.z + twin.z) / 2 } : q, gap = twin ? Math.hypot(twin.x - q.x, twin.z - q.z) / 2 : 0; if (gap < 9) canopy(m, s.half, gap + 7, q); } seen.push(q); }
+  for (const p of st){      // stations without a code
     let best = null; for (const c of C) for (const q of c.S){ const d = Math.hypot(q.x - p.x, q.z - p.z); if (q.show && d < 45 && (!best || d < best.d)) best = { d, q, c }; }
-    if (!best || seen.some(s => Math.hypot(s.x - best.q.x, s.z - best.q.z) < 110)) continue; const { q, c } = best; seen.push(q); const half = c.t === 'monorail' ? 27 : 45, dx = q.nz, dz = -q.nx, E = s => ({ ...q, x: q.x + dx * s, z: q.z + dz * s });
-    for (const k of [-1, 1]) sweep(slab, E(-half), E(half), [[k * 2.2, 1.0], [k * 6.4, 1.0], [k * 6.4, .45], [k * 2.2, .45]]);
-    const N = 9, arc = []; for (let i = 0; i <= N; i++){ const a = -7.4 + 14.8 * i / N; arc.push([a, 6.4 - a * a * .032]); } for (let i = 0; i < N; i++) quad(roof, at(E(-half - 3), ...arc[i]), at(E(half + 3), ...arc[i]), at(E(half + 3), ...arc[i + 1]), at(E(-half - 3), ...arc[i + 1]));
-    for (let s = -half + 4; s < half; s += 11) for (const k of [-6.1, 6.1]){ const e = E(s), X = e.x + e.nx * k, Z = e.z + e.nz * k; for (const [y0, y1, r] of [[q.y + 1, q.y + 5.4, .13], ...(q.y - q.g > 3 ? [[q.g - .5, q.y + .5, .38]] : [])]) for (let n = 0; n < 6; n++){ const a = n * 1.0472, b = a + 1.0472; quad(slab, [X + Math.cos(a) * r, y0, Z + Math.sin(a) * r], [X + Math.cos(a) * r, y1, Z + Math.sin(a) * r], [X + Math.cos(b) * r, y1, Z + Math.sin(b) * r], [X + Math.cos(b) * r, y0, Z + Math.sin(b) * r]); } }
-  }
+    if (!best || seen.some(s => Math.hypot(s.x - best.q.x, s.z - best.q.z) < 130)) continue; const { q, c } = best, half = c.t === 'monorail' ? 27 : 45, i = c.S.indexOf(q); seen.push(q); for (const k of [-1, 1]) deck(c, i, half, k); canopy(q, half, 7.4); }
   mesh(slab, new THREE.MeshStandardMaterial({ color: 0xcac6bb, roughness: .85, side: THREE.DoubleSide }), 'platforms', true); mesh(roof, new THREE.MeshStandardMaterial({ color: 0xb9c3c6, roughness: .45, metalness: .5, side: THREE.DoubleSide }), 'canopies', true);
 
   // ---- trains: every carriage follows the curve by itself
-  const trains = [], long = C.filter(c => c.len > 700 && c.S.filter(p => p.show).length > 50).sort((a, b) => b.len - a.len), mats = {};
-  for (const c of long.slice(0, 12)){
-    const n = c.t === 'monorail' ? 2 : c.t === 'rail' ? 6 : 4, L = c.t === 'monorail' ? 13 : 20, W = 2.7, mat = mats[c.t] ??= [0, 0, 1, 1, 0, 0].map(k => new THREE.MeshStandardMaterial(k ? { color: 0xc9ccce, roughness: .6 } : { map: livery(c.t), roughness: .35, metalness: .3, emissive: 0xffe2b0, emissiveIntensity: 0 }));
-    const geo = new THREE.BoxGeometry(W, 3.3, L), cars = []; for (let i = 0; i < n; i++){ const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.userData.noDrape = true; group.add(m); cars.push(m); }
-    trains.push({ c, cars, L, d: Math.random() * c.len, v: (c.t === 'monorail' ? 11 : 16) * (trains.length % 2 ? 1 : -1), lift: c.t === 'monorail' ? 1.35 : 1.95 });
-  }
+  const trains = [], mat = vehicleMaterial(), cache = {}, KIND = { monorail: [2, 11.5, 13], light_rail: [4, 16.8, 18], subway: [4, 22, 21], rail: [6, 22, 21] };      // carriages, metres each, m/s
+  const add = c => { const [n, L, top] = KIND[c.t], g = k => cache[c.t + c.color + k] ??= trainCar({ kind: c.t, L, end: k, color: c.color ?? 0x5a6a78 }), cars = []; for (let i = 0; i < n; i++){ const m = new THREE.Mesh(g(i === 0 ? -1 : i === n - 1 ? 1 : 0), mat); m.castShadow = true; m.userData.noDrape = true; m.name = 'TrainCar'; group.add(m); cars.push(m); } const S = c.stops, lo = S.length > 1 ? S[0].d : n * L / 2 + 5, hi = S.length > 1 ? S[S.length - 1].d : c.len - n * L / 2 - 15, t = { c, cars, L, gap: L + .7, top, lo, hi, mid: lo + Math.random() * (hi - lo), v: 8, dir: 1, wait: 0, at: null }; trains.push(t); return t; };
+  for (const c of C.filter(c => c.len > 700 && (c.stops.length || c.S.filter(p => p.show).length > 50)).sort((a, b) => b.stops.length * 1e5 + b.len - a.stops.length * 1e5 - a.len).slice(0, 14)) add(c);
   const A = new THREE.Vector3(), B = new THREE.Vector3(), pos = (c, d, o) => { const f = Math.max(0, Math.min(c.S.length - 1.001, d / 10)), i = f | 0, k = f - i, p = c.S[i], q = c.S[i + 1]; o.set(p.x + (q.x - p.x) * k, p.y + (q.y - p.y) * k, p.z + (q.z - p.z) * k); return p.show && q.show; };
-  const update = dt => { for (const t of trains){ const tot = t.cars.length * (t.L + .8); t.d += t.v * dt; if (t.d < 0 || t.d + tot > t.c.len){ t.v = -t.v; t.d = Math.max(0, Math.min(t.c.len - tot, t.d)); }
-    t.cars.forEach((m, i) => { const s = t.d + i * (t.L + .8), a = pos(t.c, s, A), b = pos(t.c, s + t.L, B); m.visible = a && b; m.position.copy(A).add(B).multiplyScalar(.5); m.position.y += t.lift; B.y += t.lift; A.copy(m.position); m.lookAt(B); }); } };
-  return { group, update, chains: C, stations: seen.length, trains };
+  const next = t => { let b = null; for (const s of t.c.stops){ const e = (s.d - t.mid) * t.dir; if (e > .02 && s !== t.at && (!b || e < b.e)) b = { s, e }; } return b; };
+  const update = dt => { for (const t of trains){ if (dt > 0){
+      if (t.wait > 0){ t.wait -= dt; t.v = 0; if (t.wait <= 0){ if (t.at && !next(t)) t.dir = -t.dir; t.go = t.at; } }
+      else { const n = next(t), left = n ? n.e : t.dir > 0 ? t.hi - t.mid : t.mid - t.lo, cap = Math.min(t.top, Math.sqrt(2 * 1.1 * Math.max(0, left)) + .12); t.v += Math.max(-3, Math.min(1.1, cap - t.v)) * Math.min(1, dt * (cap < t.v ? 6 : 1)); t.v = Math.min(t.v, cap); t.mid += t.dir * t.v * dt; if (left < .4){ t.at = n?.s ?? null; t.wait = n ? 14 : 4; t.v = 0; if (!n) t.dir = -t.dir; } else if (t.at && Math.abs(t.mid - t.at.d) > 30) t.at = null; } }
+    const n = t.cars.length; t.cars.forEach((m, i) => { const s = t.mid + (i - (n - 1) / 2) * t.gap, a = pos(t.c, s - t.L * .36, A), b = pos(t.c, s + t.L * .36, B); m.under = !(a && b); m.visible = !t.ridden && (!m.under || !!group.userData.below); m.position.copy(A).add(B).multiplyScalar(.5); m.lookAt(B.sub(A).add(m.position)); }); } };      // a carriage looks down its own +z
+  // a train for somebody who waits at this stop: it comes in from out of sight
+  const call = s => { let t = trains.find(t => t.c === s.c); t ??= add(s.c); if (t.at === s && t.wait > 5) return t; const far = Math.abs(s.d - t.mid); if (far < 330 && (s.d - t.mid) * t.dir > 40) return t; const L = s.c.stops; t.dir = s === L[L.length - 1] ? -1 : 1; t.mid = s.d - t.dir * 260; t.v = 14; t.wait = 0; t.at = null; return t; };
+  return { group, update, chains: C, stations: seen.length, stops, trains, call, next, pos, setNight: on => { mat.userData.lamps.value = on ? 1 : 0; } };
 }

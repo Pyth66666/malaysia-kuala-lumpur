@@ -80,14 +80,14 @@ export class Street {
     for (const k of ['r', 'y', 'g']){ this.lamps[k].count = cnt[k]; this.lamps[k].instanceMatrix.needsUpdate = true; }
   }
   // true if a vehicle at (x,z) travelling in direction (dx,dz) faces a red/amber light within `reach` metres ahead
-  mustStop(x, z, dx, dz, t, reach = 13){
+  mustStop(x, z, dx, dz, t, reach = 45){      // metres to the junction with a red light, or 0
     const gx = Math.floor(x / 40), gz = Math.floor(z / 40);
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const h of this.grid.get((gx + i) + ',' + (gz + j)) ?? []){
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const h of this.grid.get((gx + i) + ',' + (gz + j)) ?? []){
       if (dx * h.fx + dz * h.fz < 0.8) continue;                                  // only the head that faces this direction of travel
       const ax = h.jx - x, az = h.jz - z, ahead = ax * dx + az * dz, lat = Math.abs(-ax * dz + az * dx);
-      if (ahead > 1.5 && ahead < reach && lat < 7){ const s = phaseAt(h.axis, t, h.off); if (s === 'r' || (s === 'y' && ahead > 6)) return true; }
+      if (ahead > 7 && ahead < reach && lat < 9){ const s = phaseAt(h.axis, t, h.off); if (s === 'r' || (s === 'y' && ahead > 16)) return ahead; }
     }
-    return false;
+    return 0;
   }
   // ---------- street-name signs near the player (rebuilt when the player has moved 90 m)
   updateSigns(x, z){

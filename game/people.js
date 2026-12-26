@@ -1,9 +1,11 @@
-// Pedestrians (pass D): instanced low-poly people walking along real footways (the walk graph), with a walk cycle done in the
+// Pedestrians: who is where (game/crowd.js draws them; the plain figures here stand in until its files have loaded). They walk along real footways (the walk graph), with a walk cycle done in the
 // vertex shader (legs/arms swing from a per-instance phase), so thousands cost 2 draw calls. Density is higher near Bukit Bintang,
 // Jalan Alor (more at night), KL Sentral and the dressed entrances. People are re-spawned around the camera as it moves.
 import * as THREE from 'three';
 import { RoadGraph } from './route.js';
 import { CITY } from './cities.js';
+import { Crowd } from './crowd.js';
+import { LITE } from '../render/util.js';
 
 const HOT = CITY.crowds;
 const COUNT = { low: 90, medium: 220, high: 420 };
@@ -35,6 +37,8 @@ if (part > 3.5){ transformed.y -= 1.46; float a = sw * 0.8; transformed = vec3(t
 vCol = cid < 0.5 ? shirt : (cid < 1.5 ? pants : (cid < 2.5 ? skin : vec3(0.1, 0.08, 0.07)));`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCol;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vCol;'); };
     this.mesh = new THREE.InstancedMesh(geo, mat, N); this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.userData.noDrape = true; this.mesh.castShadow = false; this.kl.scene.add(this.mesh); this.geo = geo;
+    // the real-looking people take over once their files are here (phones fetch four of the eight)
+    this.crowd = new Crowd(this.kl.scene); const L = this.kl.three, at = this.kl.camera.position; this.lens = { position: at, getWorldDirection: v => L.getWorldDirection(v) }; this.crowd.load(LITE ? 4 : 8).then(c => { if (c.kinds.length) this.mesh.visible = false; });
     this.stats = { built: true }; return this;
   }
   density(x, z, night){ let d = 0.25; for (const h of HOT){ const k = Math.hypot(x - h.x, z - h.z); if (k < h.r) d = Math.max(d, h.w * (1 - k / h.r * 0.6) * (night && h.night ? h.night : 1)); } for (const f of Object.values(this.g.doors)){ const k = Math.hypot(x - f.x, z - f.z); if (k < 120) d = Math.max(d, 2.0); } return d; }
@@ -54,17 +58,19 @@ vCol = cid < 0.5 ? shirt : (cid < 1.5 ? pants : (cid < 2.5 ? skin : vec3(0.1, 0.
     if (!this.mesh) return; this.t += dt; this.mesh.material.userData.uTime.value = this.t;
     if (Math.hypot(px - this.center[0], pz - this.center[1]) > 90 || this.list.length === 0) this.spawn(px, pz);
     const W = this.walk, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(1, 1, 1), P = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), mv = this.geo.getAttribute('moving'), gnd = this.kl.groundAt;
+    const F = this.kl.fear;      // {x, z, r}: what everybody runs away from (kaiju/play.js)
     for (let i = 0; i < this.list.length; i++){
-      const p = this.list[i];
+      const p = this.list[i], run = F && Math.hypot(p.x - F.x, p.z - F.z) < F.r; if (run) p.wait = 0;
       if (p.wait > 0){ p.wait -= dt; mv.setX(i, 0); }
       else {
         const dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz);
-        if (d < 0.4){ const adj = W.adj[p.node].filter(e => e.to !== p.prev); const e = adj.length ? adj[Math.random() * adj.length | 0] : W.adj[p.node][0]; if (!e){ p.wait = 3; } else { p.prev = p.node; p.node = e.to; const n = W.nodes[e.to]; p.tx = n.x; p.tz = n.z; p.y = n.y || 0; if (Math.random() < 0.04) p.wait = 2 + Math.random() * 6; } }
-        else { const k = Math.min(d, p.speed * dt) / d; p.x += dx * k; p.z += dz * k; const want = Math.atan2(dx, dz); let a = want - p.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); p.yaw += a * Math.min(1, dt * 8); }
+        if (d < 0.4){ const adj = W.adj[p.node].filter(e => e.to !== p.prev); const e = run ? W.adj[p.node].reduce((a, b) => { const s = q => { const n = W.nodes[q.to]; return Math.hypot(n.x - F.x, n.z - F.z) + (q.to === p.prev ? -30 : 0); }; return !a || s(b) > s(a) ? b : a; }, null) : adj.length ? adj[Math.random() * adj.length | 0] : W.adj[p.node][0]; if (!e){ p.wait = 3; } else { p.prev = p.node; p.node = e.to; const n = W.nodes[e.to]; p.tx = n.x; p.tz = n.z; p.y = n.y || 0; if (Math.random() < 0.04) p.wait = 2 + Math.random() * 6; } }
+        else { const k = Math.min(d, p.speed * (run ? 2.4 : 1) * dt) / d; p.x += dx * k; p.z += dz * k; const want = Math.atan2(dx, dz); let a = want - p.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); p.yaw += a * Math.min(1, dt * 8); }
         mv.setX(i, 1);
       }
       Q.setFromAxisAngle(Y, p.yaw); M.compose(P.set(p.x, gnd(p.x, p.z) + p.y, p.z), Q, S); this.mesh.setMatrixAt(i, M);
     }
     this.mesh.instanceMatrix.needsUpdate = true; mv.needsUpdate = true;
+    if (!this.crowd.game){ const h = this.lens.position.y - gnd(px, pz); this.crowd.update(dt, h < 160 ? this.list : [], this.lens, gnd); }      // the kaiju game moves its own crowd
   }
 }

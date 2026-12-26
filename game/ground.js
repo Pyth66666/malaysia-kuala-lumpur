@@ -72,7 +72,8 @@ export class GroundLayer {
       }
     }
     const nTri = [sw, kb, ln].map(o => o.p.length / 9), geoOf = o => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(o.p.done(), 3)); return g; };
-    yield; const pav = new THREE.Mesh(faceUp(geoOf(sw)), pavingMaterial(0xf4efe6));
+    const paveGeo = faceUp(geoOf(sw)); kl.onPavement?.(paveGeo.attributes.position.array);      // the cat walks on it (kaiju/play.js)
+    yield; const pav = new THREE.Mesh(paveGeo, pavingMaterial(0xf4efe6));
     yield; const kerb = new THREE.Mesh(flatNormals(geoOf(kb)), new THREE.MeshStandardMaterial({ color: 0x9d9a92, roughness: 0.95, side: THREE.DoubleSide }));
     const lines = new THREE.Mesh(faceUp(geoOf(ln)), new THREE.MeshStandardMaterial({ color: 0xeeeee6, roughness: 0.75, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     for (const m of [pav, kerb, lines]){ m.receiveShadow = true; m.userData.noDrape = true; m.frustumCulled = false; m.userData.whole = true; m.visible = !this.g.lod; this.group.add(m); yield; }

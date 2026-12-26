@@ -233,7 +233,7 @@ export function buildCity(s, groundAt, small = false){
     if (!small && !b.glass && !b.house && area < 900 && h <= 24 && !town(r[0][0], r[0][1])){ if (area < 420) b.house = true; else b.rural = true; }
     const style = b.glass ? (H < .55 ? 'curtain' : H < .85 ? 'ribbon' : 'condo') : h > 24 ? (H < .62 ? 'condo' : 'ribbon') : area < 900 && !b.rural ? 'shop' : 'low', S = STYLE[style];
     const paint = lin(S.paint[Math.floor(hash1(H * 1e9) * S.paint.length)]), street = h > 5.5 && h < 90 && area > 60 && !b.house && !b.rural, fh = street ? S === STYLE.shop ? 3.5 : 4 : 0;
-    kept.push({ ring: r, area, top, base, house: b.house }); const info = { base, top, h, style, box, rect, area, gable: false }; for (const [x, z] of r) at.set(cell(Math.round(x * 2), Math.round(z * 2)), info);
+    const kin = { ring: r, area, top, base, house: b.house, box, rect, lo, front: fh, gable: null, rim: false }; kept.push(kin); const info = { base, top, h, style, box, rect, area, gable: false }; for (const [x, z] of r) at.set(cell(Math.round(x * 2), Math.round(z * 2)), info);
     for (let i = 0; i < r.length - 1; i++){
       const [ax, az] = r[i], [bx, bz] = r[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < .05) continue; const nx = (bz - az) / L * sg, nz = -(bx - ax) / L * sg;
       if (base - lo > .1){ const [pa, pb] = sg > 0 ? [r[i], r[i + 1]] : [r[i + 1], r[i]]; bufs[style].wall(...pa, ...pb, lo - .6, base, nx, nz, .002, .002, .03, .035, paint, H, base, top); }   // plinth on sloping sites
@@ -255,7 +255,7 @@ export function buildCity(s, groundAt, small = false){
       info.gable = true; stats.gables++;
       // a single deep shop-lot has its ridge parallel to the street (across the narrow side); a row has it along its length
       let { cx, cz, ux, uz, w, d } = box; if (w / d > 2 && d < 9){ [ux, uz] = [-uz, ux]; [w, d] = [d, w]; }
-      const rise = d < 26 ? Math.min(4.2, d * .26) : d * .11, e = .55, hw = w / 2 + .15, hd = d / 2 + e, ye = top - e * rise / (d / 2), yr = top + rise, col = ROOF[code] ?? TILE[Math.floor(hash1(block * 1e9 + (H * 3 | 0)) * TILE.length)], sl = Math.hypot(hd, yr - ye);
+      const rise = d < 26 ? Math.min(4.2, d * .26) : d * .11, e = .55, hw = w / 2 + .15, hd = d / 2 + e, ye = top - e * rise / (d / 2), yr = top + rise, col = ROOF[code] ?? TILE[Math.floor(hash1(block * 1e9 + (H * 3 | 0)) * TILE.length)], sl = Math.hypot(hd, yr - ye); kin.gable = { cx, cz, ux, uz, hd: d / 2, rise };
       const P = (a, c, y) => [cx + ux * a - uz * c, y, cz + uz * a + ux * c], U = (a, v) => [a / 2.4, v / 2.4], RT = !code || code === 2 || code === 11 ? roofT : roofF;      // clay tiles, or metal and cement sheet
       for (const k of [-1, 1]){ const A = P(-hw, hd * k, ye), Bq = P(hw, hd * k, ye), Cq = P(hw, 0, yr), D = P(-hw, 0, yr); RT.tri(A, Bq, Cq, U(-hw, 0), U(hw, 0), U(hw, sl), col); RT.tri(A, Cq, D, U(-hw, 0), U(hw, sl), U(-hw, sl), col); }
       for (const k of [-1, 1]){ const a = P(w / 2 * k, -d / 2, top), c = P(w / 2 * k, d / 2, top), m = P(w / 2 * k, 0, yr - .12), nx = ux * k, nz = uz * k, bf = bufs[style], seed = H, pts = (c[2] - a[2]) * nx - (c[0] - a[0]) * nz > 0 ? [a, m, c] : [a, c, m];        // plastered gable end
@@ -263,7 +263,7 @@ export function buildCity(s, groundAt, small = false){
     }
     const fc = ROOF[code] ?? FLAT[Math.floor(hash1(H * 5e8) * FLAT.length)];
     for (const t of b.roof){ const o = t * 9, q = [0, 3, 6].map(k => [B[o + k], top - (gable ? .1 : 0), B[o + k + 2]]); roofF.tri(...q, ...q.map(v => [v[0] / 5, v[2] / 5]), fc); }
-    if (!gable && h > 5 && area > 220) for (let i = 0; i < r.length - 1; i++){                                 // parapet, 0.9 m high, seen from both sides
+    kin.rim = !gable && h > 5 && area > 220; if (kin.rim) for (let i = 0; i < r.length - 1; i++){                                 // parapet, 0.9 m high, seen from both sides
       const [ax, az] = r[i], [bx, bz] = r[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 3) continue; const nx = (bz - az) / L * sg, nz = -(bx - ax) / L * sg, [pa, pb] = sg > 0 ? [[ax, az], [bx, bz]] : [[bx, bz], [ax, az]];
       bufs[style].wall(...pa, ...pb, top, top + .9, nx, nz, .002, .002, .03, .035, paint, H, base, top); const k = .25; bufs[style].wall(pb[0] - nx * k, pb[1] - nz * k, pa[0] - nx * k, pa[1] - nz * k, top, top + .9, -nx, -nz, .002, .002, .03, .035, paint, H, base, top);
       const c0 = [pa[0], top + .9, pa[1]], c1 = [pb[0], top + .9, pb[1]], c2 = [pb[0] - nx * k, top + .9, pb[1] - nz * k], c3 = [pa[0] - nx * k, top + .9, pa[1] - nz * k]; roofF.tri(c0, c1, c2, [0, 0], [1, 0], [1, .1], fc); roofF.tri(c0, c2, c3, [0, 0], [1, .1], [0, .1], fc);
