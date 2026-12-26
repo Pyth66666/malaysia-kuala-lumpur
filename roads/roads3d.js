@@ -15,6 +15,34 @@ const FOOT = new Set(['footway', 'path', 'pedestrian', 'steps', 'cycleway', 'tra
 const MAJOR = new Set(['motorway', 'trunk', 'primary', 'secondary', 'motorway_link', 'trunk_link', 'primary_link', 'secondary_link']);
 const C_DECK = [0.60, 0.59, 0.56], C_SOFFIT = [0.36, 0.36, 0.35], C_PARAPET = [0.78, 0.77, 0.73], C_PIER = [0.55, 0.54, 0.51], C_WALL = [0.62, 0.58, 0.52];
 
+const WHOLE = [[0, 1]];
+// parts of a segment (starting `run` metres along its way) that are outside the stretches x = [from, to, from, to, ...]
+function gaps(x, run, len){
+  const out = []; let at = 0;
+  for (let k = 0; k < x.length && len > 0; k += 2){ const a = (x[k] - run) / len, b = (x[k + 1] - run) / len; if (b <= at || a >= 1) continue; if (a > at) out.push([at, a]); at = Math.max(at, b); }
+  if (at < 1) out.push([at, 1]); return out;
+}
+
+// Lane lines at the real lane borders, running on through bends and OSM way ends, open at junctions.
+// Two-way roads of four lanes and more get a double solid line in the middle; raised roads get edge lines (ground.js paints those at street level).
+export function laneMarks(R){
+  const out = new Grow(), key = (x, z) => Math.round(x * 2) * 65536 + Math.round(z * 2), node = new Map();
+  const ways = R.ways.filter(w => !w.t && !w.own && w.w >= 5 && w.p.length > 3 && !FOOT.has(w.h) && w.h !== 'service');
+  for (const w of ways){ const P = w.p, n = P.length / 2; for (let i = 0; i < n; i++){ const k = key(P[2 * i], P[2 * i + 1]), e = node.get(k) ?? node.set(k, [0, 0]).get(k); e[0] += i === 0 || i === n - 1 ? 1 : 2; e[1] = Math.max(e[1], w.w / 2); } }
+  for (const w of ways){
+    if (!(MAJOR.has(w.h) || w.h === 'tertiary')) continue;
+    const P = w.p, n = P.length / 2, Y = w.y, fast = w.h === 'motorway' || w.h === 'trunk'; let lanes = Math.max(1, Math.round((w.w - (fast ? 2.5 : 1)) / 3.5)); if (!w.o && w.w === 10) lanes = 2;
+    const lw = (w.w - (fast ? 2.5 : 1)) / lanes, S = [0]; for (let i = 1; i < n; i++) S.push(S[i - 1] + Math.hypot(P[2 * i] - P[2 * i - 2], P[2 * i + 1] - P[2 * i - 1]));
+    const total = S[n - 1], stop = []; for (let i = 0; i < n; i++){ const e = node.get(key(P[2 * i], P[2 * i + 1])); if (e[0] > 2) stop.push([S[i] - e[1] - 1.5, S[i] + e[1] + 1.5]); }
+    const nx = [], nz = []; for (let i = 0; i < n; i++){ const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = P[2 * b] - P[2 * a], dz = P[2 * b + 1] - P[2 * a + 1], L = Math.hypot(dx, dz) || 1; nx.push(-dz / L); nz.push(dx / L); }
+    let seg = 0; const at = (d, off) => { while (seg < n - 2 && S[seg + 1] < d) seg++; while (seg > 0 && S[seg] > d) seg--; const t = (d - S[seg]) / (S[seg + 1] - S[seg] || 1), j = seg + 1, m = (a, b) => a + (b - a) * t; return [m(P[2 * seg], P[2 * j]) + m(nx[seg], nx[j]) * off, .125 + (Y ? m(Y[seg], Y[j]) : 0), m(P[2 * seg + 1], P[2 * j + 1]) + m(nz[seg], nz[j]) * off]; };
+    const line = (off, on, gap) => { for (let d = gap / 2; d < total - .5; d += on + gap){ const e = Math.min(total, d + on), c = (d + e) / 2; if (stop.some(([a, b]) => c > a && c < b)) continue; const A = at(d, off - .07), B = at(d, off + .07), C = at(e, off + .07), D = at(e, off - .07); out.quad(A, B, C, D); } };
+    for (let k = 1; k < lanes; k++){ const off = (k - lanes / 2) * lw; if (!w.o && lanes > 3 && k * 2 === lanes){ line(off - .14, 6, 0); line(off + .14, 6, 0); } else line(off, 3, 6); }
+    if (Y && Math.max(...Y) >= .6) for (const q of [-1, 1]) line(q * (w.w / 2 - .4), 6, 0);
+  }
+  return out.done();
+}
+
 export function buildRoads3D(R){
   const roads = new Grow(), roadsC = new Grow(), centers = [], centersH = [], centersInfo = [];
   const sPos = new Grow(), sCol = new Grow();
@@ -42,11 +70,18 @@ export function buildRoads3D(R){
     const col = FOOT.has(hw) ? ROAD_COL.foot : (MAJOR.has(hw) || w.w >= 10) ? ROAD_COL.big : ROAD_COL.small;
     const Lp = i => [P[2 * i] + nx[i] * half, P[2 * i + 1] + nz[i] * half];
     const Rp = i => [P[2 * i] - nx[i] * half, P[2 * i + 1] - nz[i] * half];
+    let run = 0;
     for (let i = 0; !w.own && i < n - 1; i++){      // own: a landmark model draws it, the line stays for the traffic
       const y0 = H(i) + 0.1, y1 = H(i + 1) + 0.1;
       const [l0x, l0z] = Lp(i), [l1x, l1z] = Lp(i + 1), [r0x, r0z] = Rp(i), [r1x, r1z] = Rp(i + 1);
-      roads.push(l0x, y0, l0z, l1x, y1, l1z, r1x, y1, r1z, l0x, y0, l0z, r1x, y1, r1z, r0x, y0, r0z);
-      roadsC.rgb(col, 6);
+      const len = Math.hypot(P[2 * i + 2] - P[2 * i], P[2 * i + 3] - P[2 * i + 1]);
+      for (const [a, b] of w.x ? gaps(w.x, run, len) : WHOLE){                  // a footpath stops at the edge of a street
+        const m = (p, q, t) => p + (q - p) * t;
+        const la = m(l0x, l1x, a), lza = m(l0z, l1z, a), lb = m(l0x, l1x, b), lzb = m(l0z, l1z, b), ra = m(r0x, r1x, a), rza = m(r0z, r1z, a), rb = m(r0x, r1x, b), rzb = m(r0z, r1z, b), ya = m(y0, y1, a), yb = m(y0, y1, b);
+        roads.push(la, ya, lza, lb, yb, lzb, rb, yb, rzb, la, ya, lza, rb, yb, rzb, ra, ya, rza);
+        roadsC.rgb(col, 6);
+      }
+      run += len;
 
       // ---- structure under / beside raised road -------------------------------------------------
       const h0 = H(i), h1 = H(i + 1);
@@ -62,11 +97,15 @@ export function buildRoads3D(R){
         const e1 = [P[2 * i + 2] + nx[i + 1] * half * side, P[2 * i + 3] + nz[i + 1] * half * side];
         const o0 = [e0[0] + nx[i] * pt * side, e0[1] + nz[i] * pt * side], o1 = [e1[0] + nx[i + 1] * pt * side, e1[1] + nz[i + 1] * pt * side];
         const top0 = h0 + 0.1 + ph, top1 = h1 + 0.1 + ph;
-        // outer fascia + parapet face (one face from the soffit / embankment foot to the parapet top)
-        quad([o0[0], b0, o0[1]], [o1[0], b1, o1[1]], [o1[0], top1, o1[1]], [o0[0], top0, o0[1]], embank ? C_WALL : C_DECK);
-        // inner parapet face, parapet cap
-        quad([e0[0], h0 + 0.1, e0[1]], [e1[0], h1 + 0.1, e1[1]], [e1[0], top1, e1[1]], [e0[0], top0, e0[1]], C_PARAPET);
-        quad([e0[0], top0, e0[1]], [e1[0], top1, e1[1]], [o1[0], top1, o1[1]], [o0[0], top0, o0[1]], C_PARAPET);
+        const cut = side > 0 ? w.l : w.r, mix = (p, q, t) => p.map((v, k) => v + (q[k] - v) * t);      // no wall where another road joins at this height
+        for (const [a, b] of cut ? gaps(cut, run - len, len) : WHOLE){
+          const wall = (p0, q0, q1, p1, col) => quad(mix(p0, q0, a), mix(p0, q0, b), mix(p1, q1, b), mix(p1, q1, a), col);
+          // outer fascia + parapet face (one face from the soffit / embankment foot to the parapet top)
+          wall([o0[0], b0, o0[1]], [o1[0], b1, o1[1]], [o1[0], top1, o1[1]], [o0[0], top0, o0[1]], embank ? C_WALL : C_DECK);
+          // inner parapet face, parapet cap
+          wall([e0[0], h0 + 0.1, e0[1]], [e1[0], h1 + 0.1, e1[1]], [e1[0], top1, e1[1]], [e0[0], top0, e0[1]], C_PARAPET);
+          wall([e0[0], top0, e0[1]], [e1[0], top1, e1[1]], [o1[0], top1, o1[1]], [o0[0], top0, o0[1]], C_PARAPET);
+        }
       }
       if (!embank){
         // soffit (underside of the slab)

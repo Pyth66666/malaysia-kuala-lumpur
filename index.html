@@ -97,7 +97,7 @@
 <div id="hud" role="note"><b id="hudCity">KUALA LUMPUR 3D — 1:1 scale</b><br>
 <b>Drag mouse</b> or <b>gamepad right stick</b> = look 360° · WASD/left stick move<br>
 Space/C or triggers rise/sink · Shift or A sprint · F walk/fly · N day/night · G export GLB<br>
-T places · 1–0,-,= teleport · H hide HUD</div>
+M map · T places · 1–0,-,= teleport · H hide HUD</div>
 <div id="mode" role="status" aria-live="polite">DAY · FLY</div>
 <div id="osm" style="position:fixed;bottom:calc(2px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);font-size:10px;color:#cfd6e4;background:rgba(10,15,35,.55);padding:1px 7px;border-radius:6px;z-index:6;white-space:nowrap">Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:#7fd3ff">OpenStreetMap</a> · terrain © Copernicus DEM</div>
 <div id="topBtns">
@@ -105,7 +105,7 @@ T places · 1–0,-,= teleport · H hide HUD</div>
   <button id="btnTP" aria-label="Open teleport places menu">Places</button>
   <button id="btnDay" aria-label="Toggle day and night">Night</button>
   <button id="btnMode" aria-label="Flying. Press to walk"><span class="mWalk">Walk</span><span class="mFly">Fly</span></button>
-  <button id="btnMap" aria-label="Enlarge or shrink minimap">Map</button>
+  <button id="btnMap" aria-label="Open the map" aria-expanded="false">Map</button>
 </div>
 <div id="cityPick" class="uiPanel" role="dialog" aria-label="Choose a city" style="display:none">
   <b style="color:#7fd3ff">CHOOSE A CITY</b>
@@ -143,7 +143,7 @@ window.onerror = (msg, src, line) => {
 // Ask for everything at once: the list is written by tools/preload.py, the data requests are picked up by loadScene() and getJson()
 window.__early = {};
 if (!new URLSearchParams(location.search).get('city')){
-  for (const m of (/*PRELOAD*/'game/chunks game/cities game/city game/detail game/finder game/ground game/people game/places game/route game/sites game/street game/weather landmarks/arch landmarks/bsas landmarks/civic landmarks/facade landmarks/famous landmarks/famous_data landmarks/geom landmarks/icons landmarks/istac landmarks/jamek landmarks/jamek_data landmarks/kit landmarks/kl landmarks/kltower landmarks/merdeka landmarks/merdeka118 landmarks/merdeka_data landmarks/modern landmarks/mosques landmarks/oldtown landmarks/parts landmarks/petronas landmarks/petronas_data landmarks/precinct118 landmarks/station landmarks/trx landmarks/x106 render/buildings render/foliage render/governor render/ground render/names render/rails render/sky render/util render/vehicles roads/roads3d'/*END*/).split(' ')){ const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = './' + m + '.js'; document.head.append(l); }
+  for (const m of (/*PRELOAD*/'game/bigmap game/chunks game/cities game/city game/detail game/finder game/ground game/people game/places game/route game/sites game/street game/weather landmarks/arch landmarks/bsas landmarks/civic landmarks/facade landmarks/famous landmarks/famous_data landmarks/geom landmarks/icons landmarks/istac landmarks/jamek landmarks/jamek_data landmarks/kit landmarks/kl landmarks/kltower landmarks/merdeka landmarks/merdeka118 landmarks/merdeka_data landmarks/modern landmarks/mosques landmarks/oldtown landmarks/parts landmarks/petronas landmarks/petronas_data landmarks/precinct118 landmarks/station landmarks/trx landmarks/x106 render/buildings render/foliage render/governor render/ground render/names render/rails render/sky render/util render/vehicles roads/roads3d'/*END*/).split(' ')){ const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = './' + m + '.js'; document.head.append(l); }
   for (const f of ['kl_city.' + (typeof DecompressionStream === 'function' ? 'pk' : 'bin'), 'kl_roads.json', 'kl_places.json', 'kl_rails.json', 'kl_woods.json']){ (__early[f] = fetch('./data/' + f)).catch(() => {}); }
 }
 </script>
@@ -151,12 +151,13 @@ if (!new URLSearchParams(location.search).get('city')){
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITY, CITIES, cityUrl } from './game/cities.js';
-import { buildRoads3D } from './roads/roads3d.js';
+import { buildRoads3D, laneMarks } from './roads/roads3d.js';
 import { DAY, NIGHT, SKY_FRAGMENT, environment } from './render/sky.js';
 import { conform, faceUp, finish, flatNormals, LITE, sliced } from './render/util.js';
 import { buildCity } from './render/buildings.js';
 import { buildNames, buildLabels } from './render/names.js';
 import { mountFinder } from './game/finder.js';
+import { mountBigMap } from './game/bigmap.js';
 import { coverMask, groundMaterial, lawnMaterial, asphaltMaterial, tarmacMaterial, pavingMaterial, waterMaterial, hinterland } from './render/ground.js';
 import { Foliage } from './render/foliage.js';
 import { saloon, bus } from './render/vehicles.js';
@@ -356,10 +357,10 @@ const LAND = TERRAIN ? { minX: TERRAIN.minX, minZ: TERRAIN.minZ, maxX: TERRAIN.m
 const GRID = TERRAIN ? { x: TERRAIN.minX, z: TERRAIN.minZ, s: TERRAIN.step } : { x: 0, z: 0, s: 1e5 };
 
 // 3D road network (bridges, stacked flyovers, ramps, tunnels) replaces the flat road ribbons when present
-let roads3d = null, roadWays = [];
+let roads3d = null, roadWays = [], marks = new Float32Array(0);
 try {
   {
-    const J = await DATA.roads; roadWays = J.ways; LANDMARKS.setRoads?.(J); roads3d = buildRoads3D(LANDMARKS.ownWay ? { ...J, ways: J.ways.filter(w => !LANDMARKS.ownWay(w)) } : J);      // some footpaths belong to a landmark model
+    const J = await DATA.roads; roadWays = J.ways; LANDMARKS.setRoads?.(J); const drawn = LANDMARKS.ownWay ? { ...J, ways: J.ways.filter(w => !LANDMARKS.ownWay(w)) } : J; roads3d = buildRoads3D(drawn); marks = laneMarks(drawn);      // some footpaths belong to a landmark model
     s.roads = roads3d.roads; s.roads_c = roads3d.roads_c; s.centers = roads3d.centers;
     console.info('roads3d:', roads3d.stats.elevatedKm, 'km elevated,', roads3d.stats.piers, 'piers');
   }
@@ -381,30 +382,9 @@ roadMesh.receiveShadow = true;
 city.add(roadMesh);
 if (roads3d) city.add(roads3d.structure);
 
-// road markings: dashed center lines on major roads (proper width quads)
-const markVerts = [];
-for (let ci = 0; ci < s.centers.length; ci++){
-  if (roads3d?.centersInfo[ci].own) continue;                // a landmark model paints its own lanes
-  const pts = s.centers[ci], hs = roads3d && roads3d.centersH[ci];
-  for (let i = 0; i < pts.length - 2; i += 2){
-    const h0 = hs ? hs[i / 2] : 0, h1 = hs ? hs[i / 2 + 1] : 0;
-    const x1 = pts[i], y1 = pts[i+1], x2 = pts[i+2], y2 = pts[i+3];
-    const dx = x2-x1, dy = y2-y1, L = Math.hypot(dx, dy);
-    if (L < 1) continue;
-    const nx = -dy/L * 0.07, ny = dx/L * 0.07; // half-width 7 cm
-    const n = Math.floor(L / 12);
-    for (let k = 0; k < n; k += 2){
-      const t0 = k/n, t1 = Math.min(1, (k+0.6)/n);
-      const ax1 = x1+dx*t0+nx, ay1 = y1+dy*t0+ny, bx1 = x1+dx*t1+nx, by1 = y1+dy*t1+ny;
-      const ax2 = x1+dx*t0-nx, ay2 = y1+dy*t0-ny, bx2 = x1+dx*t1-nx, by2 = y1+dy*t1-ny;
-      const ya = 0.12 + h0 + (h1 - h0) * t0, yb = 0.12 + h0 + (h1 - h0) * t1;
-      markVerts.push(ax1, ya, -ay1, bx1, yb, -by1, bx2, yb, -by2);
-      markVerts.push(ax1, ya, -ay1, bx2, yb, -by2, ax2, ya, -ay2);
-    }
-  }
-}
+// road markings: lane lines
 const markGeo = new THREE.BufferGeometry();
-markGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(markVerts), 3));
+markGeo.setAttribute('position', new THREE.BufferAttribute(marks, 3));
 faceUp(markGeo);
 const markMesh = new THREE.Mesh(markGeo, new THREE.MeshStandardMaterial({color:0xe9e6da, roughness:.8, side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:-3, polygonOffsetUnits:-3}));
 city.add(markMesh);
@@ -1018,7 +998,7 @@ document.getElementById('btnTP').onclick = () => {
 };
 document.getElementById('btnDay').onclick = () => setNight(!night);
 document.getElementById('btnMode').onclick = () => toggleMode();
-document.getElementById('btnMap').onclick = () => mini.onclick();
+document.getElementById('btnMap').onclick = e => { e.currentTarget.blur(); bigMap.show(); };
 
 renderer.domElement.addEventListener('wheel', e => {
   if (e.shiftKey){ // Shift + two-finger scroll = look left/right
@@ -1123,11 +1103,13 @@ function teleportTo(spot){
   toast('Teleport: ' + spot.name);
   applyLook();
 }
+function goTo(i){ if (i.point){ const [x, z] = window.__life?.graph ? (n => n && Math.hypot(n.x - i.x, n.z - i.z) < 25 && window.__kl.buildingHeightAt(i.x, i.z) ? [n.x, n.z] : [i.x, i.z])(window.__life.graph.nodes[window.__life.graph.nearest(i.x, i.z)]) : [i.x, i.z]; teleportTo({ name: i.name, pos: [x, EYE, z], yaw, walk: true }); }
+  else if (i.spot) teleportTo(teleportSpots[CITY.spots.indexOf(i.spot)]); else { let f = i.face; if (!f || window.__kl.buildingHeightAt(f[0], f[1])){ const G = window.__life?.graph, n = G?.nodes[G.nearest(i.x, i.z)]; f = n ? [n.x, n.z, i.x, i.z] : [i.x + 12, i.z, i.x, i.z]; } teleportTo(spot(i.name, f[0], 1.7, f[1], f[2], f[3])); } }
+function wayTo(i){ const g = window.__life, f = i.spot ? [i.spot.x, i.spot.z] : i.face && !window.__kl.buildingHeightAt(i.face[0], i.face[1]) ? i.face : [i.x, i.z]; if (!g?.ready) return toast('Still loading the streets, try again in a moment'); const r = g.setWaypoint(f[0], f[1], i.name); toast(r ? `Follow the yellow line to ${i.name}` : `Look for the yellow pin over ${i.name}`); }
 const finder = mountFinder({
   places: DATA.places.then(p => p.places), spots: CITY.spots, pos: () => cam.position,
   close: () => { document.getElementById('teleport').style.display = 'none'; },
-  go(i){ if (i.spot) teleportTo(teleportSpots[CITY.spots.indexOf(i.spot)]); else { let f = i.face; if (!f || window.__kl.buildingHeightAt(f[0], f[1])){ const G = window.__life?.graph, n = G?.nodes[G.nearest(i.x, i.z)]; f = n ? [n.x, n.z, i.x, i.z] : [i.x + 12, i.z, i.x, i.z]; } teleportTo(spot(i.name, f[0], 1.7, f[1], f[2], f[3])); } },
-  way(i){ const g = window.__life, f = i.spot ? [i.spot.x, i.spot.z] : i.face && !window.__kl.buildingHeightAt(i.face[0], i.face[1]) ? i.face : [i.x, i.z]; if (!g?.ready) return toast('Still loading the streets, try again in a moment'); const r = g.setWaypoint(f[0], f[1], i.name); toast(r ? `Follow the yellow line to ${i.name}` : `Look for the yellow pin over ${i.name}`); },
+  go: goTo, way: wayTo,
 });
 { // ---- city picker: the page reloads with the other city
   document.title = `${CITY.name} 3D — City Explorer`; document.getElementById('hudCity').textContent = `${CITY.name.toUpperCase()} 3D — 1:1 scale`;
@@ -1404,59 +1386,37 @@ const w2m = (wx, wz) => [ (wx - BOUNDS.minX) * MAP_SCALE + MAP_OFFX, (wz - BOUND
   }
 }
 // live minimap canvas in bottom-right (2x backing for crisp HiDPI)
-const mini = document.createElement('canvas');
+const mini = document.createElement('canvas'); mini.id = 'mini';
 mini.style.cssText = isTouch
   ? 'position:fixed;top:calc(58px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left));border-radius:50%;border:2px solid #3a5f9e;z-index:6;background:#111'
   : 'position:fixed;bottom:12px;right:12px;border-radius:12px;border:2px solid #3a5f9e;z-index:6;background:#111';
-mini.setAttribute('aria-label', 'Minimap — click to enlarge or shrink');
-mini.title = 'Click to enlarge';
+mini.setAttribute('aria-label', 'Small map. Opens the big map');
+mini.title = 'Open the map (M)';
 document.body.appendChild(mini);
 const mg = mini.getContext('2d');
 const mapBlips = CITY.blips;
-let mapBig = false;
-function sizeMini(){
-  const css = isTouch ? (mapBig ? Math.min(innerWidth, innerHeight) - 24 : 108) : (mapBig ? 440 : 220);
-  mini.style.width = mini.style.height = css + 'px';
-  mini.width = mini.height = css * 2;
-}
-mini.onclick = () => { mapBig = !mapBig; sizeMini(); };
-sizeMini();
+const MINI = isTouch ? 108 : 220; mini.style.width = mini.style.height = MINI + 'px'; mini.width = mini.height = MINI * 2;
+mini.onclick = () => bigMap?.show();
 function drawMinimap(){
-  const zoom = mapBig ? 1024/3200 : 1024/6400;  // px per meter * base scale
-  const px = (cam.position.x - BOUNDS.minX) * MAP_SCALE + MAP_OFFX;
-  const py = (cam.position.z - BOUNDS.minZ) * MAP_SCALE + MAP_OFFY;
-  // rotate map so player heading is up (GTA-style)
-  mg.save();
-  mg.clearRect(0, 0, mini.width, mini.height);
-  mg.beginPath(); mg.arc(mini.width/2, mini.height/2, mini.width/2 - 2, 0, 7); mg.clip();
-  mg.translate(mini.width/2, mini.height/2);
-  mg.rotate(-yaw + Math.PI);   // heading-up
-  const s2 = zoom / MAP_SCALE;
-  mg.scale(s2, s2);
-  mg.translate(-px, -py);
-  mg.drawImage(mapC, 0, 0);
-  // landmark blips
-  for (const b of mapBlips){
-    const [bx, by] = w2m(b.x, b.z);
-    mg.fillStyle = b.c;
-    mg.beginPath(); mg.arc(bx, by, 5, 0, 7); mg.fill();
+  const C = mini.width / 2, k = 1024/6400 * mini.width / 440 * (isTouch ? 1.5 : 1), life = window.__life, w = life?.waypoint;  // px per metre
+  const px = (cam.position.x - BOUNDS.minX) * MAP_SCALE + MAP_OFFX, py = (cam.position.z - BOUNDS.minZ) * MAP_SCALE + MAP_OFFY, u = MAP_SCALE / k;      // u: one screen px on the baked map
+  mg.save(); mg.clearRect(0, 0, mini.width, mini.height); mg.beginPath(); mg.arc(C, C, C - 2, 0, 7); mg.clip(); mg.fillStyle = '#26262b'; mg.fillRect(0, 0, mini.width, mini.height);
+  mg.translate(C, C); mg.rotate(yaw); mg.scale(1 / u, 1 / u); mg.translate(-px, -py); mg.drawImage(mapC, 0, 0);      // the way you look is up
+  if (w && life.routePts){ mg.beginPath(); for (const p of life.routePts) mg.lineTo(...w2m(p[0], p[1])); mg.lineJoin = 'round'; mg.strokeStyle = '#ffc233'; mg.lineWidth = 6 * u; mg.stroke(); }
+  for (const b of mapBlips){ const [bx, by] = w2m(b.x, b.z); mg.fillStyle = b.c; mg.beginPath(); mg.arc(bx, by, 6 * u, 0, 7); mg.fill(); }
+  mg.restore();
+  if (w){      // the pin stays on the rim while it is far
+    const dx = (w.x - cam.position.x) * k, dz = (w.z - cam.position.z) * k, cs = Math.cos(yaw), sn = Math.sin(yaw), X = dx * cs - dz * sn, Y = dx * sn + dz * cs, m = Math.min(1, (C - 15) / (Math.hypot(X, Y) || 1));
+    mg.beginPath(); mg.arc(C + X * m, C + Y * m, 10, 0, 7); mg.fillStyle = '#ffc233'; mg.fill(); mg.lineWidth = 3; mg.strokeStyle = '#2b1f00'; mg.stroke();
   }
-  mg.restore();
-  // player arrow (center, pointing up)
-  mg.save();
-  mg.translate(mini.width/2, mini.height/2);
-  mg.fillStyle = '#ff3b3b';
-  mg.beginPath();
-  mg.moveTo(0, -9); mg.lineTo(6, 7); mg.lineTo(0, 4); mg.lineTo(-6, 7);
-  mg.closePath(); mg.fill();
-  mg.restore();
-  // north indicator
-  const na = -yaw + Math.PI;
-  const nx = mini.width/2 + Math.sin(na + Math.PI) * (mini.width/2 - 14) * -1;
-  const ny = mini.height/2 + Math.cos(na + Math.PI) * (mini.height/2 - 14) * -1;
-  mg.fillStyle = '#cfd6e4'; mg.font = 'bold 12px system-ui';
-  mg.fillText('N', nx - 4, ny + 4);
+  mg.beginPath(); mg.moveTo(C, C - 14); mg.lineTo(C + 9, C + 10); mg.lineTo(C, C + 5); mg.lineTo(C - 9, C + 10); mg.closePath(); mg.fillStyle = '#ff3b3b'; mg.fill(); mg.lineWidth = 2; mg.strokeStyle = '#fff'; mg.stroke();
+  mg.fillStyle = '#fff'; mg.font = 'bold 20px system-ui'; mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillText('N', C + Math.sin(yaw) * (C - 16), C - Math.cos(yaw) * (C - 16));
 }
+const bigMap = window.__map = mountBigMap({
+  places: DATA.places.then(p => p.places), spots: CITY.spots, ways: roadWays, buildings: built.list, green: s.green, water: s.water, bounds: BOUNDS, pos: () => cam.position, yaw: () => yaw,
+  way: wayTo, go: goTo, stopWay: () => window.__life?.endWay(), waypoint: () => window.__life?.waypoint, route: () => window.__life?.routePts,
+  wake(on){ for (const k in keys) keys[k] = false; if (on) for (const n of ['teleport', 'cityPick']) document.getElementById(n).style.display = 'none'; document.getElementById('btnMap').setAttribute('aria-expanded', on); },
+});
 let _drawCallReported = false, _last = 0;
 let _fps = 0, _fpsFrames = 0, _fpsT = performance.now();
 // dev/verification hooks
@@ -1513,6 +1473,7 @@ step('Laying the streets…').then(() => import('./game/city.js')).then(async ({
 function frame(){
   const dt = Math.min(clock.getDelta(), 0.1);
   const t = clock.elapsedTime;
+  if (bigMap.isOpen){ bigMap.frame(performance.now()); _last = performance.now(); return; }      // the map covers the city: no 3D work under it
   governor.tick(performance.now() - (_last || performance.now()), cam.position.x, cam.position.z); _last = performance.now();
   _fpsFrames++;
   const now = performance.now();

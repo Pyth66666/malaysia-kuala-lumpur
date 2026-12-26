@@ -1,3 +1,18 @@
+# Update, 2026-12-26: the big map
+
+- **`game/bigmap.js`** (Map button, small map, key M): a flat canvas map of the city with places by group, search, **Pin the way** and **Teleport** for any place or point. The city part is drawn once a little larger than the screen (`drawBase()`) and only moved until the hand rests. The 3D view pauses while it is open.
+- `FROM` sets the zoom from which a kind of place shows, `WAY` the look of the streets, `SIGN` the symbols. `window.__map` is there for tests.
+- `goTo()` / `wayTo()` in `index.html` serve both the map and the Places panel. `City.keepWay()` draws the yellow line again when you leave it by more than 70 m.
+- **The small map was turned the wrong way** (south up, and it turned against you). It now has your view direction up, with the route and the pin on it.
+
+# Update, 2026-12-26: level streets, real lanes, real rivers
+
+- **Ground:** `tools/make_terrain.py` now grades the ground along the streets (`grade()`): the satellite heights still held roofs and trees, so streets had humps. `hills` in `tools/cities.py` lists hills it must leave alone (Bukit Nanas).
+- **Ramps:** in `tools/make_roads3d.py` a lane or hotel ramp no longer lifts a much bigger street. New fields in `kl_roads.json`: `x` = stretches of a footpath that lie on a street (not drawn), `l` / `r` = sides of a raised road left open where another road joins.
+- **Lane lines:** `laneMarks()` in `roads/roads3d.js`, at the real lane borders. `game/ground.js` paints edge lines only, and narrows or drops a pavement where another street is close (`room()`).
+- **Rivers:** `pbf_to_scene.py` keeps the full banks. The old 128-corner limit had put 15 km of streets around Taman Seputeh under water.
+- **Rebuild order for KL:** `pbf_to_scene.py`, `make_roads3d.py`, `make_terrain.py`, `pack_city.py`, `squeeze_city.py`, then put the new `.pk` size in `game/cities.js`. Banting and Penang data were not rebuilt; they still work without the new fields.
+
 # Update, 2026-12-26: faster first load, one city in the menu
 
 - **Banting and Penang are hidden** (`hidden: true` in `game/cities.js`). The City button disappears when only one city is offered. Their addresses (`?city=banting`, `?city=penang`) still open; delete `hidden` to offer them again.

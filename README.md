@@ -34,7 +34,7 @@ Do not use `python -m http.server` — it serves `.js` as `text/plain` and break
 | T | Find a place: search or tap a group, then go there or follow the yellow line |
 | 1–0, -, = | Teleport to 12 places |
 | H | Hide/show HUD |
-| Click minimap | Enlarge / shrink |
+| M / Map button / click the small map | Big map: drag, zoom, search, show one kind of place; tap a place or any point, then **Pin the way** or **Teleport** |
 
 ## How it works
 
