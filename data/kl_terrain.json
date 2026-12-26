@@ -5,6 +5,6 @@
  "step": 15.0,
  "nx": 710,
  "nz": 631,
- "datumASL": 45.46,
+ "datumASL": 45.39,
  "source": "Copernicus GLO-30 DEM (ESA), buildings masked, canopy suppressed"
 }

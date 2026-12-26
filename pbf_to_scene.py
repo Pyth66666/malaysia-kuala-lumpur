@@ -294,10 +294,29 @@ if FLAT:
     P = lambda L: unary_union([Polygon(p).buffer(0) for p in L]); green, bare = P(fix.GREEN), P(fix.BARE)
     lay(P(fix.TARMAC).difference(green).difference(bare), 'tarmac', .12); lay(green, 'green', .05); lay(bare.difference(green), 'bare', .04)
 
+RIVERS = []
+if not FLAT:
+    # rivers and lakes keep their real banks and islands: the 128-corner limit cut the Klang river straight through whole neighbourhoods
+    from shapely import constrained_delaunay_triangles
+    from shapely.geometry import Polygon, box as sbox
+    from shapely.geometry.polygon import orient
+    from shapely.ops import unary_union
+    _a, _b = xy(BBOX[0], BBOX[1]), xy(BBOX[2], BBOX[3]); NEAR = sbox(_a[0] - 1500, _a[1] - 1500, _b[0] + 1500, _b[1] + 1500)
+    _area = KLHandler.area
+    def _water(self, a):
+        if a.tags.get('natural') != 'water' or 'building' in a.tags: return _area(self, a)
+        for r in a.outer_rings():
+            if len(r) > 3: RIVERS.append(Polygon([xy(n.lat, n.lon) for n in r], [[xy(n.lat, n.lon) for n in q] for q in a.inner_rings(r) if len(q) > 3]).buffer(0).intersection(NEAR))
+    KLHandler.area = _water
+
 print("Pass 1: collecting ways & assembling areas…")
 h = KLHandler()
 h.apply_file(data(".osm.pbf"), locations=True)
 print("pass 1 done")
+if RIVERS:
+    g = unary_union(RIVERS).simplify(.8)
+    for p in getattr(g, 'geoms', [g]):
+        if p.geom_type == 'Polygon' and p.area > 4: add_flat([list(orient(q).exterior.coords)[:3] for q in constrained_delaunay_triangles(p).geoms], out['water'], -.6)
 SEA = None
 if FLAT:
     if CITY.get('sea') and COAST:                       # the side of the coastline that holds the given point

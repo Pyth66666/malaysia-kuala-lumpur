@@ -5,7 +5,7 @@ const spot = (name, x, z, tx, tz, y = 1.7) => ({ name, x, y, z, tx, tz, walk: y 
 
 export const CITIES = {
   kl: {
-    id: 'kl', name: 'Kuala Lumpur', group: 'KualaLumpur', file: 'kuala_lumpur_center', bytes: 4.08e6, packed: 1474228, note: 'KLCC, KL Tower, Merdeka 118, ISTAC, Istana Negara',
+    id: 'kl', name: 'Kuala Lumpur', group: 'KualaLumpur', file: 'kuala_lumpur_center', bytes: 4.08e6, packed: 1460578, note: 'KLCC, KL Tower, Merdeka 118, ISTAC, Istana Negara',
     start: { x: -160, z: 210 }, buses: [0xd7263d, 0x2e86de, 0xf0c419, 0xd7263d],                 // RapidKL red/blue/yellow
     spots: [
       spot('KLCC Park', 232, 204, 10, -13), spot('Petronas Towers', 95, 75, 10, -13), spot('Sky (view city)', -620, 760, 10, -13, 420),

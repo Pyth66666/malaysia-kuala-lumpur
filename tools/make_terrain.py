@@ -146,6 +146,39 @@ for axis in (0, 1):
     sm = sum(k[i] * np.take(p, range(i, i + sm.shape[axis]), axis=axis) for i in range(5))
 ground = sm
 
+# ---- grade the ground along the streets ------------------------------------------------------
+# What the masks miss (towers bigger than their footprint in a 30 m DEM, tree rows, viaducts) shows up as humps in the
+# streets. Real streets are graded, so near them the ground becomes a plane fitted to the surroundings, with points that
+# stick out above it counted less and less. Slopes and hills wider than the window stay; away from streets nothing changes.
+def grade(ground, roads, sigma=48.0, rounds=7, soft=1.1):
+    r = int(3 * sigma / STEP); t = np.arange(-r, r + 1) * STEP; G = np.exp(-t * t / (2 * sigma * sigma)); kern = [G, G * t, G * t * t]
+    def conv(a, k, axis):                       # sum of a(x + t) k(t)
+        p = np.pad(a, [(r, r) if i == axis else (0, 0) for i in (0, 1)], mode='edge'); out = np.zeros_like(a)
+        for i, v in enumerate(k): out += v * np.take(p, range(i, i + a.shape[axis]), axis=axis)
+        return out
+    def fit(w):                                 # weighted plane through the window, value in the middle
+        def mom(a):
+            x = [conv(a, k, 1) for k in kern]; return [conv(x[i], kern[j], 0) for i, j in ((0, 0), (1, 0), (0, 1), (2, 0), (1, 1), (0, 2))]
+        s, sx, sz, sxx, sxz, szz = mom(w); wh = w * ground; h0 = [conv(wh, k, 1) for k in kern[:2]]; b, bx, bz = conv(h0[0], kern[0], 0), conv(h0[1], kern[0], 0), conv(h0[0], kern[1], 0)
+        e = 1e-3 * s * sigma * sigma; sxx, szz = sxx + e, szz + e; A = sxx * szz - sxz * sxz; B = sxz * sz - sx * szz; C = sx * sxz - sxx * sz
+        return (A * b + B * bx + C * bz) / (s * A + sx * B + sz * C)
+    w = np.ones_like(ground); f = fit(w)
+    for _ in range(rounds):
+        d = ground - f; w = np.where(d > 0, 1 / (1 + (d / soft) ** 2), 1 / (1 + (d / (4 * soft)) ** 2)); f = fit(w)
+    near = np.zeros(ground.shape, bool)
+    for q in roads:
+        q = np.array(q).reshape(-1, 2)
+        for a, b in zip(q, q[1:]):
+            n = int(np.hypot(*(b - a)) // 7) + 1; p = a + (b - a) * np.linspace(0, 1, n + 1)[:, None]; near[cj(p[:, 1]), ci(p[:, 0])] = True
+    m = near.astype(float); reach = near.copy()                                     # full strength within two cells of a street, fading over the next four
+    for ring in range(6):
+        p = np.pad(reach, 1); reach = p[1:-1, 1:-1] | p[:-2, 1:-1] | p[2:, 1:-1] | p[1:-1, :-2] | p[1:-1, 2:]; v = 1.0 if ring < 2 else 1 - (ring - 1) / 5; m = np.where(reach & (m == 0), v, m)
+    for x, z, r in CITY.get('hills', []): m = m * np.clip((np.hypot(X - x, Z - z) - r) / 90, 0, 1)      # real steep hills keep their shape
+    return ground * (1 - m) + f * m
+NOT_GRADED = {'footway', 'path', 'pedestrian', 'cycleway', 'track', 'bridleway'}
+if os.path.exists(data('_roads.json')):
+    ground = grade(ground, [w['p'] for w in json.load(open(data('_roads.json'), encoding='utf8'))['ways'] if not w.get('t') and w['h'] not in NOT_GRADED])
+
 # level building platforms: the DEM sees tree tops and roofs, but these landmarks stand on graded sites
 for (px, pz, ang, x0, x1, z0, z1, *lift) in CITY.get('pads', []):      # box in a frame turned by ang around px, pz
     c, sn = math.cos(ang), math.sin(ang); U = (X - px) * c + (Z - pz) * sn; V = -(X - px) * sn + (Z - pz) * c

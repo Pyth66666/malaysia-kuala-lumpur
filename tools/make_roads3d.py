@@ -114,6 +114,15 @@ def cross(p, q, r, s):
     d1, d2, d3, d4 = o_(p, q, r), o_(p, q, s), o_(r, s, p), o_(r, s, q)
     return (d1 > 0) != (d2 > 0) and (d3 > 0) != (d4 > 0)
 
+# A small street never lifts a much bigger one it joins (a hotel ramp must not raise the avenue): the ramp comes down instead.
+RANK = {'motorway': 6, 'trunk': 5, 'primary': 4, 'secondary': 3, 'tertiary': 2, 'residential': 1, 'unclassified': 1, 'living_street': 1}
+rank = lambda w: RANK.get(w['hw'].replace('_link', ''), 0)
+nrank = {}
+for w in ways:
+    if w['tunnel'] or w['hw'] in FOOT: continue
+    for n in w['nodes']: nrank[n] = max(nrank.get(n, 0), rank(w))
+boss = lambda n, r: not CITY.get('flat') and r <= 1 and nrank.get(n, 0) >= r + 2
+lift = {}             # node id -> rank of the deck that holds it up
 target = {}           # node id -> wanted height
 for k, w in enumerate(ways):
     if w['tunnel']: continue
@@ -142,9 +151,11 @@ for k, w in enumerate(ways):
     elif below > -99 or L >= 2: h = DECK * L                    # flyover: absolute level (stacks above lower decks)
     else: h = 0.8                                              # small bridge over a river / drain
     w['H'] = h
-    for n in w['nodes'][1:-1] if len(w['nodes']) > 2 else []: target[n] = max(target.get(n, 0), h)
+    for n in w['nodes'][1:-1] if len(w['nodes']) > 2 else []:
+        if w['hw'] in FOOT or not boss(n, rank(w)): target[n] = max(target.get(n, 0), h); lift[n] = max(lift.get(n, 0), rank(w))
     if w['hw'] not in FOOT:                                      # footbridge ends land on stairs at street level
-        for n in (w['nodes'][0], w['nodes'][-1]): target[n] = max(target.get(n, 0), h)
+        for n in (w['nodes'][0], w['nodes'][-1]):
+            if not boss(n, rank(w)): target[n] = max(target.get(n, 0), h); lift[n] = max(lift.get(n, 0), rank(w))
 
 # ---- spread heights along the network with a ramp gradient (max-cone, Dijkstra) -------------------
 FIXED = {n: y for w in ways if 'Y' in w for n, y in zip(w['nodes'], w['Y'])}; target.update(FIXED)      # heights of a bridge model stay as they are
@@ -163,11 +174,23 @@ while pq:
     nh, n = heapq.heappop(pq); h = -nh
     if h < height.get(n, 0) - 1e-6: continue
     for m in adj.get(n, ()):
-        if m in FIXED: continue
+        if m in FIXED or boss(m, lift.get(n, 9)): continue
         d = math.dist(pos[n], pos[m])
         c = h - GRADE * d
         if c > height.get(m, 0) + 0.05 and c > 0.3:
-            height[m] = c; heapq.heappush(pq, (-c, m))
+            height[m] = c; lift[m] = lift.get(n, 9); heapq.heappush(pq, (-c, m))
+if not CITY.get('flat'):                                         # small ramps come down to the bigger street, at most 16 % steep
+    pq = [(height.get(n, 0), n) for n, k in nrank.items() if k >= 2]; heapq.heapify(pq); top = {n: h for h, n in pq}
+    while pq:
+        h, n = heapq.heappop(pq)
+        if h > top[n] + 1e-6 or h > 14: continue
+        for m in adj.get(n, ()):
+            if nrank.get(m, 0) >= 2: continue
+            c = h + 0.16 * math.dist(pos[n], pos[m])
+            if c < top.get(m, 1e9) - 0.02: top[m] = c; heapq.heappush(pq, (c, m))
+    low = [n for n in height if n in nrank and height[n] > top.get(n, 1e9) + 0.05]
+    for n in low: height[n] = top[n]
+    print(len(low), 'ramp points brought down to the street they join')
 
 # ---- densify long elevated segments so ramps curve smoothly; write ----------------------------
 out = []
@@ -193,6 +216,67 @@ for w in ways:
     if w.get('own'): rec['own'] = 1                  # drawn by a landmark model, here only for the traffic
     if w['name'] and w['hw'] not in FOOT: rec['n'] = w['name']           # street names (race routing, labels)
     out.append(rec)
+# ---- a footpath that crosses a street is not paved over the asphalt: 'x' = [from, to, ...] metres along the way to leave out
+CAR = [w for w in out if w['h'] not in FOOT and not w.get('t')]
+sg = {}
+for w in CAR:
+    P, Y, h = w['p'], w.get('y'), w['w'] / 2
+    for i in range(len(P) // 2 - 1):
+        if Y and max(Y[i], Y[i + 1]) > 0.6: continue
+        ax, az, bx, bz = P[2 * i:2 * i + 4]
+        for c in range(int((min(ax, bx) - h) // 20), int((max(ax, bx) + h) // 20) + 1):
+            for d in range(int((min(az, bz) - h) // 20), int((max(az, bz) + h) // 20) + 1): sg.setdefault((c, d), []).append((ax, az, bx - ax, bz - az, h))
+def on_road(x, z):
+    for ax, az, dx, dz, h in sg.get((int(x // 20), int(z // 20)), ()):
+        t = max(0, min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz or 1)))
+        if (ax + dx * t - x) ** 2 + (az + dz * t - z) ** 2 < h * h: return True
+    return False
+for w in out:
+    if w['h'] not in FOOT or w.get('t'): continue
+    P, Y, run, cut, st = w['p'], w.get('y'), 0.0, [], None
+    for i in range(len(P) // 2 - 1):
+        ax, az, bx, bz = P[2 * i:2 * i + 4]; L = math.hypot(bx - ax, bz - az); n = max(1, math.ceil(L / 0.5)); low = not Y or max(Y[i], Y[i + 1]) < 0.6
+        for k in range(n):
+            on, q = low and on_road(ax + (bx - ax) * k / n, az + (bz - az) * k / n), run + L * k / n
+            if on and st is None: st = q
+            if not on and st is not None: cut += [round(st, 1), round(q, 1)]; st = None
+        run += L
+    if st is not None: cut += [round(st, 1), round(run + 1, 1)]
+    if cut: w['x'] = cut
+# ---- no walls across a junction of raised roads: 'l' / 'r' = [from, to, ...] metres along the way where another road at the same height opens that side
+dg = {}
+for k, w in enumerate(CAR):
+    P, Y, h = w['p'], w.get('y') or [0] * (len(w['p']) // 2), w['w'] / 2
+    for i in range(len(P) // 2 - 1):
+        ax, az, bx, bz = P[2 * i:2 * i + 4]
+        for c in range(int((min(ax, bx) - h) // 20), int((max(ax, bx) + h) // 20) + 1):
+            for d in range(int((min(az, bz) - h) // 20), int((max(az, bz) + h) // 20) + 1): dg.setdefault((c, d), []).append((k, ax, az, bx - ax, bz - az, h, Y[i], Y[i + 1]))
+def opened(k, x, z, y):
+    for q, ax, az, dx, dz, h, y0, y1 in dg.get((int(x // 20), int(z // 20)), ()):
+        if q == k: continue
+        t = max(0, min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz or 1)))
+        if abs(y0 + (y1 - y0) * t - y) < 1.6 and (ax + dx * t - x) ** 2 + (az + dz * t - z) ** 2 < (h - 0.15) ** 2: return True
+    return False
+for k, w in enumerate(CAR):
+    P, Y = w['p'], w.get('y')
+    if not Y or max(Y) < 0.6 or w.get('own'): continue
+    n = len(P) // 2; seg = []
+    for i in range(n - 1): dx, dz = P[2 * i + 2] - P[2 * i], P[2 * i + 3] - P[2 * i + 1]; q = math.hypot(dx, dz) or 1; seg.append((-dz / q, dx / q, q))
+    nrm = []
+    for i in range(n):                                           # the same mitred sides as roads3d.js
+        a, b = seg[max(0, i - 1)], seg[min(n - 2, i)]; x, z = a[0] + b[0], a[1] + b[1]; q = math.hypot(x, z) or 1; x /= q; z /= q; c = max(0.5, x * b[0] + z * b[1]); nrm.append((x / c, z / c))
+    for key, side in (('l', 1), ('r', -1)):
+        run, cut, st = 0.0, [], None; off = side * (w['w'] / 2 + 0.2)
+        for i in range(n - 1):
+            m = max(1, math.ceil(seg[i][2]))
+            for j in range(m):
+                f = j / m; mix = lambda a, b: a + (b - a) * f; ex = mix(P[2 * i] + nrm[i][0] * off, P[2 * i + 2] + nrm[i + 1][0] * off); ez = mix(P[2 * i + 1] + nrm[i][1] * off, P[2 * i + 3] + nrm[i + 1][1] * off)
+                on = max(Y[i], Y[i + 1]) >= 0.6 and opened(k, ex, ez, mix(Y[i], Y[i + 1])); q = run + seg[i][2] * f
+                if on and st is None: st = q
+                if not on and st is not None: cut += [round(st, 1), round(q, 1)]; st = None
+            run += seg[i][2]
+        if st is not None: cut += [round(st, 1), round(run + 1, 1)]
+        if cut: w[key] = cut
 json.dump({**({'bridge': LINE} if LINE else {}), 'deck': DECK, 'grade': GRADE, 'source': 'OpenStreetMap highway bridge/layer/tunnel tags', 'ways': out},
           open(data('_roads.json'), 'w', encoding='utf8'), separators=(',', ':'), ensure_ascii=False)
 names = sorted({w['name'] for w in ways if w.get('H', 0) > 5 and w['name']})

@@ -41,10 +41,12 @@ export class City {
     if (!rebuild) return; const c = this.kl.camera.position; if (this.people) this.people.list = []; this.detail?.update(c.x, c.z, true); if (this.ground){ this.ground.dispose(); this.ground.build(); }
   }
   // ---- the way to a place: a yellow line along the streets and a tall pin over the goal
-  setWaypoint(x, z, name = ''){ this.waypoint = { x, z, name }; const c = this.kl.camera.position, walk = this.walkGraph ??= new RoadGraph({ ways: this.roadsForMap }, 'walk'), r = walk.route(c.x, c.z, x, z); this.clearRoute(); if (r) this.drawRoute([...r.pts, ...(name ? [[x, z, 0]] : [])]); this.setPin(x, z); return r; }
+  setWaypoint(x, z, name = ''){ this.waypoint = { x, z, name }; const c = this.kl.camera.position, walk = this.walkGraph ??= new RoadGraph({ ways: this.roadsForMap }, 'walk'), r = walk.route(c.x, c.z, x, z); this.clearRoute(); this.routePts = r ? [...r.pts, ...(name ? [[x, z, 0]] : [])] : null; if (r) this.drawRoute(this.routePts); this.setPin(x, z); return r; }
   setPin(x, z){ this.clearPin(); const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: 0xffc233, transparent: true, opacity: .55, depthWrite: false, fog: false }), b = new THREE.Mesh(new THREE.CylinderGeometry(.5, .5, 60, 12, 1, true), m), c = new THREE.Mesh(new THREE.ConeGeometry(2.2, 4.4, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0xffc233, fog: false })); b.position.y = 42; c.position.y = 13; g.add(b, c); g.position.set(x, this.kl.groundAt(x, z), z); g.userData.noDrape = true; this.kl.scene.add(g); this.pin = g; }
+  // off the yellow line (a teleport or another street): draw it again from here
+  keepWay(now, far = 70){ const w = this.waypoint, L = this.routePts; if (!w || now < (this.nextWay ?? 0)) return; this.nextWay = now + 4000; const c = this.kl.camera.position; let d = 1e9; if (L) for (let i = 1; i < L.length; i++){ const a = L[i - 1], b = L[i], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((c.x - a[0]) * dx + (c.z - a[1]) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, Math.hypot(a[0] + dx * t - c.x, a[1] + dz * t - c.z)); } if (d > far && Math.hypot(c.x - (this.wayFrom?.x ?? 1e9), c.z - (this.wayFrom?.z ?? 1e9)) > 40){ this.wayFrom = { x: c.x, z: c.z }; const i = w.item; this.setWaypoint(w.x, w.z, w.name); this.waypoint.item = i; } }
   clearPin(){ if (!this.pin) return; this.kl.scene.remove(this.pin); this.pin.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.pin = null; }
-  endWay(){ this.waypoint = null; this.clearRoute(); this.clearPin(); }
+  endWay(){ this.waypoint = this.routePts = null; this.clearRoute(); this.clearPin(); }
   clearRoute(){ if (this.routeLine){ this.kl.scene.remove(this.routeLine); this.routeLine.geometry.dispose(); this.routeLine.material.dispose(); this.routeLine = null; } }
   // ribbon draped on the real road surface (height above ground + groundAt)
   drawRoute(pts){
@@ -65,6 +67,6 @@ export class City {
     this.lod?.update(c.x, c.z, Math.max(0, c.y - this.kl.groundAt(c.x, c.z)));
     if (this.detail){ this.detail.update(c.x, c.z); this.detail.tick(); }
     this.street?.update(performance.now() / 1000, c.x, c.z);
-    if (this.pin){ this.pin.children[1].position.y = 13 + Math.sin(t * 3) * .7; const w = this.waypoint; if (Math.hypot(w.x - c.x, w.z - c.z) < 16){ if (w.name) this.kl.toast('You are at ' + w.name); this.endWay(); } }
+    if (this.pin){ this.pin.children[1].position.y = 13 + Math.sin(t * 3) * .7; const w = this.waypoint; if (Math.hypot(w.x - c.x, w.z - c.z) < 16){ if (w.name) this.kl.toast('You are at ' + w.name); this.endWay(); } else this.keepWay(performance.now()); }
   }
 }

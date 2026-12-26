@@ -9,7 +9,8 @@ CITIES = {
     'kl': dict(clip=(3.1130, 101.6530, 3.1820, 101.7420), box=(3.1195, 101.6605, 3.1755, 101.7320), rails=(3.1160, 101.6570, 3.1790, 101.7380), origin=(3.1578, 101.7117),
                # pads: building platforms that are level in reality (x, z, angle, box x0 x1 z0 z1 in that frame): ISTAC, Masjid Negara, Masjid Wilayah,
                # Islamic Arts Museum, Muzium Negara, Thean Hou, Istana Negara, Parliament, Istana Budaya
-               pads=[(-4166.8, -839.4, 1.1354, -132, 20, -66, 2), (-2265, 1815, .392, -60, 90, -135, 4), (-4575, -1583, .388, -58, 135, -72, 85), (-2440, 1800, .93, -52, 40, -40, 50),
+               hills=[(-883, 546, 150)],      # Bukit Nanas under KL Tower: narrow and really that steep, so make_terrain.py does not grade it
+              pads=[(-4166.8, -839.4, 1.1354, -132, 20, -66, 2), (-2265, 1815, .392, -60, 90, -135, 4), (-4575, -1583, .388, -58, 135, -72, 85), (-2440, 1800, .93, -52, 40, -40, 50),
                      (-2703, 2221, 0, -55, 55, -15, 30), (-2676, 3980, 0, -25, 30, -39, 40), (-5339, -407, .41, -105, 145, -150, 170), (-3600, 890, .44, -100, 40, -90, 48), (-854, -1840, 0, -80, 55, -52, 60)]),
     # flat: the town stands on a level coastal plain. crop: metres beyond the box where roads and land are cut
     # off. grid: metres between ground points. hill: a point on the one hill that keeps its real height (Bukit Jugra) and the
