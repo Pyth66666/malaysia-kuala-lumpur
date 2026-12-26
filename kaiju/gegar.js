@@ -30,6 +30,9 @@ export async function makeGegar({ base = './kaiju/models/', lite = false } = {})
   g.place = (x, z, h) => { g.x = x; g.z = z; g.h = h; g.y = ground.f(x, z); g.speed = 0; g.feet = SIDE.map(([, k]) => { const [fx, fz] = toW(k * .158, .01); return { x: fx, z: fz, y: ground.f(fx, fz), up: 0, on: true, sx: fx, sz: fz, sy: 0, px: fx, pz: fz, s: 0, turn: h }; }); };
   // where a bone is now, in the world
   g.at = (name, k = 1, out = V()) => out.lerpVectors(pose[id[name]].a, pose[id[name]].b, k).applyMatrix4(group.matrixWorld);
+  // thick lines through the body as it lies or stands now: [ax, ay, az, bx, by, bz, radius], in the world
+  const THICK = { pelvis: 10, belly: 12, chest: 12, neck: 8, head: 7, jaw: 5, arm: 4.5, fore: 4, hand: 3.5, thigh: 7, shin: 5, foot: 4.5, toes: 4, tail0: 9, tail1: 8, tail2: 6.5, tail3: 5.5, tail4: 4.5, tail5: 3.6, tail6: 2.8, tail7: 2, tail8: 1.4 };
+  g.bulk = () => Object.keys(id).map(n => { const a = g.at(n, 0), b = g.at(n, 1); return [a.x, a.y, a.z, b.x, b.y, b.z, THICK[n] ?? THICK[n.replace(/[LR]$/, '')] ?? 4]; });
   g.update = dt => {
     g.t += dt; G.uTimeG.value = g.t; g.roar = max(0, g.roar - dt); g.hit = max(0, g.hit - dt * 1.6); g.swipe = max(0, g.swipe - dt / 1.8); g.speed += clamp(g.want - g.speed, -dt * 5, dt * 3.5); const dh = clamp(g.turn, -.2, .2) * dt * (g.speed > .5 ? 1 : 0); g.h += dh;
     g.x += sin(g.h) * g.speed * dt; g.z += cos(g.h) * g.speed * dt; g.y += (ground.f(g.x, g.z) - g.y) * min(1, dt * 1.2); const moving = g.speed > .4; if (moving) g.phase = (g.phase + g.speed * dt / STRIDE) % 1;

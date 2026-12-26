@@ -1,5 +1,5 @@
 // The game's sounds: recordings (kaiju/sound/*.mp3) placed in the city, plus small ones made on the spot. Silent until the first tap.
-const NAMES = ['meow1', 'meow2', 'purr', 'claws', 'street', 'roar1', 'roar2', 'stomp', 'siren', 'jets', 'boom', 'music', 'war', 'scream', 'rifle', 'c1', 'c2', 'c3', 'c4', 'a1', 'a2', 'a3'];
+const NAMES = ['meow1', 'meow2', 'purr', 'claws', 'street', 'roar1', 'roar2', 'stomp', 'siren', 'jets', 'boom', 'music', 'war', 'scream', 'rifle', 'c1', 'c2', 'c3', 'c4', 'a1', 'a2', 'a3', 'z1', 'z2', 'horde', 'gun2', 'd1', 'd2', 'd3', 'b1', 'b2', 'b3'];
 export class Sound {
   constructor(base = './kaiju/sound/'){ this.base = base; this.b = {}; this.raw = {}; this.loops = {}; this.muted = false; this.at = { x: 0, y: 0, z: 0, yaw: 0 }; this.played = {}; for (const n of NAMES) this.raw[n] = fetch(base + n + '.mp3').then(r => r.ok ? r.arrayBuffer() : null).catch(() => null); }
   // must be called from a click or a tap

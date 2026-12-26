@@ -637,7 +637,7 @@ const skyGeo = new THREE.SphereGeometry(9000, 32, 24);
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
   uniforms: {
-    uNight: {value: 0}, uDusk: {value: 0}, uStorm: {value: 0}, uTime: {value: 0}, uWar: {value: 0}, uLinear: {value: 0},
+    uNight: {value: 0}, uDusk: {value: 0}, uStorm: {value: 0}, uTime: {value: 0}, uWar: {value: 0}, uSick: {value: 0}, uLinear: {value: 0},
     dayTop: {value: new THREE.Color(0x4f86c2)},
     dayHorizon: {value: new THREE.Color(0xd3dde3)},
     nightTop: {value: new THREE.Color(0x070a14)},
@@ -1340,7 +1340,7 @@ window.__kl = {
   groundAt, buildingHeightAt, bounds: BOUNDS, cameraObj: cam, three: camera,
   traffic, rails, playing: new URLSearchParams(location.search).has('play'), actor: null, buildings: built.list, solids: LANDMARKS.solids, blips: mapBlips,      // actor: a player with its own way of moving (kaiju/play.js)
   input: { keys, dragging: () => canvasPtrs.size > 0, held: () => touchRise, run: () => !!(keys.ShiftLeft || keys.ShiftRight || gpSprint || touchSprint) },
-  meshes: { ground, roadMesh, greenMesh },
+  meshes: { ground, roadMesh, greenMesh }, wet: waterPos,
   buildingInfo: built.infoAt, cityMeshes: [...built.walls, ...built.roofs], foliage, cover, DAY, NIGHT, lamps: streetLights[0]
 };
 // ================= streets, people, signs and routes (game/*.js) =================

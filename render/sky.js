@@ -8,7 +8,7 @@ export const NIGHT = { bg: new THREE.Color(0x141622), fogC: new THREE.Color(0x1a
 
 export const SKY_FRAGMENT = `
     varying vec3 vDir;
-    uniform float uNight, uDusk, uStorm, uTime, uWar, uLinear;
+    uniform float uNight, uDusk, uStorm, uTime, uWar, uLinear, uSick;
     uniform vec3 dayTop, dayHorizon, nightTop, nightHorizon, sunDir, moonDir;
     float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719))) * 43758.5453); }
     ${NOISE}
@@ -38,6 +38,7 @@ export const SKY_FRAGMENT = `
         vec3 cl = mix(vec3(0.70, 0.74, 0.79), vec3(1.0, 0.995, 0.98), lit); cl = mix(cl, mix(vec3(0.52, 0.40, 0.50), vec3(1.0, 0.70, 0.50), lit), uDusk); cl = mix(cl, mix(vec3(0.17, 0.09, 0.09), vec3(0.98, 0.44, 0.17), lit * lit), uWar); cl = mix(cl, cl * 0.62, uStorm);
         dayCol = mix(dayCol, cl, c * 0.92); nightCol = mix(nightCol, vec3(0.20, 0.17, 0.18), c * 0.45);      // city glow under the clouds
       }
+      dayCol = mix(dayCol, mix(vec3(0.53, 0.55, 0.45), vec3(0.40, 0.42, 0.37), smoothstep(0.0, 0.7, dir.y)), uSick * mix(1.0, 0.7, smoothstep(0.05, 0.6, dir.y)));      // uSick: grey green dust
       vec3 col = mix(dayCol, nightCol, uNight);
       vec3 daySun = mix(vec3(1.0, 0.95, 0.84), vec3(1.0, 0.55, 0.25), uDusk) * (pow(sunAmt, 900.0) * 3.0 + pow(sunAmt, 14.0) * (0.10 + 0.5 * uDusk)) * (1.0 - uStorm);
       float moonAmt = max(dot(dir, moonDir), 0.0);

@@ -78,7 +78,7 @@ export function spring(c, t){ const { vy, T } = arc(c, t); leap(c, (t.x - c.x) /
 function flight(c, w, dt){ const g = c.guide; g.t -= dt; c.vy -= CAT.G * dt; c.x += c.vx * dt; c.z += c.vz * dt; c.y += c.vy * dt; c.air += dt; c.buf = 0; c.heading = turn(c.heading, Math.atan2(c.vx, c.vz), Math.min(1, dt * 12)); if (g.t > 0) return; c.x = g.x; c.z = g.z; c.y = g.y; c.guide = null; const f = w.floor(c.x, c.z, c.y); if (f < c.y - .5) return; c.y = f; c.land = clamp(-c.vy / 16, 0, 1); c.vy = 0; c.mode = 'run'; c.air = 0; w.push(c); }
 function leap(c, vx, vz, vy = CAT.JUMP, cool = .28){ c.vx = vx; c.vz = vz; c.vy = vy; c.mode = 'air'; c.buf = 0; c.air = 1; c.cool = cool; c.jumps++; c.on = null; c.guide = null; }
 function sub(c, w, i, dt){
-  c.buf -= dt; c.cool -= dt; c.land = Math.max(0, c.land - dt * 4); const wish = Math.min(1, Math.hypot(i.x, i.z)), fast = i.run ? CAT.RUN : CAT.WALK;
+  c.buf -= dt; c.cool -= dt; c.land = Math.max(0, c.land - dt * 4); const wish = Math.min(1, Math.hypot(i.x, i.z)), fast = (i.run ? CAT.RUN : CAT.WALK) * (c.boost ?? 1);
   if (c.mode === 'wall') return onWall(c, w, i, dt, wish); if (c.mode === 'pole') return onPole(c, w, i, dt, wish); if (c.mode === 'rail') return onRail(c, w, i, dt, wish);
   if (c.guide && c.mode === 'air') return flight(c, w, dt);
   const ground = c.mode === 'run'; if (ground) stride(c, i, wish, fast, dt); else { const acc = Math.min(1, dt * (wish ? 3.2 : .4)); c.vx += (i.x * fast - c.vx) * acc; c.vz += (i.z * fast - c.vz) * acc; } const sp = Math.hypot(c.vx, c.vz); if (sp > .4) c.heading = turn(c.heading, Math.atan2(c.vx, c.vz), Math.min(1, dt * (ground ? 11 : 5)));
