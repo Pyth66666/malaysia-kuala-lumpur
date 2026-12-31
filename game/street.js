@@ -29,11 +29,13 @@ export class Street {
     const heads = [], paint = new Grow(), into = new Map(), sigN = []; for (const p of sig){ const gi = G.nearest(p.x, p.z, 40); if (gi >= 0 && !into.has(gi)){ into.set(gi, []); sigN.push([gi, p]); } }
     G.adj.forEach((l, i) => { for (const e of l) into.get(e.to)?.push([i, e.w]); });
     const near = new Map(), taken = (x, z, fx, fz) => { const k = Math.floor(x / 14) + ',' + Math.floor(z / 14); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const o of near.get((Math.floor(x / 14) + a) + ',' + (Math.floor(z / 14) + b)) ?? []) if (o[2] * fx + o[3] * fz > .7 && Math.hypot(o[0] - x, o[1] - z) < 13) return true; (near.get(k) ?? near.set(k, []).get(k)).push([x, z, fx, fz]); return false; };
+    // the crossing on this arm of the junction: the traffic stops before it
+    const X2 = this.g.streets?.cross.filter(c => c.k) ?? [], zebras = (n, d, W) => X2.filter(c => Math.abs(c.ax - n.x) < 60 && Math.abs(c.az - n.z) < 60).map(c => { const x = (c.ax + c.bx) / 2 - n.x, z = (c.az + c.bz) / 2 - n.z; return [-(x * d.dx + z * d.dz), Math.abs(z * d.dx - x * d.dz), Math.abs((c.bx - c.ax) * d.dx + (c.bz - c.az) * d.dz) / c.len, c.len]; }).filter(([u, v, k, L]) => u > -2 && u < 26 && v < L / 2 + 2 && k < .5).map(([u]) => u + 2.9);
     for (const [gi, p] of sigN){
       const n = G.nodes[gi], dirs = [], off = hash(p.id) * CYCLE, cross = G.adj[gi].length + into.get(gi).length > 4 || into.get(gi).length > 2;
       for (const [i, w] of into.get(gi)){ const m = G.nodes[i], dx = n.x - m.x, dz = n.z - m.z, L = Math.hypot(dx, dz) || 1, a = Math.atan2(dz, dx); if (L > .5 && !dirs.some(d => Math.abs(Math.atan2(Math.sin(a - d.a), Math.cos(a - d.a))) < .5)) dirs.push({ a, dx: dx / L, dz: dz / L, L, w }); }
       for (const d of dirs){
-        const axis = Math.abs(Math.cos(d.a)) > Math.abs(Math.sin(d.a)) ? 0 : 1, W = d.w.w || 8, back = cross ? 7 + W * .15 : 1.5, y0 = n.y || 0, X = n.x - d.dx * back, Z = n.z - d.dz * back, h = { x: 0, z: 0, y: 0, fx: d.dx, fz: d.dz, axis, off, jx: n.x, jz: n.z, pole: false }; heads.push(h);
+        const axis = Math.abs(Math.cos(d.a)) > Math.abs(Math.sin(d.a)) ? 0 : 1, W = d.w.w || 8, back = Math.max(cross ? 7 + W * .15 : 1.5, ...zebras(n, d, W)), y0 = n.y || 0, X = n.x - d.dx * back, Z = n.z - d.dz * back, h = { x: 0, z: 0, y: 0, fx: d.dx, fz: d.dz, axis, off, jx: n.x, jz: n.z, pole: false, back }; heads.push(h);
         if (taken(X, Z, d.dx, d.dz)) continue;
         for (const [q, e] of [[1, .8], [1, 1.8], [1, 3], [-1, .8], [-1, 1.8]]){ if (q < 0 && !d.w.o) break; const x = X + d.dz * q * (W / 2 + e), z = Z - d.dx * q * (W / 2 + e); if (this.kl.onRoad(x, z, y0)) continue; Object.assign(h, { x, z, y: gnd(x, z) + y0, pole: true, side: q }); break; }
         // the stop line, and an arrow in every lane
@@ -64,7 +66,8 @@ export class Street {
 
     // ---------- zebra crossings: stripes run along the road, side by side across it
     const stripes = []; let nc = 0;
-    for (const p of cross){
+    if (this.g.streets) for (const c of X2){ nc++; const ux = (c.bx - c.ax) / c.len, uz = (c.bz - c.az) / c.len, a = Math.atan2(-uz, ux); for (let s = 1.75; s < c.len - 1.7; s += 1.05){ const x = c.ax + ux * s, z = c.az + uz * s; if (this.g.streets.on(x, z, 'green') || this.g.streets.on(x, z)) continue; stripes.push([x, z, gnd(x, z) + this.g.streets.up(x, z) + .135, a]); } }
+    else for (const p of cross){
       if (p.tags.crossing === 'unmarked' || p.tags.crossing === 'no') continue; const r = this.roadAt(p.x, p.z); if (!r || r.w > 22) continue;
       nc++; const wx = -r.dz, wz = r.dx, n = Math.max(3, Math.floor(r.w / 0.9));
       for (let k = 0; k < n; k++){ const s = (k - (n - 1) / 2) * (r.w / n) * 0.98; const x = p.x + wx * s, z = p.z + wz * s; stripes.push([x, z, gnd(x, z) + (r.n.y || 0) + 0.13, Math.atan2(r.dx, r.dz)]); }
@@ -98,7 +101,7 @@ export class Street {
     for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const h of this.grid.get((gx + i) + ',' + (gz + j)) ?? []){
       if (dx * h.fx + dz * h.fz < 0.8) continue;                                  // only the head that faces this direction of travel
       const ax = h.jx - x, az = h.jz - z, ahead = ax * dx + az * dz, lat = Math.abs(-ax * dz + az * dx);
-      if (ahead > 7 && ahead < reach && lat < 9){ const s = phaseAt(h.axis, t, h.off); if (s === 'r' || (s === 'y' && ahead > 16)) return ahead; }
+      if (ahead > h.back - 2 && ahead < reach && lat < 9){ const s = phaseAt(h.axis, t, h.off); if (s === 'r' || (s === 'y' && ahead > 9 + h.back)) return Math.max(.1, ahead - h.back + 8.4); }
     }
     return 0;
   }

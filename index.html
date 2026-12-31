@@ -172,7 +172,7 @@ window.onerror = (msg, src, line) => {
 // Ask for everything at once: the list is written by tools/preload.py, the data requests are picked up by loadScene() and getJson()
 window.__early = {};
 if (!new URLSearchParams(location.search).get('city')){
-  for (const m of (/*PRELOAD*/'game/animals game/bigmap game/chunks game/cities game/city game/crowd game/detail game/finder game/grime game/ground game/kerbside game/people game/places game/route game/sites game/skybar game/street game/tolls game/transit game/weather landmarks/arch landmarks/bsas landmarks/civic landmarks/facade landmarks/famous landmarks/famous_data landmarks/geom landmarks/icons landmarks/istac landmarks/jamek landmarks/jamek_data landmarks/kit landmarks/kl landmarks/klcc landmarks/klccpark landmarks/klccpark_data landmarks/kltower landmarks/merdeka landmarks/merdeka118 landmarks/merdeka_data landmarks/modern landmarks/mosques landmarks/oldtown landmarks/padang landmarks/padang_data landmarks/parts landmarks/petronas landmarks/petronas_data landmarks/precinct118 landmarks/station landmarks/trx landmarks/x106 render/buildings render/foliage render/governor render/ground render/lamps render/look render/names render/plazas render/rails render/sky render/station render/traffic render/util render/vehicles roads/roads3d'/*END*/).split(' ')){ const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = './' + m + '.js'; document.head.append(l); }
+  for (const m of (/*PRELOAD*/'game/animals game/bigmap game/chunks game/cities game/city game/crowd game/detail game/finder game/grime game/ground game/kerbside game/people game/places game/poles game/route game/sites game/skybar game/street game/tolls game/transit game/weather landmarks/arch landmarks/bsas landmarks/civic landmarks/facade landmarks/famous landmarks/famous_data landmarks/geom landmarks/icons landmarks/istac landmarks/jamek landmarks/jamek_data landmarks/kit landmarks/kl landmarks/klcc landmarks/klccpark landmarks/klccpark_data landmarks/kltower landmarks/merdeka landmarks/merdeka118 landmarks/merdeka_data landmarks/modern landmarks/mosques landmarks/neighbours landmarks/oldtown landmarks/padang landmarks/padang_data landmarks/parts landmarks/petronas landmarks/petronas_data landmarks/precinct118 landmarks/station landmarks/trx landmarks/x106 render/buildings render/foliage render/governor render/ground render/lamps render/look render/names render/plazas render/rails render/sky render/station render/streets render/traffic render/util render/vehicles roads/roads3d'/*END*/).split(' ')){ const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = './' + m + '.js'; document.head.append(l); }
   for (const f of ['kl_city.' + (typeof DecompressionStream === 'function' ? 'pk' : 'bin'), 'kl_roads.json', 'kl_places.json', 'kl_rails.json', 'kl_woods.json']){ (__early[f] = fetch('./data/' + f)).catch(() => {}); }
 }
 </script>
@@ -182,6 +182,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITY, CITIES, cityUrl } from './game/cities.js';
 import { setLamps, lampPower } from './render/lamps.js';
 import { buildRoads3D, laneMarks } from './roads/roads3d.js';
+import { weathered } from './render/station.js';
 import { DAY, NIGHT, SKY_FRAGMENT, environment } from './render/sky.js';
 import { conform, faceUp, finish, flatNormals, LITE, sliced } from './render/util.js';
 import { buildCity } from './render/buildings.js';
@@ -336,7 +337,7 @@ const city = new THREE.Group(); city.name = CITY.group;
     const ymax = Math.max(B[o+1], B[o+4], B[o+7]);
     let drop = false;
     for (const zn of near.get(Math.floor(cx / Q) * 8192 + Math.floor(cz / Q)) ?? NONE){
-      if (ymax < zn.minY) continue;
+      if (ymax < zn.minY || ymax > zn.maxY) continue;
       if (zn.circle){ if (Math.hypot(cx - zn.circle[0], cz - zn.circle[1]) < zn.circle[2]){ drop = true; break; } }
       else if (cx >= zn.minX && cx <= zn.maxX && cz >= zn.minZ && cz <= zn.maxZ && (inPoly(zn.poly, cx, cz) || nearPoly(zn.poly, cx, cz))){ drop = true; break; }
     }
@@ -418,7 +419,7 @@ const roadGeo = faceUp(flatGeo(roadC.pos, roadC.col));
 const roadMesh = new THREE.Mesh(roadGeo, asphaltMaterial());
 roadMesh.receiveShadow = true;
 city.add(roadMesh);
-if (roads3d) city.add(roads3d.structure);
+if (roads3d){ weathered(roads3d.structure.material); city.add(roads3d.structure); }
 
 // road markings: lane lines
 const markGeo = new THREE.BufferGeometry();
@@ -1396,7 +1397,7 @@ window.__kl = {
              fps: Math.round(_fps) };
   },
   setFly, setNight, daylight, onRoad, setEnv: n => { skyName = n; if (!night) scene.environment = dayEnv(); }, winLit: winMats, streetLamps: k => streetLights.forEach(l => { l.headOn.emissiveIntensity = 3 * k; l.poolInst.visible = k > .5; lampPower(k); }), teleportTo, toast, sun, ambient, hemi, skyMat,
-  groundAt, buildingHeightAt, bounds: BOUNDS, cameraObj: cam, three: camera,
+  groundAt, grid: GRID, buildingHeightAt, bounds: BOUNDS, cameraObj: cam, three: camera,
   traffic, rails, playing: new URLSearchParams(location.search).has('play'), actor: null, buildings: built.list, solids: LANDMARKS.solids, blips: mapBlips,      // actor: a player with its own way of moving (kaiju/play.js)
   input: { keys, dragging: () => canvasPtrs.size > 0, held: () => touchRise, run: () => !!(keys.ShiftLeft || keys.ShiftRight || gpSprint || touchSprint) },
   meshes: { ground, roadMesh, greenMesh }, wet: waterPos, look,

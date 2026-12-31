@@ -155,3 +155,12 @@ Read this first, then `README.md`. Written 2026-11-28 by the previous agent (Cla
 - **Merdeka 118 and TRX (Dec 2026):** `merdeka118.js` (every fold measured on photos; OSM's own tower outline is about 1.4 times too small), `precinct118.js` (lobby roof, 118 Mall, Stadium Merdeka, boulevard), `x106.js` (tower and diamond crown), `trx.js` (mall, roof park, Apple dome, Affin, HSBC, Prudential, TRX and Core Residences, Kimpton, TSLAW), shared parts in `modern.js`. Trees in `LANDMARKS.trees` can take a fifth value: metres above the ground (roof gardens).
 - **Guessed, not measured there:** Kimpton, Core Residence tops, Menara TSLAW and the park paths; few photographs were found. The stadium pitch stands level with the high north end, so you cannot walk onto it.
 - **Not modelled:** Suria KLCC, Pos Besar are still plain OSM blocks.
+
+## Streets, stations, poles and KLCC neighbours (31 Dec 2026)
+
+- **Streets:** `tools/smooth_roads.py` rounds the bends in `data/kl_roads.json`; `tools/make_streets.py` then writes `data/kl_streets.pk` (junction corners, pavements, planted strips, kerbs, crossings, the walking network; about 4 minutes). `render/streets.js` draws it. Without the file `game/ground.js` falls back to the old streets. Run both again after changing the roads.
+- **People and cars:** walkers follow the walking network, wait at the kerb for lights or a gap, and cars stop for anyone on a crossing (`game/people.js`, `render/traffic.js`).
+- **Stations:** `render/station.js` has one design per line (`STYLE`: monorail, Kelana Jaya, Ampang/Sri Petaling, MRT) and one material whose `KIND` gives concrete, panels, seamed metal, clay tiles, floor tiles, brick, louvres or mesh. Monorail track always counts as raised, because OSM leaves out its layer.
+- **Poles:** `game/poles.js`, along small streets only; the areas in `CORE` have cables under the ground. Pole positions are invented, not surveyed.
+- **KLCC neighbours:** `landmarks/neighbours.js`: Grand Hyatt, Permata Sapura, EQ, Menara Prestige, Avenue K, Wisma Central. A zone's `maxY` spares taller blocks inside the same outline (K Residence). Impiana KLCC and Etiqa Twins have no photograph yet and are still plain blocks.
+- **Windows:** `render/buildings.js` sets the glass back behind the wall and lets the opening shade it (computers only).
