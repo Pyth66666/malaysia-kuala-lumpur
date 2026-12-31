@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { RoadGraph } from './route.js';
 import { CITY } from './cities.js';
 import { Crowd } from './crowd.js';
+import { phaseAt } from './street.js';
 import { LITE } from '../render/util.js';
 
 const HOT = CITY.crowds;
@@ -26,10 +27,15 @@ function offMotorway(ways){ const C = 40, G = new Map(), out = [], hit = (x, z, 
   for (const w of ways){ if (/^motorway/.test(w.h)) continue; const p = w.p; let from = 0, cut = false; const give = to => { if (to - from >= 2) out.push(cut || to < p.length ? { ...w, p: p.slice(from, to + 2), y: w.y?.slice(from / 2, to / 2 + 1) } : w); };
     for (let i = 0; i + 3 < p.length; i += 2){ const L = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), n = Math.max(1, Math.ceil(L / 5)), ya = w.y?.[i / 2] ?? 0, yb = w.y?.[i / 2 + 1] ?? 0; let bad = false; for (let k = 0; k <= n && !bad; k++) bad = hit(p[i] + (p[i + 2] - p[i]) * k / n, p[i + 1] + (p[i + 3] - p[i + 1]) * k / n, ya + (yb - ya) * k / n); if (bad){ if (i > from) give(i); from = i + 2; cut = true; } } if (from + 2 < p.length) give(p.length - 2); }
   return out; }
+// The net from render/streets.js in the shape of a walk graph: pavements and footpaths, over the street only at crossings.
+export class WalkNet {
+  constructor(S){ this.S = S; this.nodes = Array.from(S.wx, (x, i) => ({ x, z: S.wz[i], y: 0 })); this.adj = new Proxy([], { get: (t, i) => t[i] ??= Array.from({ length: S.first[+i + 1] - S.first[i] }, (_, k) => ({ to: S.to[S.first[i] + k], via: S.via[S.first[i] + k] })) }); }
+  nearest(x, z, r = 60){ return this.S.nearest(x, z, r); }
+}
 export class People {
-  constructor(game){ this.g = game; this.kl = game.kl; this.walk = null; this.list = []; this.center = [1e9, 1e9]; this.mesh = null; this.stats = {}; this.t = 0; }
+  constructor(game){ this.g = game; this.kl = game.kl; this.walk = null; this.list = []; this.center = [1e9, 1e9]; this.mesh = null; this.stats = {}; this.t = 0; this.crossing = []; }
   build(){
-    this.walk = new RoadGraph({ ways: offMotorway(this.g.roadsForMap) }, 'walk');
+    const S = !this.kl.playing && this.g.streets; this.net = !!S; this.walk = S ? new WalkNet(S) : new RoadGraph({ ways: offMotorway(this.g.roadsForMap) }, 'walk');
     const geo = figureGeometry(); const N = COUNT.high; geo.setAttribute('seed', new THREE.InstancedBufferAttribute(new Float32Array(N), 1)); geo.setAttribute('shirt', new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3)); geo.setAttribute('skin', new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3)); geo.setAttribute('pants', new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3)); geo.setAttribute('moving', new THREE.InstancedBufferAttribute(new Float32Array(N), 1));
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.85 }); const T = this; mat.userData.uTime = { value: 0 };
     mat.onBeforeCompile = sh => { sh.uniforms.uTime = mat.userData.uTime;
@@ -52,15 +58,24 @@ vCol = cid < 0.5 ? shirt : (cid < 1.5 ? pants : (cid < 2.5 ? skin : vec3(0.1, 0.
     const night = !!this.kl.getState().night, q = this.g.quality, N = COUNT[q] ?? 220, W = this.walk, R = Math.random, list = []; let tries = 0;
     while (list.length < N && tries++ < N * 12){
       const a = R() * 6.283, d = 12 + Math.sqrt(R()) * 170, x = px + Math.cos(a) * d, z = pz + Math.sin(a) * d; if (R() > this.density(x, z, night) / 3.2) continue;
-      const n = W.nearest(x, z, 60); if (n < 0) continue; const nd = W.nodes[n]; if (Math.hypot(nd.x - x, nd.z - z) > 40) continue;
-      list.push({ node: n, prev: -1, x: nd.x, z: nd.z, y: nd.y || 0, tx: nd.x, tz: nd.z, speed: 1.0 + R() * 0.8, seed: R(), wait: R() < 0.15 ? R() * 6 : 0, col: COLS[R() * COLS.length | 0], pants: [0x2b3a55, 0x3a3a3a, 0x6a5a48, 0x24303f, 0x7a2f2f][R() * 5 | 0], skin: SKIN[R() * SKIN.length | 0], yaw: R() * 6.28 });
+      const n = W.nearest(x, z, 60); if (n < 0) continue; const nd = W.nodes[n]; if (this.net && !(W.S.first[n + 1] > W.S.first[n])) continue; if (Math.hypot(nd.x - x, nd.z - z) > 40) continue;
+      list.push({ node: n, prev: -1, x: nd.x, z: nd.z, y: nd.y || 0, tx: nd.x, tz: nd.z, speed: 1.0 + R() * 0.8, seed: R(), wait: R() < 0.15 ? R() * 6 : 0, side: .15 + R() * .5, over: 0, late: 0, col: COLS[R() * COLS.length | 0], pants: [0x2b3a55, 0x3a3a3a, 0x6a5a48, 0x24303f, 0x7a2f2f][R() * 5 | 0], skin: SKIN[R() * SKIN.length | 0], yaw: R() * 6.28 });
     }
     this.list = list; const g = this.geo, c = new THREE.Color();
     list.forEach((p, i) => { g.getAttribute('seed').setX(i, p.seed); c.setHex(p.col); g.getAttribute('shirt').setXYZ(i, c.r, c.g, c.b); c.setHex(p.pants); g.getAttribute('pants').setXYZ(i, c.r, c.g, c.b); c.setHex(p.skin); g.getAttribute('skin').setXYZ(i, c.r, c.g, c.b); });
     for (const a of ['seed', 'shirt', 'pants', 'skin']) g.getAttribute(a).needsUpdate = true; this.mesh.count = list.length; this.center = [px, pz];
     this.stats = { people: list.length, night, quality: q }; console.log('[people]', JSON.stringify(this.stats));
   }
+  // may this person step onto crossing c now? At lights: while the traffic there has red for long enough. Elsewhere: when no car is close, or after a short wait (the cars then stop).
+  mayCross(c, p){
+    const S = this.g.street; if (!S) return false; const now = performance.now() / 1000;
+    if (c.k === 2 && c.lights === undefined){ const ux = (c.bx - c.ax) / c.len, uz = (c.bz - c.az) / c.len, mx = (c.ax + c.bx) / 2, mz = (c.az + c.bz) / 2; c.lights = S.heads.filter(h => Math.hypot(h.jx - mx, h.jz - mz) < 34 && Math.abs(h.fx * ux + h.fz * uz) < .6).sort((a, b) => Math.hypot(a.jx - mx, a.jz - mz) - Math.hypot(b.jx - mx, b.jz - mz)).slice(0, 2); }
+    if (c.lights?.length) return c.lights.every(h => phaseAt(h.axis, now + .3, h.off) === 'r' && phaseAt(h.axis, now + Math.min(13, c.len / 1.75), h.off) === 'r');
+    if (p.late > (c.k ? 3 : 6)) return true; const mx = (c.ax + c.bx) / 2, mz = (c.az + c.bz) / 2;
+    return !this.kl.traffic.list.some(q => { const dx = mx - q.x, dz = mz - q.z, d = Math.hypot(dx, dz); return q.v > 1 && d < 8 + q.v * 3 && dx * q.fx + dz * q.fz > -3; });
+  }
   update(dt, px, pz){
+    this.crossing.length = 0;
     if (!this.mesh) return; this.t += dt; this.mesh.material.userData.uTime.value = this.t;
     if (Math.hypot(px - this.center[0], pz - this.center[1]) > 90 || this.list.length === 0) this.spawn(px, pz);
     const W = this.walk, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(1, 1, 1), P = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), mv = this.geo.getAttribute('moving'), gnd = this.kl.groundAt;
@@ -70,10 +85,11 @@ vCol = cid < 0.5 ? shirt : (cid < 1.5 ? pants : (cid < 2.5 ? skin : vec3(0.1, 0.
       if (p.wait > 0){ p.wait -= dt; mv.setX(i, 0); }
       else {
         const dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz);
-        if (d < 0.4){ const adj = W.adj[p.node].filter(e => e.to !== p.prev); const e = run ? W.adj[p.node].reduce((a, b) => { const s = q => { const n = W.nodes[q.to]; return Math.hypot(n.x - F.x, n.z - F.z) + (q.to === p.prev ? -30 : 0); }; return !a || s(b) > s(a) ? b : a; }, null) : adj.length ? adj[Math.random() * adj.length | 0] : W.adj[p.node][0]; if (!e){ p.wait = 3; } else { p.prev = p.node; p.node = e.to; const n = W.nodes[e.to]; p.tx = n.x; p.tz = n.z; p.y = n.y || 0; if (Math.random() < 0.04) p.wait = 2 + Math.random() * 6; } }
-        else { const k = Math.min(d, p.speed * (run ? 2.4 : 1) * dt) / d; p.x += dx * k; p.z += dz * k; const want = Math.atan2(dx, dz); let a = want - p.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); p.yaw += a * Math.min(1, dt * 8); }
+        if (d < 0.4){ const adj = W.adj[p.node].filter(e => e.to !== p.prev); const e = run ? W.adj[p.node].reduce((a, b) => { const s = q => { const n = W.nodes[q.to]; return Math.hypot(n.x - F.x, n.z - F.z) + (q.to === p.prev ? -30 : 0); }; return !a || s(b) > s(a) ? b : a; }, null) : adj.length ? adj[Math.random() * adj.length | 0] : W.adj[p.node][0]; if (!e){ p.wait = 3; } else if (e.via && e.via !== p.over && !run && !this.mayCross(W.S.cross[e.via - 1], p)){ p.late += .35; p.wait = .35; const c = W.S.cross[e.via - 1], n = W.nodes[e.to]; p.yaw = Math.atan2(n.x - p.x, n.z - p.z); void c; } else { p.late = 0; p.over = e.via ?? 0; p.prev = p.node; p.node = e.to; const n = W.nodes[e.to]; p.tx = n.x; p.tz = n.z; p.y = n.y || 0; if (this.net){ const b = W.nodes[p.prev], L = Math.hypot(n.x - b.x, n.z - b.z) || 1, o = p.over ? p.side * 2.2 : p.side; p.tx += (n.z - b.z) / L * o; p.tz -= (n.x - b.x) / L * o; } if (!p.over && Math.random() < (this.net ? .006 : .04)) p.wait = 2 + Math.random() * 6; } }
+        else { const k = Math.min(d, (p.over ? Math.max(p.speed, 1.55) : p.speed) * (run ? 2.4 : 1) * dt) / d; if (p.over) this.crossing.push(Object.assign(p.step ??= {}, { x: p.x, z: p.z, h: gnd(p.x, p.z), vx: dx / d * 1.6, vz: dz / d * 1.6 })); p.x += dx * k; p.z += dz * k; const want = Math.atan2(dx, dz); let a = want - p.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); p.yaw += a * Math.min(1, dt * 8); }
         mv.setX(i, 1);
       }
+      if (this.net && !p.over) p.y = this.g.streets.on(p.x, p.z) ? .27 : .06; else if (this.net) p.y = .12;
       Q.setFromAxisAngle(Y, p.yaw); M.compose(P.set(p.x, gnd(p.x, p.z) + p.y, p.z), Q, S); this.mesh.setMatrixAt(i, M);
     }
     this.mesh.instanceMatrix.needsUpdate = true; mv.needsUpdate = true;

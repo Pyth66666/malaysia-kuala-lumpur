@@ -16,6 +16,8 @@ import { Kerbside } from './kerbside.js';
 import { Animals } from './animals.js';
 import { Grime } from './grime.js';
 import { Tolls } from './tolls.js';
+import { Poles } from './poles.js';
+import { loadStreets } from '../render/streets.js';
 import { LITE, sliced } from '../render/util.js';
 import { CITY } from './cities.js';
 
@@ -27,16 +29,17 @@ export class City {
     this.ground = new GroundLayer(this); this.setQuality(this.quality, false);
     const next = () => new Promise(r => setTimeout(r, 0)); await next();      // let the page answer touches between the heavy steps
     this.lod = new Lod(this); this.lod.build(); this.update(0, 0); await this.kl.open();      // the city is cut into pieces: show it. Kerbs, people, signs and far landmarks follow
-    await sliced(this.lod.restSteps()); await sliced(this.ground.steps());
+    const plan = loadStreets(CITY.id).catch(e => { console.warn('[streets]', e.message); return null; }); await sliced(this.lod.restSteps()); this.streets = await plan; await sliced(this.ground.steps());
     this.people = new People(this).build(); await next();
     this.weather = new Weather(this).build(); mountSkyBar({ kl: this.kl, life: this });
     this.street = new Street(this); this.street.build();
+    this.kl.traffic.walkers = this.people.crossing;
     this.kl.traffic.signal = (x, z, dx, dz) => this.street.mustStop(x, z, dx, dz, performance.now() / 1000); this.kl.traffic.setStops(places.filter(p => p.k === 'busstop'));
     for (const [id, f] of Object.entries(CITY.fronts)){                       // entrances that get a canopy, at their real OSM outline
       const pl = f.osmId && this.places.find(p => p.id === f.osmId); this.doors[id] = doorFor(pl ? { x: pl.x, z: pl.z, o: pl.o } : { x: f.x, z: f.z, o: f.outline }, this.graph);
     }
     if (this.kl.rails && this.kl.traffic.stops.length + this.kl.rails.stops.length && !this.kl.playing) this.transit = new Transit(this);      // ride the buses and trains
-    if (!this.kl.playing && CITY.id === 'kl') try { const K = new Kerbside(this.kl, roads.ways); await next(); this.tolls = new Tolls(this, roads.ways); await next(); this.grime = new Grime(this, K); await next(); this.animals = new Animals(this, K); const R = this.kl.renderer, L = [this.animals, this.grime, this.tolls].map(q => q.group); await Promise.race([Promise.all(L.map(g => R.compileAsync(g, this.kl.three, this.kl.scene))), new Promise(r => setTimeout(r, 6000))]); } catch (e) { console.warn('[street life]', e); }
+    if (!this.kl.playing && CITY.id === 'kl') try { const K = new Kerbside(this.kl, roads.ways); await next(); this.tolls = new Tolls(this, roads.ways); await next(); this.poles = new Poles(this, roads.ways); await next(); this.grime = new Grime(this, K); await next(); this.animals = new Animals(this, K); const R = this.kl.renderer, L = [this.animals, this.grime, this.tolls, this.poles].map(q => q.group); await Promise.race([Promise.all(L.map(g => R.compileAsync(g, this.kl.three, this.kl.scene))), new Promise(r => setTimeout(r, 6000))]); } catch (e) { console.warn('[street life]', e); }
     this.sites = new Sites(this); try { this.sites.build(); } catch (e) { console.warn('[sites]', e); }
     new BuildingDetail(this).load().then(d => { this.detail = d; });      // signs, awnings and roof equipment arrive after the city is usable
   }
@@ -75,6 +78,7 @@ export class City {
     this.lod?.update(c.x, c.z, Math.max(0, c.y - this.kl.groundAt(c.x, c.z)));
     if (this.detail){ this.detail.update(c.x, c.z); this.detail.tick(); }
     this.street?.update(performance.now() / 1000, c.x, c.z);
+    this.poles?.update(c.x, c.z, c.y - this.kl.groundAt(c.x, c.z));
     this.animals?.update(d, c.x, c.y, c.z); this.grime?.update(c.x, c.z, c.y - this.kl.groundAt(c.x, c.z)); this.tolls?.update(!!this.kl.getState().night, c.x, c.z, d);
     if (this.pin){ this.pin.children[1].position.y = 13 + Math.sin(t * 3) * .7; const w = this.waypoint; if (Math.hypot(w.x - c.x, w.z - c.z) < 16){ if (w.name) this.kl.toast('You are at ' + w.name); this.endWay(); } else this.keepWay(performance.now()); }
   }

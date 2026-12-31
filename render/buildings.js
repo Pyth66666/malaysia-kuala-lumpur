@@ -132,7 +132,7 @@ export function facadeMaterial(style){
   const T = facade(style), glassy = style === 'curtain';
   const m = new THREE.MeshStandardMaterial({ map: T.map, roughnessMap: T.orm, metalnessMap: T.orm, roughness: 1, metalness: 1, bumpMap: LITE ? null : T.bump, bumpScale: style === 'curtain' ? .6 : 2.2, emissiveMap: T.mask, emissive: 0xffffff, emissiveIntensity: 0, vertexColors: true, envMapIntensity: glassy ? 1.5 : 1.1 });
   m.name = 'facade_' + style; m.userData.night = style === 'front' || style === 'lobby' ? .85 : glassy ? .5 : .55;
-  const lit = { shop: .32, low: .3, condo: .42, ribbon: .3, curtain: .34, front: .7, lobby: .9 }[style], deep = !LITE, S = STYLE[style];
+  const lit = { shop: .32, low: .3, condo: .42, ribbon: .3, curtain: .34, front: .7, lobby: .9 }[style], deep = !LITE, S = STYLE[style], sunk = deep && !glassy ? (style === 'front' || style === 'lobby' ? '0.32' : '0.20') : null;
   m.onBeforeCompile = sh => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aInfo;\nvarying vec3 vInfo, vWp, vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo; vWp = (modelMatrix * vec4(position, 1.0)).xyz; vWn = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vInfo, vWp, vWn;${NOISE}${deep ? ROOM(S) : ''}`)
@@ -140,7 +140,14 @@ export function facadeMaterial(style){
       .replace('#include <color_fragment>', `#include <color_fragment>
 vec2 cellP = vMapUv * ${T.N.toFixed(1)}; vec2 cellI = floor(cellP); float cellFade = 1.0 - smoothstep(0.35, 0.9, max(fwidth(cellP.x), fwidth(cellP.y)));
 float cellH = kh(cellI + vInfo.x * 517.0); float gMask = texture2D(emissiveMap, vMapUv).r;
-diffuseColor.rgb *= mix(1.0, mix(0.95, 0.62 + 0.75 * cellH, cellFade), gMask);
+${sunk ? `// the glass lies ${sunk} m behind the wall: seen from the side the edge of the opening shows, and the opening throws its shadow on the glass
+float rev = 0.0; { vec3 tw = vec3(vWn.z, 0.0, -vWn.x), v = normalize(vWp - cameraPosition); vec2 per = ${sunk} / vec2(${(S.bay * 4).toFixed(2)}, ${(S.floor * 4).toFixed(2)}); float close = cellFade * (1.0 - smoothstep(90.0, 170.0, length(vViewPosition)));
+  vec2 o = vec2(dot(v, tw), v.y) / max(-dot(v, vWn), 0.12) * per; float gd = texture2D(emissiveMap, vMapUv + o).r; rev = gMask * (1.0 - gd) * close;
+#if NUM_DIR_LIGHTS > 0
+  vec3 L = (vec4(directionalLights[0].direction, 0.0) * viewMatrix).xyz; float ln = dot(L, vWn); float lit0 = ln > 0.02 ? texture2D(emissiveMap, vMapUv + o + vec2(dot(L, tw), L.y) / max(ln, 0.15) * per).r : 0.0; diffuseColor.rgb *= mix(1.0, 0.45 + 0.55 * lit0, gMask * close);
+#endif
+  diffuseColor.rgb = mix(diffuseColor.rgb, vColor * (abs(o.y / per.y) > abs(o.x / per.x) ? (v.y > 0.0 ? 0.34 : 0.72) : 0.52), rev); gMask *= 1.0 - rev; }` : ''}
+diffuseColor.rgb *= mix(1.0, mix(0.95, ${glassy ? '0.84 + 0.30 * cellH' : '0.70 + 0.55 * cellH'}, cellFade), gMask);
 ${glassy ? '' : `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.59, 0.52) * (0.55 + 0.45 * cellH), gMask * cellFade * step(0.72, fract(cellH * 7.3)) * step(fract(cellP.y), 0.7));`}
 float metres = vInfo.y, below = vInfo.z - vInfo.y;
 float streak = kn(vec2(cellP.x * 5.0 + vInfo.x * 90.0, metres * 0.22)) * 0.6 + kn(vec2(cellP.x * 1.3, metres * 0.11 + vInfo.x * 31.0)) * 0.4;
@@ -156,6 +163,7 @@ ${deep ? `vec3 rm = vec3(0.0); float see = 0.0; if (gMask * cellFade > 0.01){ se
 vec3 board = ${style === 'front' ? 'totalEmissiveRadiance * diffuseColor.rgb * step(0.73, pane.y) * step(pane.y, 0.94) * step(0.28, fract(cellH * 17.3)) * 2.2' : 'vec3(0.0)'};      // shop signs with their lights on
 totalEmissiveRadiance *= gMask * on * lamp * inside * (0.30 + 0.70 * fract(cellH * 5.1)); totalEmissiveRadiance += board;
 ${deep ? `totalEmissiveRadiance += rm * see * ambientLightColor * ${glassy ? '0.10' : style === 'front' || style === 'lobby' ? '0.34' : '0.20'};` : ''}`);
+    if (sunk) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.9, rev);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - rev;');
     // every pane hangs a hair off true, and what it mirrors is the row of buildings across the street, not only sky
     if (deep) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 vec2 paneI = floor(vMapUv * vec2(${glassy ? '8.0' : '4.0'}, 4.0)); vec2 tilt = (vec2(kh(paneI + vInfo.x * 311.0), kh(paneI.yx + vInfo.x * 173.0)) - 0.5) * ${glassy ? '0.05' : '0.035'} * gMask;
@@ -255,6 +263,7 @@ export function buildCity(s, groundAt, small = false, gone = null){      // gone
   for (const b of list){
     const r = b.ring; if (r.length < 4) continue; let a2 = 0; for (let i = 0; i < r.length - 1; i++) a2 += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1];
     const area = Math.abs(a2) / 2, sg = a2 > 0 ? 1 : -1, H = hash2(r[0][0], r[0][1]), block = hash1(Math.floor(r[0][0] / 70) * 7919 + Math.floor(r[0][1] / 70) * 104729);
+    if (b.roofCode === 12 && gone?.(r, area)) continue;      // a station's roof: render/station.js draws its own
     if (b.roofCode === 12){                                                    // an open canopy (walkway, petrol station, station platform): a thin roof on posts that you can walk under
       const box = obb(r); if (!box) continue; let g0 = -1e9; for (const [x, z] of r) g0 = Math.max(g0, groundAt(x, z)); const y = g0 + (b.h !== 10 ? b.h : area > 1200 && box.w > 70 ? 12 : area > 400 ? 6 : 3.4), t = area > 400 ? .7 : .3, c = FLAT[H * FLAT.length | 0], pc = lin('#c9ccca'), nP = Math.max(3.5, area > 400 ? 9 : 5), e = area > 400 ? .22 : .09;
       const [mx, mz] = b.ring.reduce((a, p) => [a[0] + p[0] / b.ring.length, a[1] + p[1] / b.ring.length], [0, 0]), toll = !small && atPlaza(mx, mz); if (!toll) for (const q of b.roof){ const o = q * 9, P = v => [0, 3, 6].map(k => [B[o + k], v, B[o + k + 2]]); for (const v of [y, y - t]) canopy.tri(...P(v), ...P(v).map(p => [p[0] / 5, p[2] / 5]), c); }

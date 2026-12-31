@@ -68,12 +68,12 @@ vec2 wp = vWP.xz; float n1 = kn(wp / 33.0), n2 = kn(wp / 7.0); diffuseColor.rgb 
 }
 // Scanned asphalt with tyre-polished lanes, oil and repairs varied in world space. `scale` keeps big roads darker.
 export function asphaltMaterial(){
-  const m = new THREE.MeshStandardMaterial({ map: scan('asphalt_02_col'), normalMap: LITE ? null : scan('asphalt_02_nor', false), normalScale: new THREE.Vector2(.42, .42), roughness: .88, vertexColors: true, side: THREE.DoubleSide }); m.name = 'asphalt';
+  const m = new THREE.MeshStandardMaterial({ map: scan('asphalt_02_col'), normalMap: LITE ? null : scan('asphalt_02_nor', false), normalScale: new THREE.Vector2(.22, .22), roughness: .86, vertexColors: true, side: THREE.DoubleSide }); m.name = 'asphalt';
   m.onBeforeCompile = sh => { VARY(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
 { vec2 wp = vWP.xz; vec3 t2 = texture2D(map, vec2(wp.x * 0.61 - wp.y * 0.79, wp.x * 0.79 + wp.y * 0.61) / 11.3).rgb; float mx = smoothstep(0.35, 0.65, kn(wp / 6.1 + 17.0)); diffuseColor.rgb = mix(diffuseColor.rgb, t2 * vColor, mx); vec3 avg = texture2D(map, vMapUv, 7.0).rgb * vColor; diffuseColor.rgb = max(diffuseColor.rgb, avg * 0.66);      // the scan has one strong crack: soften it so it does not repeat down the road
   float path = smoothstep(1.7, 2.0, vColor.r); diffuseColor.rgb = mix(diffuseColor.rgb, avg * (0.94 + 0.12 * kn(wp * 1.7)) * (1.0 - 0.10 * step(0.965, fract((wp.x + wp.y * 0.37) / 2.4))), path);
-  vec3 worn = mix(avg, diffuseColor.rgb, 0.55) * vec3(0.70, 0.675, 0.65); diffuseColor.rgb = mix(worn, diffuseColor.rgb, path);      // carriageways: fine-grained and a warm grey, as sun-bleached tar is, the cracks thin
-  float a = kn(wp / 23.0), b = kn(wp / 5.3), c = kn(wp / 1.1 + 9.0); diffuseColor.rgb *= (0.66 + 0.42 * a + 0.20 * (b - 0.5)) * (1.0 - 0.22 * smoothstep(0.74, 0.86, b) - 0.10 * smoothstep(0.7, 0.9, c)); }`);
+  vec3 worn = mix(avg, diffuseColor.rgb, 0.34); worn = mix(vec3(dot(worn, vec3(0.333))), worn, 0.25) * vec3(0.478, 0.482, 0.498); diffuseColor.rgb = mix(worn, diffuseColor.rgb, path);      // carriageways: dark and smooth, the grain and the cracks thin
+  float a = kn(wp / 23.0), b = kn(wp / 5.3), c = kn(wp / 1.1 + 9.0); diffuseColor.rgb *= mix(0.80 + 0.26 * a + 0.12 * (b - 0.5), 0.66 + 0.42 * a + 0.20 * (b - 0.5), path) * (1.0 - 0.13 * smoothstep(0.76, 0.88, b) - 0.05 * smoothstep(0.7, 0.9, c)); }`);
     if (!LITE) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor - (dot(texture2D(map, vMapUv).rgb, vec3(.333)) / max(.02, dot(texture2D(map, vMapUv, 6.0).rgb, vec3(.333))) - .8) * .22 - .10 * smoothstep(.55, .8, kn(vWP.xz / 5.3)), .58, 1.0);'); };
   m.customProgramCacheKey = () => 'kl-asphalt'; return m;
 }

@@ -71,7 +71,7 @@ export class Lod {
   }
   *restSteps(){ const c = this.g.kl.camera.position, d = j => (j.x - c.x) ** 2 + (j.z - c.z) ** 2; this.rest.sort((a, b) => d(b) - d(a)); while (this.rest.length){ this.rest.pop().make(); yield; } this.px = 1e9; }
   *meshSteps(mesh, farScale = 1, tile){ if (!mesh) return; const r = yield* chunkSteps(mesh, tile); if (r){ r.farScale = farScale; this.sets.push(r); } return r; }
-  *addGround(){ let n = 0; for (const m of [...(this.g.ground?.group.children ?? [])]) if (m.userData.whole){ m.userData.whole = false; const r = yield* this.meshSteps(m, .3); r.group.updateMatrixWorld(true); this.px = 1e9; n += r.tris; } return n; }      // kerbs, pavements, lines
+  *addGround(){ let n = 0; for (const m of [...(this.g.ground?.group.children ?? [])]) if (m.userData.whole){ m.userData.whole = false; const r = yield* this.meshSteps(m, /Kerb|Edge/.test(m.name) ? .18 : .3); r.group.updateMatrixWorld(true); this.px = 1e9; n += r.tris; } return n; }      // kerbs, pavements, lines
   build(){
     const w = this.g.kl.meshes; let tris = 0;
     for (const m of [...(this.g.kl.cityMeshes ?? []), w?.roadMesh, w?.greenMesh]){ const r = this.addMesh(m, m === w?.roadMesh ? .9 : /curtain|ribbon|condo/.test(m.name) ? 2.8 : 1); /* towers show above the streets from far away, shop-houses do not */ if (r) tris += r.tris; }

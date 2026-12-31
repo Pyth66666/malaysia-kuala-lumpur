@@ -10,10 +10,20 @@ const KEY = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2);
 
 export class GroundLayer {
   constructor(game){ this.g = game; this.kl = game.kl; this.group = new THREE.Group(); this.group.name = 'GroundLayer'; this.group.userData.noDrape = true; this.kl.scene.add(this.group); this.stats = {}; }
-  dispose(){ for (const m of [...this.group.children]){ this.group.remove(m); m.geometry?.dispose(); m.material?.dispose?.(); } }
+  dispose(){ for (const m of [...this.group.children]){ this.group.remove(m); m.geometry?.dispose(); if (m.name !== 'Street_Junctions') m.material?.dispose?.(); } }
   build(){ return finish(this.steps()); }
+  // Kuala Lumpur: the pavements, junctions and kerbs worked out beforehand (render/streets.js)
+  *whole(low, t0){
+    const kl = this.kl, S = this.g.streets, { meshes, trees, shrubs } = yield* S.build(kl, this.g.roadsForMap, low), bh = kl.buildingHeightAt; kl.onPavement?.(meshes[1].geometry.attributes.position.array);
+    for (const m of meshes){ m.receiveShadow = true; m.userData.noDrape = true; m.frustumCulled = false; m.userData.whole = true; m.visible = !this.g.lod; this.group.add(m); yield; }
+    const clear = (x, z) => !(kl.noTrees || []).some(([a, b, r]) => Math.hypot(x - a, z - b) < r), ok = trees.filter(t => [[0, 0], [2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6]].every(([a, b]) => bh(t[0] + a, t[2] + b) < 2.2) && clear(t[0], t[2])).slice(0, 6500), bush = shrubs.filter(t => bh(t[0], t[2]) < 1).slice(0, 30000); yield;
+    kl.foliage?.setStreet(ok.map(t => [t[0], t[1], t[2], t[4] ?? (Math.sin(t[0] * .011) * Math.cos(t[2] * .013) > .62 ? 'palm' : 'rain'), .55 + t[3] * .75]).concat(bush.map(t => [t[0], t[1], t[2], 'bush', .7 + t[3] * .5])));
+    const tris = meshes.map(m => Math.round(m.geometry.attributes.position.count / 3)); if (this.g.lod) yield* this.g.lod.addGround();
+    this.stats = { streets: true, tris, streetTrees: ok.length, shrubs: bush.length, ms: Math.round(performance.now() - t0) }; console.log('[ground]', JSON.stringify(this.stats));
+  }
   *steps(){
     const t0 = performance.now(), kl = this.kl, gnd = kl.groundAt, low = (this.g.quality === 'low');
+    if (this.g.streets){ yield* this.whole(low, t0); return this.stats; }
     // ---------- road furniture from the road data
     const ways = this.g.roadsForMap.filter(w => !w.t && SW[w.h] !== undefined && (w.w || 6) >= 5 && (w.p.length >= 4) && Math.max(...(w.y ?? [0])) < 0.6 && w.h !== 'service');
     // junctions: vertices shared by 3+ distinct neighbours, over ALL drivable ways (so service roads cut pavements too)
