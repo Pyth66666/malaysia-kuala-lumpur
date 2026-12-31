@@ -39,10 +39,13 @@ const place = (px, py, pz, sx, sy, sz, ry = 0) => _m.compose(_p.set(px, py, pz),
 // orient ring counter-clockwise in the (x, z) plane used by the scene
 function orient(r){ let a = 0; for (let i = 0; i < r.length - 1; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return a < 0 ? r.slice().reverse() : r; }
 
+const mats = () => ({ wall: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 }), glass: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .15, metalness: .5 }), glow: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0 }), sign: new Map(), plane: new THREE.PlaneGeometry(1, .32) });
 export class BuildingDetail {
   constructor(game){ this.g = game; this.kl = game.kl; this.group = new THREE.Group(); this.group.name = 'BuildingDetail'; this.group.userData.noDrape = true; this.kl.scene.add(this.group); this.center = [1e9, 1e9]; this.stats = {}; this.signTex = new Map(); this.cur = []; this.nightOn = false; }
   async load(){ try { this.data = (await (await fetch(`./data/${CITY.id}_buildings.json`)).json()).b; } catch (e){ console.warn('[detail] no building data', e.message); this.data = []; }
     this.grid = new Map(); for (const b of this.data){ const k = Math.floor(b.x / 100) + ',' + Math.floor(b.z / 100); (this.grid.get(k) ?? this.grid.set(k, []).get(k)).push(b); }
+    // compile what the first shop signs and windows will need now, not while someone is driving past
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(9).fill(1), 3)); const first = new THREE.Group(), X = this.mats = mats(); for (const m of [X.wall, X.glass, X.glow]){ const o = new THREE.Mesh(g, m); o.receiveShadow = o.castShadow = true; o.frustumCulled = false; first.add(o); } this.group.add(first); this.keep = first; setTimeout(() => { first.visible = false; }, 1500);
     // building:part towers and landmark compounds are drawn elsewhere: skip anything under a landmark footprint
     this.skip = new Set(); return this; }
   height(b){ return b.h ?? (b.lv ? b.lv * 3.2 + 1.5 : ({ house: 6, terrace: 8, apartments: 24, residential: 12, commercial: 18, retail: 12, office: 30, hotel: 28, industrial: 10, roof: 3, shed: 3 }[b.t] ?? 10)); }
@@ -56,12 +59,16 @@ export class BuildingDetail {
     return 'other';
   }
   update(px, pz, force){
-    if (!this.data?.length) return; if (!force && Math.hypot(px - this.center[0], pz - this.center[1]) < REBUILD) return; this.center = [px, pz];
+    if (!this.data?.length) return; const jump = Math.hypot(px - this.center[0], pz - this.center[1]);
+    if (force || jump > 200 || jump >= REBUILD && !this.job){ this.center = [px, pz]; this.job = this.steps(px, pz); if (force || jump > 200){ while (!this.job.next().done); this.job = null; } }
+    if (this.job){ const t = performance.now(); let r; do r = this.job.next(); while (!r.done && performance.now() - t < 1.5); if (r.done) this.job = null; }       // a little each frame, so moving fast stays smooth
+  }
+  *steps(px, pz){
     const t0 = performance.now(), q = this.g.quality, R = RADIUS[q] ?? 250; const near = [];
     for (let dx = -Math.ceil(R / 100); dx <= Math.ceil(R / 100); dx++) for (let dz = -Math.ceil(R / 100); dz <= Math.ceil(R / 100); dz++) for (const b of this.grid.get((Math.floor(px / 100) + dx) + ',' + (Math.floor(pz / 100) + dz)) ?? []) if (Math.hypot(b.x - px, b.z - pz) < R) near.push(b);
-    this.clear(); const gnd = this.kl.groundAt, bodies = new Merger(), roofs = new Merger(), glassM = new Merger(), glow = new Merger(), signs = [], awn = new Merger(); let counts = {};
-    for (const b of near){
-      const k = this.kind(b); if (k === 'part' || k === 'minor') continue; counts[k] = (counts[k] || 0) + 1;
+    const gnd = this.kl.groundAt, bodies = new Merger(), roofs = new Merger(), glassM = new Merger(), glow = new Merger(), signs = [], awn = new Merger(); let counts = {};
+    let turn = 0; for (const b of near){
+      if ((++turn & 3) === 0) yield; const k = this.kind(b); if (k === 'part' || k === 'minor') continue; counts[k] = (counts[k] || 0) + 1;
       const ring = orient(b.o), n = ring.length - 1; if (b.a < 25 || n < 3 || n > 60) continue;
       const info = this.kl.buildingInfo(ring[0][0], ring[0][1]) ?? this.kl.buildingInfo(ring[1][0], ring[1][1]); if (!info) continue;       // replaced by a landmark model
       const h = info.h, R_ = rng(b.id), y0 = info.base, rt = info.top, bx = info.box, along = -Math.atan2(bx.uz, bx.ux), near2 = Math.hypot(b.x - px, b.z - pz) < R * .6;
@@ -105,21 +112,23 @@ export class BuildingDetail {
       if (k === 'temple'){ roofs.add(CONE, place(bx.cx, rt + 1.5, bx.cz, bx.w * 1.1, 3, bx.d * 1.1, along), rgb(0xa8452f)); roofs.add(BOX, place(bx.cx, rt + .1, bx.cz, bx.w + 1.4, .35, bx.d + 1.4, along), rgb(0xc99a3a)); }
       if (k === 'church'){ const [x, z] = on(-bx.w * .5 + 2, 0); roofs.add(BOX, place(x, y0 + (h + 6) / 2, z, 3.4, h + 6, 3.4, along), rgb(0xefeae0)); roofs.add(CONE, place(x, y0 + h + 9, z, 3.8, 6, 3.8, along), rgb(0x7c4b3c)); }
     }
-    const mat = (c, extra = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, ...extra });
-    const add = (mesh, name) => { if (mesh){ mesh.name = name; this.group.add(mesh); this.cur.push(mesh); } };
-    add(bodies.mesh(mat()), 'facade'); add(roofs.mesh(mat()), 'roofs'); add(awn.mesh(mat()), 'awnings');
-    add(glassM.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.5 })), 'glass');
-    this.glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.0 }); const gm = glow.mesh(this.glowMat); if (gm){ gm.castShadow = false; add(gm, 'shopglow'); }
+    // the same materials every time: a new one would be compiled again by the graphics chip, a visible hitch
+    const X = this.mats ??= mats(), fresh = [];
+    const add = (mesh, name) => { if (mesh){ mesh.name = name; fresh.push(mesh); } };
+    add(bodies.mesh(X.wall), 'facade'); yield; add(roofs.mesh(X.wall), 'roofs'); yield; add(awn.mesh(X.wall), 'awnings');
+    add(glassM.mesh(X.glass), 'glass');
+    this.glowMat = X.glow; const gm = glow.mesh(this.glowMat); if (gm){ gm.castShadow = false; add(gm, 'shopglow'); }
     this.applyNight();
     // signboards: instanced planes, one texture per sign style (cached)
     const byIdx = new Map(); for (const s of signs){ (byIdx.get(s.idx) ?? byIdx.set(s.idx, []).get(s.idx)).push(s); }
-    for (const [idx, list] of byIdx){ const [nm, zh] = NAMES[idx], key = idx; let tex = this.signTex.get(key); if (!tex){ tex = signTexture(nm, zh, ['#8c1f1c', '#e9e2d0', '#1c3f66', '#d9a21f', '#26523a'][idx % 5], ['#ffe9b0', '#8c1f1c', '#f4f1e6', '#5a1410', '#f3ecd2'][idx % 5]); this.signTex.set(key, tex); }
-      const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 0.32), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }), list.length), M = new THREE.Matrix4();
-      list.forEach((s, i) => { _q.setFromAxisAngle(_Y, s.ang); im.setMatrixAt(i, M.compose(_p.set(s.x, s.y, s.z), _q, _s.set(s.w, s.w, 1))); }); im.frustumCulled = false; im.userData.noDrape = true; this.group.add(im); this.cur.push(im); }
+    for (const [idx, list] of byIdx){ const [nm, zh] = NAMES[idx], key = idx; let tex = this.signTex.get(key); if (!tex){ tex = signTexture(nm, zh, ['#8c1f1c', '#e9e2d0', '#1c3f66', '#d9a21f', '#26523a'][idx % 5], ['#ffe9b0', '#8c1f1c', '#f4f1e6', '#5a1410', '#f3ecd2'][idx % 5]); this.signTex.set(key, tex); yield; }
+      let sm = X.sign.get(key); if (!sm) X.sign.set(key, sm = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })); const im = new THREE.InstancedMesh(X.plane, sm, list.length), M = new THREE.Matrix4();
+      list.forEach((s, i) => { _q.setFromAxisAngle(_Y, s.ang); im.setMatrixAt(i, M.compose(_p.set(s.x, s.y, s.z), _q, _s.set(s.w, s.w, 1))); }); im.frustumCulled = false; im.userData.noDrape = true; fresh.push(im); }
+    this.clear(); for (const m of fresh){ this.group.add(m); this.cur.push(m); }
     this.stats = { near: near.length, kinds: counts, signs: signs.length, tris: [bodies, roofs, glassM, glow, awn].reduce((a, m) => a + m.n, 0), ms: Math.round(performance.now() - t0), radius: R };
     console.log('[detail]', JSON.stringify(this.stats));
   }
-  clear(){ for (const m of this.cur){ this.group.remove(m); m.geometry?.dispose(); if (m.material?.map === undefined) m.material?.dispose?.(); else m.material?.dispose?.(); } this.cur = []; }
+  clear(){ for (const m of this.cur){ this.group.remove(m); if (m.isInstancedMesh) m.dispose(); else m.geometry.dispose(); } this.cur = []; }
   applyNight(){ if (this.glowMat) this.glowMat.opacity = this.kl.getState().night ? 0.95 : 0.0; }
   tick(){ const n = !!this.kl.getState().night; if (n !== this.nightOn){ this.nightOn = n; this.applyNight(); } }
 }

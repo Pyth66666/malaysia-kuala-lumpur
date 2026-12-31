@@ -175,10 +175,10 @@ export function buildPetronas({ lod = 'high' } = {}){
 
   // --- night: the towers are floodlit silver-white, office windows warm ---------------------
   function setNight(on){
-    towerMat.emissiveIntensity = on ? .85 : 0; finMat.emissiveIntensity = on ? .5 : 0;
+    towerMat.emissiveIntensity = on ? .6 : 0; finMat.emissiveIntensity = on ? .17 : 0;
     bridgeMat.emissiveIntensity = on ? 1.2 : 0;
-    lobbyMat.emissiveIntensity = on ? 1.4 : 0.25;
-    steelMat.emissiveIntensity = on ? 0.55 : 0;
+    lobbyMat.emissiveIntensity = on ? .55 : 0.25;
+    steelMat.emissiveIntensity = on ? 0.2 : 0;
     towerMat.envMapIntensity = on ? 0.6 : 1.35;
   }
   return { group: root, setNight, materials: nightMats };

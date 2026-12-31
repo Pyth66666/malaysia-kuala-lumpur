@@ -1,3 +1,18 @@
+# Update, 2026-12-31: driving, tolls, animals, dirt, Dataran Merdeka (published)
+- Driving: Ride > "Drive a car from here" (`game/transit.js`, traffic side in `render/traffic.js`). At the edge of the map the car is turned back (`back()`).
+- Tolls: `render/plazas.js` (where) and `game/tolls.js` (8 plazas, barriers, open MOTOSIKAL lane). Animals: `game/animals.js`. Dirty and clean streets: `game/grime.js` + `game/kerbside.js` (`dirtMap`).
+- Dataran Merdeka: `landmarks/padang.js` with data from `tools/make_padang.py`: colonnade and pool, shelters, beds, flagpole plinth, 14 flags, I LOVE KL, Royal Selangor Club, City Gallery, lamps. Windows, roofs and colours of the club and gallery are drawn from looking at photographs, not measured.
+- KLCC park: `landmarks/klccpark.js`, data from `tools/make_klccpark.py`. Stations: `render/station.js`.
+- New test: `node tools/browser_drive.mjs [phone]`. The train part of `browser_ride.mjs` takes about 2 minutes. Run one browser test at a time.
+- Next: more places one by one, better car models, Jugra with rivers, airport and airplane (file from the user needed).
+
+# Update, 2026-12-27: light effects and things in the streets
+
+- **`render/look.js`** draws the frame on computers: contact shadows (AO), volumetric sunlight, bloom, then the picture. Phones do not use it (`LITE`), Quality Low switches the extra passes off, and `render/governor.js` drops them by itself (`look.rest`) on a slow computer. Glow is carried in alpha by a patch of `opaque_fragment`, so an opaque material must not write its own alpha.
+- **Normal and roughness maps** now also shape pavements, grass and tarmac (`GRAIN` in `render/ground.js`). ACES and soft shadows were there before.
+- **`kaiju/props.js`** puts stalls, tables, bins, bus shelters and road works round the start of the game. Each is a solid. Beyond about 16 m a plain low shape is drawn, and nothing behind the camera: without that they cost 25 ms a frame. Gegar flattens them (`stomp`) and phase two knocks some over (`mess`). The explorer never loads it.
+- **Models:** `tools/bake_props.mjs` packs them into `kaiju/models/street*`. The originals are from free-assets.aigility.digital and live in `../free-assets-src`, outside the repo. The licence allows use in a game but not handing out the model files, changed or not: never commit the originals.
+
 # Update, 2026-12-26: the kaiju game, version 2 (cat and soldier)
 
 - **`?play=cat`** opens it (`&skip` leaves the opening out, `&role=cat` or `&role=man` picks the role); without that address nothing in `kaiju/` is loaded and the explorer is unchanged. A start screen over the running battle, an opening of about 20 s for each role, then three missions. Cat: run to a shop, bring home three kittens in the dark (night vision, V), lure Gegar under the air strikes. Soldier: bring six people to the truck, run to the jet, fight Gegar from the air (back, chest, mouth).

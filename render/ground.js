@@ -31,6 +31,11 @@ export function coverMask(ways, buildings, box, water = [], tarmac = [], woods =
 // tm.r: planted, tm.g: 0.6 oil palm, 1 jungle
 const CROWNS = village => `
 float crown = max(smoothstep(0.1, 0.5, tm.g), tm.r * ${village.toFixed(2)}) * smoothstep(500.0, 1500.0, length(vViewPosition)); if (crown > 0.01) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.040, 0.064, 0.022) * (0.55 + 0.9 * kn(wp / 9.0) * kn(wp / 31.0 + 7.0) + 0.35 * kn(wp / 140.0)), crown * 0.86);`;
+// Computers: the grain of the scanned stone tilts the light (normal) and shines where it is worn (roughness), both read from the photo itself.
+const GRAIN = (sh, size, lift, rough, green = '0.0') => { if (LITE) return; sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+float gFar = (1.0 - smoothstep(18.0, 70.0, length(vViewPosition))) * (1.0 - ${green}); vec2 gp = vWP.xz / ${size.toFixed(2)}; float g0 = dot(texture2D(map, gp).rgb, vec3(.333)), gm = dot(texture2D(map, gp, 6.0).rgb, vec3(.333)); roughnessFactor = clamp(roughnessFactor - (g0 / max(gm, .02) - .85) * ${rough.toFixed(2)} * (1.0 - ${green}), .42, 1.0);`)
+  .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+if (gFar > 0.0){ const float e = .0022; vec2 gd = vec2(dot(texture2D(map, gp + vec2(e, 0.0)).rgb, vec3(.333)), dot(texture2D(map, gp + vec2(0.0, e)).rgb, vec3(.333))) - g0; normal = normalize(normal - (viewMatrix * vec4(gd.x, 0.0, gd.y, 0.0)).xyz / max(gm, .02) * ${lift.toFixed(2)} * gFar); }`); };
 export function groundMaterial(mask, box){
   const m = new THREE.MeshStandardMaterial({ map: scan('concrete_pavement_col'), roughness: .96 }); m.name = 'land'; m.userData.noUv = true;
   m.onBeforeCompile = sh => {
@@ -43,14 +48,14 @@ float n3 = 0.5;
 float n3 = kn(wp / 2.1);
 #endif
 vec3 tm = texture2D(tMask, (wp - uBox.xy) * uBox.zw).rgb; float green = tm.r; green = smoothstep(0.38, 0.62, green + (n2 - 0.5) * 0.35 + (n3 - 0.5) * 0.12);
-vec3 pave = texture2D(map, wp / 5.2).rgb; pave = mix(vec3(dot(pave, vec3(0.333))), pave, 0.45) * 1.75; pave *= 0.68 + 0.42 * n1 + 0.14 * (n2 - 0.5); 
+vec3 pave = texture2D(map, wp / 5.2).rgb; pave = mix(vec3(dot(pave, vec3(0.333))), pave, 0.6) * vec3(1.42, 1.38, 1.30); pave *= 0.68 + 0.42 * n1 + 0.14 * (n2 - 0.5); 
 #ifndef LITE
 pave *= 1.0 - 0.28 * smoothstep(0.6, 0.85, kn(wp / 4.6 + 31.0));
 #endif
 vec3 lawn = mix(texture2D(tLawn, wp / 4.3).rgb, texture2D(tLawn, wp.yx / 17.0).rgb, 0.45) * mix(vec3(0.74, 0.72, 0.66), vec3(1.10, 0.98, 0.98), n1 * 0.6 + n2 * 0.4);
 float jungle = smoothstep(0.72, 0.95, tm.g);
 if (jungle > 0.0){ vec3 litter = mix(vec3(0.085, 0.052, 0.024), vec3(0.17, 0.115, 0.05), n3 * 0.6 + 0.4 * kn(wp / 0.31)) * (0.6 + 0.7 * n2); float fine = 1.0 - smoothstep(12.0, 45.0, length(vViewPosition)), lf = kn(wp / 0.085 + 7.0), lg = kn(wp.yx / 0.16); litter *= 1.0 + fine * (0.75 * smoothstep(0.55, 0.9, lf) - 0.32 * (1.0 - smoothstep(0.2, 0.5, lg))); litter = mix(litter, lawn * 0.42, smoothstep(0.52, 0.75, n2 * 0.6 + n1 * 0.4)); lawn = mix(lawn, litter, jungle); pave = mix(pave, litter, jungle); }
-diffuseColor.rgb *= mix(pave, lawn, green);${CROWNS(mask.village)}`);
+diffuseColor.rgb *= mix(pave, lawn, green);${CROWNS(mask.village)}`); GRAIN(sh, 5.2, .8, .5, 'green');
   };
   m.customProgramCacheKey = () => 'kl-land'; return m;
 }
@@ -63,37 +68,61 @@ vec2 wp = vWP.xz; float n1 = kn(wp / 33.0), n2 = kn(wp / 7.0); diffuseColor.rgb 
 }
 // Scanned asphalt with tyre-polished lanes, oil and repairs varied in world space. `scale` keeps big roads darker.
 export function asphaltMaterial(){
-  const m = new THREE.MeshStandardMaterial({ map: scan('asphalt_02_col'), normalMap: LITE ? null : scan('asphalt_02_nor', false), normalScale: new THREE.Vector2(.8, .8), roughness: .88, vertexColors: true, side: THREE.DoubleSide }); m.name = 'asphalt';
+  const m = new THREE.MeshStandardMaterial({ map: scan('asphalt_02_col'), normalMap: LITE ? null : scan('asphalt_02_nor', false), normalScale: new THREE.Vector2(.42, .42), roughness: .88, vertexColors: true, side: THREE.DoubleSide }); m.name = 'asphalt';
   m.onBeforeCompile = sh => { VARY(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
 { vec2 wp = vWP.xz; vec3 t2 = texture2D(map, vec2(wp.x * 0.61 - wp.y * 0.79, wp.x * 0.79 + wp.y * 0.61) / 11.3).rgb; float mx = smoothstep(0.35, 0.65, kn(wp / 6.1 + 17.0)); diffuseColor.rgb = mix(diffuseColor.rgb, t2 * vColor, mx); vec3 avg = texture2D(map, vMapUv, 7.0).rgb * vColor; diffuseColor.rgb = max(diffuseColor.rgb, avg * 0.66);      // the scan has one strong crack: soften it so it does not repeat down the road
   float path = smoothstep(1.7, 2.0, vColor.r); diffuseColor.rgb = mix(diffuseColor.rgb, avg * (0.94 + 0.12 * kn(wp * 1.7)) * (1.0 - 0.10 * step(0.965, fract((wp.x + wp.y * 0.37) / 2.4))), path);
-  float a = kn(wp / 23.0), b = kn(wp / 5.3), c = kn(wp / 1.1 + 9.0); diffuseColor.rgb *= (0.66 + 0.42 * a + 0.20 * (b - 0.5)) * (1.0 - 0.22 * smoothstep(0.74, 0.86, b) - 0.10 * smoothstep(0.7, 0.9, c)); }`); };
+  vec3 worn = mix(avg, diffuseColor.rgb, 0.55) * vec3(0.70, 0.675, 0.65); diffuseColor.rgb = mix(worn, diffuseColor.rgb, path);      // carriageways: fine-grained and a warm grey, as sun-bleached tar is, the cracks thin
+  float a = kn(wp / 23.0), b = kn(wp / 5.3), c = kn(wp / 1.1 + 9.0); diffuseColor.rgb *= (0.66 + 0.42 * a + 0.20 * (b - 0.5)) * (1.0 - 0.22 * smoothstep(0.74, 0.86, b) - 0.10 * smoothstep(0.7, 0.9, c)); }`);
+    if (!LITE) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor - (dot(texture2D(map, vMapUv).rgb, vec3(.333)) / max(.02, dot(texture2D(map, vMapUv, 6.0).rgb, vec3(.333))) - .8) * .22 - .10 * smoothstep(.55, .8, kn(vWP.xz / 5.3)), .58, 1.0);'); };
   m.customProgramCacheKey = () => 'kl-asphalt'; return m;
 }
 export function pavingMaterial(color = 0xffffff){
   const m = new THREE.MeshStandardMaterial({ map: scan('concrete_pavement_col'), color, roughness: .94, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.name = 'paving'; m.userData.noUv = true;
   m.onBeforeCompile = sh => { VARY(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
-vec2 wp = vWP.xz; vec3 t = texture2D(map, wp / 3.4).rgb; t = mix(vec3(dot(t, vec3(0.333))), t, 0.5); diffuseColor.rgb *= t * (1.55 + 0.5 * kn(wp / 19.0)) * (1.0 - 0.2 * smoothstep(0.62, 0.85, kn(wp / 3.1)));`); };
+vec2 wp = vWP.xz; vec3 t = texture2D(map, wp / 3.4).rgb; t = mix(vec3(dot(t, vec3(0.333))), t, 0.5); diffuseColor.rgb *= t * (1.55 + 0.5 * kn(wp / 19.0)) * (1.0 - 0.2 * smoothstep(0.62, 0.85, kn(wp / 3.1)));`); GRAIN(sh, 3.4, .8, .5); };
   m.customProgramCacheKey = () => 'kl-paving'; return m;
+}
+// Pavements of the streets: small red and grey bricks laid in a herringbone, the red in long stretches.
+export function brickMaterial(){
+  const m = new THREE.MeshStandardMaterial({ map: scan('concrete_pavement_col'), roughness: .93, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.name = 'brick'; m.userData.noUv = true;
+  m.onBeforeCompile = sh => { VARY(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+vec2 wp = vWP.xz, bp = wp / 0.115, bi = floor(bp), bf = fract(bp); float bd = mod(bi.x - bi.y, 4.0); vec2 bq = bd < 0.5 ? bf : bd < 1.5 ? vec2(bf.x + 1.0, bf.y) : bd < 2.5 ? vec2(bf.y + 1.0, bf.x) : bf.yx, bo = bd < 0.5 ? bi : bd < 1.5 ? bi - vec2(1.0, 0.0) : bd < 2.5 ? bi - vec2(0.0, 1.0) : bi;
+float bh = fract(sin(dot(mod(bo, 512.0), vec2(12.9898, 78.233))) * 43758.5453), px = length(fwidth(bp)), near = 1.0 - smoothstep(0.35, 1.1, px), edge = min(min(bq.x, 2.0 - bq.x), min(bq.y, 1.0 - bq.y)), joint = (1.0 - smoothstep(0.03, 0.09 + px, edge)) * near;
+float grey = smoothstep(0.50, 0.58, kn(wp / 21.0) + (bh - 0.5) * 0.10 * near); vec3 red = mix(vec3(0.225, 0.088, 0.062), vec3(0.32, 0.150, 0.105), mix(0.5, bh, near)), gr = mix(vec3(0.165, 0.165, 0.168), vec3(0.265, 0.260, 0.250), mix(0.5, bh, near));
+float dirt = dot(texture2D(map, wp / 3.4).rgb, vec3(0.333)) / max(0.02, dot(texture2D(map, wp / 3.4, 7.0).rgb, vec3(0.333))); diffuseColor.rgb = mix(red, gr, grey) * (1.0 - 0.55 * joint) * (0.55 + 0.45 * dirt) * (0.82 + 0.4 * kn(wp / 6.7));`); };
+  m.customProgramCacheKey = () => 'kl-brick'; return m;
+}
+// Kerbs painted black and white, and the yellow guiding strip for the blind. uv.x runs along the street in metres; uv.y: 0 kerb, 1 strip.
+export function kerbMaterial(){
+  const m = new THREE.MeshStandardMaterial({ map: scan('concrete_pavement_col'), roughness: .8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); m.name = 'kerb paint';
+  m.onBeforeCompile = sh => { VARY(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+float ku = vMapUv.x / 0.9, kw = max(fwidth(ku), 0.0001), tri = abs(fract(ku * 0.5) * 2.0 - 1.0), band = mix(smoothstep(0.5 - kw, 0.5 + kw, tri), 0.5, smoothstep(0.35, 0.9, kw)), chip = smoothstep(0.62, 0.80, kn(vWP.xz * 7.0 + vWP.y * 9.0));
+vec3 paint = mix(vec3(0.028, 0.029, 0.032), vec3(0.74, 0.73, 0.69), band); paint = mix(paint, vec3(0.30, 0.29, 0.27), chip * 0.55) * (0.78 + 0.34 * kn(vWP.xz / 2.7));
+vec2 dp = fract(vWP.xz / 0.075) - 0.5; vec3 guide = vec3(0.66, 0.41, 0.045) * (0.80 + 0.28 * kn(vWP.xz * 1.9)) * (1.0 - 0.28 * smoothstep(0.24, 0.34, length(dp)) * (1.0 - smoothstep(6.0, 16.0, length(vViewPosition))));
+diffuseColor.rgb = mix(paint, guide, step(0.5, vMapUv.y));`); };
+  m.customProgramCacheKey = () => 'kl-kerb'; return m;
 }
 // Tarmac of car parks and shop forecourts: patched and stained, a little lighter than the streets. Lies under the roads.
 export function tarmacMaterial(){
-  const m = new THREE.MeshStandardMaterial({ map: scan('asphalt_02_col'), color: 0xd2d2d0, roughness: .93, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }); m.name = 'tarmac'; m.userData.noUv = true;
+  const m = new THREE.MeshStandardMaterial({ map: scan('asphalt_02_col'), color: 0xaaa59c, roughness: .93, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }); m.name = 'tarmac'; m.userData.noUv = true;
   m.onBeforeCompile = sh => { VARY(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
 vec2 wp = vWP.xz; vec3 avg = texture2D(map, wp / 7.0, 7.0).rgb, t = mix(texture2D(map, wp / 7.0).rgb, texture2D(map, vec2(wp.x * 0.61 - wp.y * 0.79, wp.x * 0.79 + wp.y * 0.61) / 9.3).rgb, smoothstep(0.35, 0.65, kn(wp / 6.1))); t = max(t, avg * 0.7);
-diffuseColor.rgb *= t * (1.02 + 0.4 * kn(wp / 27.0) - 0.16 * smoothstep(0.7, 0.9, kn(wp / 2.3)));`); };
+diffuseColor.rgb *= t * (1.02 + 0.4 * kn(wp / 27.0) - 0.16 * smoothstep(0.7, 0.9, kn(wp / 2.3)));`); GRAIN(sh, 7, .7, .45); };
   m.customProgramCacheKey = () => 'kl-tarmac'; return m;
 }
 // Brown-green river water (the Klang carries silt) with small moving ripples; reflections come from the environment map.
-export function waterMaterial(){
+export function waterMaterial(calm = 1){      // calm < 1: a sheltered lake, with hardly a ripple
   const m = new THREE.MeshStandardMaterial({ color: 0x4b5a45, roughness: .09, metalness: .05, envMapIntensity: 1.15, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); m.name = 'water'; m.userData.time = { value: 0 }; m.userData.noUv = true;
   m.onBeforeCompile = sh => { VARY(sh); sh.uniforms.uWT = m.userData.time; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uWT;')
     .replace('#include <normal_fragment_maps>', `
 vec2 wp = vWP.xz; float d = 0.35, vd = length(vViewPosition) * 0.012, fade = 1.0 / (1.0 + vd + vd * vd * 0.6);      // far waves are finer than a pixel: left in, they flicker
 #define WV(p) (kn((p) * 0.9 + vec2(uWT * 0.5, uWT * 0.2)) * 0.6 + kn((p) * 2.3 - vec2(uWT * 0.4, uWT * 0.6)) * 0.4)
-float w0 = WV(wp), wx = WV(wp + vec2(d, 0.0)), wz = WV(wp + vec2(0.0, d)); normal = normalize((viewMatrix * vec4(normalize(vec3((w0 - wx) * 0.5 * fade, 1.0, (w0 - wz) * 0.5 * fade)), 0.0)).xyz);`)
+float w0 = WV(wp), wx = WV(wp + vec2(d, 0.0)), wz = WV(wp + vec2(0.0, d)); normal = normalize((viewMatrix * vec4(normalize(vec3((w0 - wx) * ${(.5 * calm).toFixed(3)} * fade, 1.0, (w0 - wz) * ${(.5 * calm).toFixed(3)} * fade)), 0.0)).xyz);
+{ // seen at a low angle the ripples would mirror the ground under the horizon: lift the reflection into the sky
+  vec3 up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, vw = normalize(vViewPosition), side1 = vw - up * dot(vw, up); float ry = dot(reflect(-vw, normal), up); normal = normalize(mix(normal, up, 0.9 * (1.0 - smoothstep(0.02, 0.2, ry))) + side1 * 0.09 * (1.0 - smoothstep(0.0, 0.35, ry))); }`)
     .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.75 + 0.5 * kn(vWP.xz / 27.0);'); };
-  m.customProgramCacheKey = () => 'kl-water'; return m;
+  m.customProgramCacheKey = () => 'kl-water' + calm; return m;
 }
 
 // Land outside the map: a coarse ring at least 5.5 km wide that carries the edge heights outward and rises into the Titiwangsa
