@@ -9,8 +9,13 @@ import { BuildingDetail } from './detail.js';
 import { Lod } from './chunks.js';
 import { People } from './people.js';
 import { Weather } from './weather.js';
+import { mountSkyBar } from './skybar.js';
 import { Sites } from './sites.js';
 import { Transit } from './transit.js';
+import { Kerbside } from './kerbside.js';
+import { Animals } from './animals.js';
+import { Grime } from './grime.js';
+import { Tolls } from './tolls.js';
 import { LITE, sliced } from '../render/util.js';
 import { CITY } from './cities.js';
 
@@ -24,13 +29,14 @@ export class City {
     this.lod = new Lod(this); this.lod.build(); this.update(0, 0); await this.kl.open();      // the city is cut into pieces: show it. Kerbs, people, signs and far landmarks follow
     await sliced(this.lod.restSteps()); await sliced(this.ground.steps());
     this.people = new People(this).build(); await next();
-    this.weather = new Weather(this).build();
+    this.weather = new Weather(this).build(); mountSkyBar({ kl: this.kl, life: this });
     this.street = new Street(this); this.street.build();
     this.kl.traffic.signal = (x, z, dx, dz) => this.street.mustStop(x, z, dx, dz, performance.now() / 1000); this.kl.traffic.setStops(places.filter(p => p.k === 'busstop'));
     for (const [id, f] of Object.entries(CITY.fronts)){                       // entrances that get a canopy, at their real OSM outline
       const pl = f.osmId && this.places.find(p => p.id === f.osmId); this.doors[id] = doorFor(pl ? { x: pl.x, z: pl.z, o: pl.o } : { x: f.x, z: f.z, o: f.outline }, this.graph);
     }
     if (this.kl.rails && this.kl.traffic.stops.length + this.kl.rails.stops.length && !this.kl.playing) this.transit = new Transit(this);      // ride the buses and trains
+    if (!this.kl.playing && CITY.id === 'kl') try { const K = new Kerbside(this.kl, roads.ways); await next(); this.tolls = new Tolls(this, roads.ways); await next(); this.grime = new Grime(this, K); await next(); this.animals = new Animals(this, K); const R = this.kl.renderer, L = [this.animals, this.grime, this.tolls].map(q => q.group); await Promise.race([Promise.all(L.map(g => R.compileAsync(g, this.kl.three, this.kl.scene))), new Promise(r => setTimeout(r, 6000))]); } catch (e) { console.warn('[street life]', e); }
     this.sites = new Sites(this); try { this.sites.build(); } catch (e) { console.warn('[sites]', e); }
     new BuildingDetail(this).load().then(d => { this.detail = d; });      // signs, awnings and roof equipment arrive after the city is usable
   }
@@ -38,7 +44,7 @@ export class City {
   // low / medium / high change pixel ratio, shadows, detail radius, street trees, lane dashes. Phones start low, computers medium.
   setQuality(q, rebuild = true){
     const r = this.kl.renderer, had = r.shadowMap.enabled, dpr = devicePixelRatio || 1; this.quality = q;
-    this.kl.governor.setBase(LITE ? { low: Math.min(dpr, 1.25), medium: Math.min(dpr, 1.5), high: Math.min(dpr, 2) }[q] : { low: 0.75, medium: Math.min(dpr, 1), high: Math.min(dpr, 2) }[q]);
+    this.kl.governor.setBase(LITE ? { low: Math.min(dpr, 1.25), medium: Math.min(dpr, 1.5), high: Math.min(dpr, 2) }[q] : { low: 0.75, medium: Math.min(dpr, 1), high: Math.min(dpr, 2) }[q]); if (this.kl.look) this.kl.look.full = q !== 'low';
     r.shadowMap.enabled = q !== 'low' || LITE; if (had !== r.shadowMap.enabled) this.kl.scene.traverse(o => { if (o.material) for (const m of [o.material].flat()) m.needsUpdate = true; });
     if (!rebuild) return; const c = this.kl.camera.position; if (this.people) this.people.list = []; this.detail?.update(c.x, c.z, true); if (this.ground){ this.ground.dispose(); this.ground.build(); }
   }
@@ -69,6 +75,7 @@ export class City {
     this.lod?.update(c.x, c.z, Math.max(0, c.y - this.kl.groundAt(c.x, c.z)));
     if (this.detail){ this.detail.update(c.x, c.z); this.detail.tick(); }
     this.street?.update(performance.now() / 1000, c.x, c.z);
+    this.animals?.update(d, c.x, c.y, c.z); this.grime?.update(c.x, c.z, c.y - this.kl.groundAt(c.x, c.z)); this.tolls?.update(!!this.kl.getState().night, c.x, c.z, d);
     if (this.pin){ this.pin.children[1].position.y = 13 + Math.sin(t * 3) * .7; const w = this.waypoint; if (Math.hypot(w.x - c.x, w.z - c.z) < 16){ if (w.name) this.kl.toast('You are at ' + w.name); this.endWay(); } else this.keepWay(performance.now()); }
   }
 }

@@ -1,6 +1,8 @@
 // Street layer (pass C): traffic lights at real highway=traffic_signals nodes with phases AI cars obey,
 // zebra crossings (highway=crossing), bus stops, street-name signs. Everything is instanced: 6 draw calls total.
 import * as THREE from 'three';
+import { mergeGeometries as merge } from 'three/addons/utils/BufferGeometryUtils.js';
+import { faceUp, Grow } from '../render/util.js';
 
 const GREEN = 12, AMBER = 2.5, ALLRED = 1.5, CYCLE = 2 * (GREEN + AMBER + ALLRED);     // two axes share one cycle
 // phase of axis a (0/1) at time t for a junction with offset off: 'g' | 'y' | 'r'
@@ -23,27 +25,38 @@ export class Street {
     const places = this.g.places, G = this.g.graph, gnd = this.kl.groundAt;
     const sig = places.filter(p => p.k === 'signal'), cross = places.filter(p => p.k === 'crossing'), bus = places.filter(p => p.k === 'busstop');
     // ---------- traffic lights: one pole+head per approach, grouped into two axes
-    const heads = [];
-    for (const p of sig){
-      const gi = G.nearest(p.x, p.z, 40); if (gi < 0) continue; const n = G.nodes[gi], dirs = [];
-      for (const e of G.adj[gi]){ const m = G.nodes[e.to], dx = m.x - n.x, dz = m.z - n.z, L = Math.hypot(dx, dz) || 1, a = Math.atan2(dz, dx); if (!dirs.some(d => Math.abs(Math.atan2(Math.sin(a - d.a), Math.cos(a - d.a))) < 0.5)) dirs.push({ a, dx: dx / L, dz: dz / L, w: e.w.w || 8 }); }
-      // roads entering (two-way roads give two directions per axis; a head faces each approach)
-      const off = hash(p.id) * CYCLE;
+    // f: the way the traffic goes that a head is for. It stands on the left, at the stop line, or the nearest spot that is not a carriageway.
+    const heads = [], paint = new Grow(), into = new Map(), sigN = []; for (const p of sig){ const gi = G.nearest(p.x, p.z, 40); if (gi >= 0 && !into.has(gi)){ into.set(gi, []); sigN.push([gi, p]); } }
+    G.adj.forEach((l, i) => { for (const e of l) into.get(e.to)?.push([i, e.w]); });
+    const near = new Map(), taken = (x, z, fx, fz) => { const k = Math.floor(x / 14) + ',' + Math.floor(z / 14); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const o of near.get((Math.floor(x / 14) + a) + ',' + (Math.floor(z / 14) + b)) ?? []) if (o[2] * fx + o[3] * fz > .7 && Math.hypot(o[0] - x, o[1] - z) < 13) return true; (near.get(k) ?? near.set(k, []).get(k)).push([x, z, fx, fz]); return false; };
+    for (const [gi, p] of sigN){
+      const n = G.nodes[gi], dirs = [], off = hash(p.id) * CYCLE, cross = G.adj[gi].length + into.get(gi).length > 4 || into.get(gi).length > 2;
+      for (const [i, w] of into.get(gi)){ const m = G.nodes[i], dx = n.x - m.x, dz = n.z - m.z, L = Math.hypot(dx, dz) || 1, a = Math.atan2(dz, dx); if (L > .5 && !dirs.some(d => Math.abs(Math.atan2(Math.sin(a - d.a), Math.cos(a - d.a))) < .5)) dirs.push({ a, dx: dx / L, dz: dz / L, L, w }); }
       for (const d of dirs){
-        const axis = Math.abs(Math.cos(d.a)) > Math.abs(Math.sin(d.a)) ? 0 : 1, back = 7 + d.w * 0.15;
-        const lx = d.dz, lz = -d.dx, side = d.w / 2 + 0.9;                                     // kerb on the left of the approach lane (left-hand traffic)
-        const x = n.x + d.dx * back + lx * side, z = n.z + d.dz * back + lz * side;
-        heads.push({ x, z, y: gnd(x, z) + (n.y || 0), fx: d.dx, fz: d.dz, axis, off, jx: n.x, jz: n.z });
+        const axis = Math.abs(Math.cos(d.a)) > Math.abs(Math.sin(d.a)) ? 0 : 1, W = d.w.w || 8, back = cross ? 7 + W * .15 : 1.5, y0 = n.y || 0, X = n.x - d.dx * back, Z = n.z - d.dz * back, h = { x: 0, z: 0, y: 0, fx: d.dx, fz: d.dz, axis, off, jx: n.x, jz: n.z, pole: false }; heads.push(h);
+        if (taken(X, Z, d.dx, d.dz)) continue;
+        for (const [q, e] of [[1, .8], [1, 1.8], [1, 3], [-1, .8], [-1, 1.8]]){ if (q < 0 && !d.w.o) break; const x = X + d.dz * q * (W / 2 + e), z = Z - d.dx * q * (W / 2 + e); if (this.kl.onRoad(x, z, y0)) continue; Object.assign(h, { x, z, y: gnd(x, z) + y0, pole: true, side: q }); break; }
+        // the stop line, and an arrow in every lane
+        if (y0 > .6 || W < 5 || d.L < 4 && !cross) continue; const lanes = Math.max(1, Math.round((W - 1) / 3.5)), lw = (W - 1) / lanes, one = !!d.w.o, right = [-d.dz, d.dx], at = (u, v) => { const x = X + d.dx * u + right[0] * v, z = Z + d.dz * u + right[1] * v; return [x, gnd(x, z) + .137, z]; }, v0 = -W / 2 + .5, v1 = one ? W / 2 - .5 : -.2;
+        for (let v = v0; v < v1 - .1; v += 2){ const e = Math.min(v1, v + 2); paint.quad(at(-.4, v), at(-.4, e), at(0, e), at(0, v)); }
+        const all = one ? lanes : Math.floor(lanes / 2); if (!cross && lanes < 2 || d.L < 13) continue;
+        for (let k = 0; k < all; k++){ const c = -W / 2 + .5 + lw * (k + .5), turn = all > 1 ? (k === 0 ? -1 : k === all - 1 && all > 2 ? 1 : 0) : 0, u = -11, tri = (a, b, e) => paint.tri(a, b, e);
+          if (!turn){ paint.quad(at(u, c - .09), at(u, c + .09), at(u + 2.6, c + .09), at(u + 2.6, c - .09)); tri(at(u + 2.6, c - .42), at(u + 2.6, c + .42), at(u + 4.2, c)); }
+          else { const t = turn; paint.quad(at(u, c - .09), at(u, c + .09), at(u + 2.2, c + .09), at(u + 2.2, c - .09)); paint.quad(at(u + 2.2, c - .09 * t), at(u + 2.0, c + .09 * t), at(u + 2.6, c + .5 * t), at(u + 3.0, c + .5 * t)); tri(at(u + 1.9, c + .5 * t), at(u + 3.7, c + .5 * t), at(u + 2.8, c + 1.15 * t)); } }
       }
     }
-    this.heads = heads; this.nSignals = sig.length;
-    const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.09, 4.6, 8).translate(0, 2.3, 0), new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.6, metalness: 0.5 }), Math.max(1, heads.length));
-    const box = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 1.0, 0.28).translate(0, 4.3, 0.1), new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.5 }), Math.max(1, heads.length));
-    const lampGeo = new THREE.CircleGeometry(0.11, 12), mkL = (c) => new THREE.InstancedMesh(lampGeo, new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }), Math.max(1, heads.length));
+    this.heads = heads; this.nSignals = sig.length; const drawn = heads.filter(h => h.pole), nd = Math.max(1, drawn.length);
+    { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(paint.done(), 3)); const m = new THREE.Mesh(faceUp(g), new THREE.MeshStandardMaterial({ color: 0xe9e6da, roughness: .8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); m.name = 'Stop lines'; m.receiveShadow = true; m.frustumCulled = false; this.group.add(m); }
+    // a galvanised pole with an arm over the lanes; two sets of lamps with a black board behind and a hood over each lamp
+    const steel = new THREE.MeshStandardMaterial({ color: 0x8b9094, roughness: .5, metalness: .55 }), black = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: .6 }), ARM = 3.9, UP = 1.75, two = g => merge(g.map(x => x.clone()).concat(g.map(x => x.clone().translate(ARM, UP, 0))));
+    const pole = new THREE.InstancedMesh(merge([new THREE.CylinderGeometry(.075, .11, 6.3, 10).translate(0, 3.15, 0), new THREE.CylinderGeometry(.05, .07, ARM + .3, 8).rotateZ(Math.PI / 2).translate(ARM / 2, 6.05, 0), new THREE.CylinderGeometry(.19, .19, .12, 10).translate(0, .1, 0)]), steel, nd);
+    const hoods = [4.62, 4.3, 3.98].map(y => new THREE.CylinderGeometry(.135, .135, .2, 10, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2).translate(0, y, .33)), dark = [4.62, 4.3, 3.98].map(y => new THREE.CircleGeometry(.11, 12).translate(0, y, .235));
+    const box = new THREE.InstancedMesh(two([new THREE.BoxGeometry(.32, 1.0, .2).translate(0, 4.3, .13), new THREE.BoxGeometry(.62, 1.3, .03).translate(0, 4.3, .06), ...hoods, ...dark]), black, nd); black.side = THREE.DoubleSide;
+    const lampGeo = two([new THREE.CircleGeometry(.105, 14)]), mkL = c => new THREE.InstancedMesh(lampGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.6) }), Math.max(1, heads.length)); pole.castShadow = box.castShadow = true;
     this.lamps = { r: mkL(0xff2a1a), y: mkL(0xffb21a), g: mkL(0x2aff6a) }; const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(1, 1, 1), P = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
-    this.lampM = heads.map(h => { Q.setFromAxisAngle(Y, Math.atan2(h.fx, h.fz)); const base = new THREE.Matrix4().compose(P.set(h.x, h.y, h.z), Q, S); return base; });
-    heads.forEach((h, i) => { pole.setMatrixAt(i, this.lampM[i]); box.setMatrixAt(i, this.lampM[i]); });
-    pole.count = box.count = heads.length; pole.frustumCulled = box.frustumCulled = false;
+    this.lampM = heads.map(h => { Q.setFromAxisAngle(Y, Math.atan2(-h.fx, -h.fz)); const base = new THREE.Matrix4().compose(P.set(h.x, h.y, h.z), Q, S); return base; });
+    let at = 0; heads.forEach((h, i) => { if (h.pole){ pole.setMatrixAt(at, this.lampM[i]); box.setMatrixAt(at++, this.lampM[i]); } });
+    pole.count = box.count = at; pole.frustumCulled = box.frustumCulled = false;
     this.group.add(pole, box, this.lamps.r, this.lamps.y, this.lamps.g); for (const l of Object.values(this.lamps)) l.frustumCulled = false;
     // spatial grid for stop queries
     for (const h of heads){ const k = Math.floor(h.jx / 40) + ',' + Math.floor(h.jz / 40); (this.grid.get(k) ?? this.grid.set(k, []).get(k)).push(h); }
@@ -66,7 +79,7 @@ export class Street {
     const sign = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.5, 0.05).translate(-2.0, 2.9, 0), new THREE.MeshBasicMaterial({ color: 0x1f5fd8 }), Math.max(1, bs.length));
     const bench = new THREE.InstancedMesh(new THREE.BoxGeometry(2.4, 0.08, 0.4).translate(0, 0.5, 0.55), new THREE.MeshStandardMaterial({ color: 0x7a5a3a }), Math.max(1, bs.length));
     bs.forEach(([x, z, y, a], i) => { Q.setFromAxisAngle(Y, a); M.compose(P.set(x, y, z), Q, S); for (const m of [shelter, posts, sign, bench]) m.setMatrixAt(i, M); });
-    for (const m of [shelter, posts, sign, bench]){ m.count = bs.length; m.frustumCulled = false; this.group.add(m); } this.nBus = bs.length;
+    for (const m of [shelter, posts, sign, bench]){ m.count = bs.length; m.frustumCulled = false; this.group.add(m); } this.nBus = bs.length; this.stops = bs; this.shelter = [shelter, posts, sign, bench];
     this.stats = { signals: this.nSignals, heads: heads.length, crossings: nc, stripes: stripes.length, busStops: bs.length };
     console.log('[street]', this.stats); return this.stats;
   }
@@ -75,8 +88,8 @@ export class Street {
   updateLamps(t, force){
     if (!this.heads.length) return; const key = this.heads.length + ':' + Math.floor(t * 2); if (!force && key === this.lastKey) return; this.lastKey = key;
     const cnt = { r: 0, y: 0, g: 0 }, M = new THREE.Matrix4(), T = new THREE.Matrix4();
-    const place = { r: 4.58, y: 4.3, g: 4.02 };
-    this.heads.forEach((h, i) => { const s = phaseAt(h.axis, t, h.off), L = this.lamps[s]; T.makeTranslation(0, place[s] - 4.3, 0.26); M.multiplyMatrices(this.lampM[i], T); L.setMatrixAt(cnt[s]++, M); });
+    const place = { r: 4.62, y: 4.3, g: 3.98 };
+    this.heads.forEach((h, i) => { if (!h.pole) return; const s = phaseAt(h.axis, t, h.off), L = this.lamps[s]; T.makeTranslation(0, place[s], .24); M.multiplyMatrices(this.lampM[i], T); L.setMatrixAt(cnt[s]++, M); });
     for (const k of ['r', 'y', 'g']){ this.lamps[k].count = cnt[k]; this.lamps[k].instanceMatrix.needsUpdate = true; }
   }
   // true if a vehicle at (x,z) travelling in direction (dx,dz) faces a red/amber light within `reach` metres ahead

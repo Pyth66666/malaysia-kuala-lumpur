@@ -7,6 +7,7 @@ import { rng } from './facade.js';
 import { lawnMaterial, pavingMaterial } from '../render/ground.js';
 import { polyCap, strut, lathe } from './geom.js';
 import { bsasSteps } from './bsas.js';
+import { buildPadang } from './padang.js';
 
 export const MERDEKA = {
   clockTower: [-1926.0, 1011.0],                 // beside the 1894 foundation-stone plaque in OSM
@@ -40,7 +41,7 @@ function malaysiaFlag(){
 function nonIdx(list){ return list.map(g => { g = g.index ? g.toNonIndexed() : g; if (!g.getAttribute('normal')) g.computeVertexNormals(); if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2)); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; }); }
 const merge = list => mergeGeometries(nonIdx(list));
 
-export function* merdekaSteps(){
+export function* merdekaSteps(groundAt){
   const M = MERDEKA;
   const root = new THREE.Group(); root.name = 'DataranMerdeka';
   const bsas = yield* bsasSteps(); yield; root.add(bsas.group);
@@ -79,17 +80,18 @@ export function* merdekaSteps(){
 
   yield;
   // ---- Queen Victoria Fountain (1897), cast iron tiers -------------------------------------
-  const ironMat = new THREE.MeshStandardMaterial({ color: 0x3f6f78, metalness: 0.5, roughness: 0.5 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x323b38, metalness: 0.45, roughness: 0.5 });
   const fnt = lathe([[0, 0], [3.4, 0], [3.4, 0.7], [3.0, 0.75], [0.6, 0.9], [0.5, 2.6], [1.9, 2.9], [2.0, 3.2], [0.4, 3.3], [0.3, 4.6], [1.0, 4.8], [1.05, 5.0], [0.25, 5.1], [0.2, 6.2], [0.45, 6.5], [0.05, 7.2]], 8);
   fnt.translate(FOUNTAIN[0], 0.16, FOUNTAIN[1]);
   root.add(new THREE.Mesh(merge([fnt]), ironMat));
   const water = new THREE.Mesh(new THREE.CircleGeometry(2.95, 8), new THREE.MeshStandardMaterial({ color: 0x4f7f95, metalness: 0.2, roughness: 0.05 }));
   water.rotation.x = -Math.PI / 2; water.rotation.z = Math.PI / 8; water.position.set(FOUNTAIN[0], 0.86, FOUNTAIN[1]); root.add(water);
 
+  yield; const around = buildPadang(groundAt, malaysiaFlag()); root.add(around.group);
   // the 30 mapped trees are drawn by render/foliage.js with the rest of the city's trees
 
   function setNight(on){
-    bsas.setNight(on);
+    bsas.setNight(on); around.setNight(on);
     poleMat.emissiveIntensity = on ? 0.25 : 0;
   }
   function update(t){                                    // flag waving in the breeze

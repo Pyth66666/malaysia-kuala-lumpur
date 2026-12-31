@@ -2,7 +2,7 @@
 import { createRequire } from 'node:module'; import os from 'node:os'; import path from 'node:path';
 const require = createRequire(path.join(os.homedir(), '.claude/skills/teardown/package.json')); const { chromium } = require('playwright');
 const OUT = path.join(os.tmpdir(), 'kl_shots'); const sleep = ms => new Promise(r => setTimeout(r, ms));
-const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const p = await (await b.newContext({ viewport: { width: 800, height: 500 } })).newPage(); const errs = [], logs = [];
 p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { const t = m.text(); if (/^\[sites\]/.test(t)) logs.push(t); if (m.type() === 'error' && !/404|favicon/.test(t)) errs.push(t.slice(0, 300)); if (/\[sites\]/.test(t) && m.type() === 'warning') errs.push(t); });
 await p.goto('http://localhost:8787/', { waitUntil: 'commit', timeout: 120000 }); await p.waitForFunction(() => window.__life?.street, null, { timeout: 400000 });

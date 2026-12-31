@@ -62,3 +62,10 @@ Kamera spring, masa bingkai dilicinkan, langkah naik kaki lima dilicinkan, pusin
 Cerita: Hari 1 Gegar mati dan orang bersorak. Hari 9 debu dari bangkainya turun. Hari 21 mereka yang menyedutnya sudah menjadi zombi.
 - **Askar:** cari Doktor Aina, pertahankan klinik tiga gelombang, pasang tiga bom dan bakar bangkai.
 - **Kucing:** cari tiga botol ubat, bawa zombi masuk perangkap jet, hantar penawar ke mulut Gegar. Yang sakit sembuh.
+
+## Barang di jalan (2026-12-27)
+
+- Gerai, meja kopitiam, kerusi plastik, tong, hentian bas dan kerja jalan di sekitar tempat permainan. Kedudukannya sama setiap kali.
+- Kucing boleh menyorok di bawah meja dan melompat dari meja ke atap gerai.
+- Gegar memijak semuanya sampai leper. Dalam fasa 2, sebahagian kerusi, tong dan kon tumbang.
+- Tiada barang dalam 4 m dari pintu kedai, supaya pemain tidak tersekat.

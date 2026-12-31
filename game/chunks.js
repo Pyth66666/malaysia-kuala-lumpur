@@ -46,7 +46,7 @@ function* chunkPlan(src, tile = TILE){
     if (C) g.setAttribute('color', new THREE.Float16BufferAttribute(halves(C, keep, nv, 3), 3)); if (I) g.setAttribute('aInfo', new THREE.Float16BufferAttribute(halves(I, keep, nv, 4), 4));
     g.setIndex(new THREE.BufferAttribute(idx, 1)); bounds(g); if (LITE) for (const a of [g.index, ...Object.values(g.attributes)]) a.onUpload(free);       // the graphics chip has its copy
     const m = new THREE.Mesh(g, src.material); m.castShadow = src.castShadow; m.receiveShadow = src.receiveShadow; m.userData.noDrape = true; m.frustumCulled = true;
-    const b = g.boundingSphere.center; m.userData.cx = b.x; m.userData.cz = b.z; m.userData.r = g.boundingSphere.radius; m.visible = false; group.add(m); tiles.push(m);       // Lod.update shows it when it is in reach
+    const b = g.boundingSphere.center; m.userData.cx = b.x; m.userData.cz = b.z; m.userData.r = g.boundingSphere.radius; m.renderOrder = src.renderOrder; m.visible = false; group.add(m); tiles.push(m);       // Lod.update shows it when it is in reach
     if (!--left){ src.geometry.dispose(); src.geometry = new THREE.BufferGeometry(); }
   };
   return { group, tiles, tris: n, jobs: count.map((_, c) => { const o = order[start[c]] * 9; return { x: pos[o], z: pos[o + 2], make: () => make(c) }; }) };
@@ -89,8 +89,10 @@ export class Lod {
     const q0 = this.g.quality, reach = this.g.kl.governor?.reach ?? 1, up = (1 + Math.min(1.6, Math.max(0, py - 40) / 180)) * reach;
     this.g.kl.foliage?.update(px, py, pz, { low: 70, medium: 120, high: 210 }[q0] ?? 120, ({ low: 700, medium: 1100, high: 2200 }[q0] ?? 1100) * up);
     const qd = { low: 260, medium: 420, high: 700 }[this.g.quality] ?? 420; for (const c of this.inst ?? []) c.update(px, pz, c.m === this.g.kl.lamps?.poolInst ? qd * (1 + (up - 1) * 4) : qd);     // lamp glow carries far when seen from the air
+    // send tiles to the graphics chip shortly before they come into view, one or two a frame: a dozen at once is a visible hitch
+    for (const m of this.warm ?? []) m.frustumCulled = true; this.warm = []; if (!LITE && this.queue) for (let i = 0; i < 2 && this.queue.length; i++){ const m = this.queue.pop(); if (!m.visible) { m.userData.sent = false; continue; } m.frustumCulled = false; this.warm.push(m); }
     const jump = Math.hypot(px - (this.px ?? 1e9), pz - (this.pz ?? 1e9)) > 40; if ((this.tick++ & 7) !== 0 && !jump) return; this.px = px; this.pz = pz; /* at once after a teleport */ const q = this.g.quality, F = (this.far[q] ?? 2200) * up;
-    for (const s of this.sets) for (const m of s.tiles){ const d = Math.hypot(m.userData.cx - px, m.userData.cz - pz) - m.userData.r; m.visible = d < F * s.farScale; }
+    let more = false; for (const s of this.sets) for (const m of s.tiles){ const d = Math.hypot(m.userData.cx - px, m.userData.cz - pz) - m.userData.r; m.visible = d < F * s.farScale; if (!LITE && m.visible && !m.userData.sent){ m.userData.sent = true; m.userData.d = d; (this.queue ??= []).push(m); more = true; } } if (more) this.queue.sort((a, b) => b.userData.d - a.userData.d);
   }
   stats(){ let vis = 0, all = 0, tri = 0; for (const s of this.sets) for (const m of s.tiles){ all++; if (m.visible){ vis++; tri += m.geometry.index.count / 3; } } return { tiles: all, visible: vis, visibleTris: tri }; }
 }

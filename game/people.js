@@ -20,10 +20,16 @@ function figureGeometry(){
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('part', new THREE.Float32BufferAttribute(Pt, 1)); g.setAttribute('cid', new THREE.Float32BufferAttribute(Cs, 1)); g.computeVertexNormals(); return g;
 }
 
+// nobody walks on a motorway: cut footpaths where they run onto one at the same level
+function offMotorway(ways){ const C = 40, G = new Map(), out = [], hit = (x, z, y) => (G.get(Math.floor(x / C) * 65536 + Math.floor(z / C)) ?? []).some(([ax, az, dx, dz, h, H]) => { if (Math.abs(H - y) > 3) return false; const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(ax + dx * t - x, az + dz * t - z) < h + .6; });
+  for (const w of ways) if (/^motorway/.test(w.h) && !w.t) for (let p = w.p, i = 0; i + 3 < p.length; i += 2){ const h = (w.w || 7) / 2, R = h + 1, o = [p[i], p[i + 1], p[i + 2] - p[i], p[i + 3] - p[i + 1], h, w.y ? (w.y[i / 2] + w.y[i / 2 + 1]) / 2 : 0]; for (let a = Math.floor((Math.min(p[i], p[i + 2]) - R) / C); a <= Math.floor((Math.max(p[i], p[i + 2]) + R) / C); a++) for (let b = Math.floor((Math.min(p[i + 1], p[i + 3]) - R) / C); b <= Math.floor((Math.max(p[i + 1], p[i + 3]) + R) / C); b++){ const k = a * 65536 + b, l = G.get(k); l ? l.push(o) : G.set(k, [o]); } }
+  for (const w of ways){ if (/^motorway/.test(w.h)) continue; const p = w.p; let from = 0, cut = false; const give = to => { if (to - from >= 2) out.push(cut || to < p.length ? { ...w, p: p.slice(from, to + 2), y: w.y?.slice(from / 2, to / 2 + 1) } : w); };
+    for (let i = 0; i + 3 < p.length; i += 2){ const L = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), n = Math.max(1, Math.ceil(L / 5)), ya = w.y?.[i / 2] ?? 0, yb = w.y?.[i / 2 + 1] ?? 0; let bad = false; for (let k = 0; k <= n && !bad; k++) bad = hit(p[i] + (p[i + 2] - p[i]) * k / n, p[i + 1] + (p[i + 3] - p[i + 1]) * k / n, ya + (yb - ya) * k / n); if (bad){ if (i > from) give(i); from = i + 2; cut = true; } } if (from + 2 < p.length) give(p.length - 2); }
+  return out; }
 export class People {
   constructor(game){ this.g = game; this.kl = game.kl; this.walk = null; this.list = []; this.center = [1e9, 1e9]; this.mesh = null; this.stats = {}; this.t = 0; }
   build(){
-    this.walk = new RoadGraph({ ways: this.g.roadsForMap }, 'walk');
+    this.walk = new RoadGraph({ ways: offMotorway(this.g.roadsForMap) }, 'walk');
     const geo = figureGeometry(); const N = COUNT.high; geo.setAttribute('seed', new THREE.InstancedBufferAttribute(new Float32Array(N), 1)); geo.setAttribute('shirt', new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3)); geo.setAttribute('skin', new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3)); geo.setAttribute('pants', new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3)); geo.setAttribute('moving', new THREE.InstancedBufferAttribute(new Float32Array(N), 1));
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.85 }); const T = this; mat.userData.uTime = { value: 0 };
     mat.onBeforeCompile = sh => { sh.uniforms.uTime = mat.userData.uTime;

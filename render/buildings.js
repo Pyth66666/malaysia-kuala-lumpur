@@ -7,6 +7,7 @@
 //
 // 82 % of the footprints have no height in OSM (the scene file gives them a flat 10 m). Those get 2 to 4 storeys instead,
 // similar within a block. Every height that OSM does record is kept exactly.
+import { atPlaza } from './plazas.js';
 import * as THREE from 'three';
 import { canvas, canvasTex, Grow, hash1, hash2, lin, LITE, rng, scan, NOISE } from './util.js';
 import { CITY } from '../game/cities.js';
@@ -20,6 +21,7 @@ const STYLE = {
   ribbon:  { bay: 3.0, floor: 3.8, paint: ['#e9e5da', '#d6c7ab', '#c2c4c3', '#b08f6c', '#f0eee8', '#a9a8a2', '#cbb79a'] },
   curtain: { bay: 3.0, floor: 4.0, paint: ['#c4d2d8', '#9fbad0', '#c9a672', '#93a1aa', '#b4c9c2', '#e2e9eb', '#a7b8c6', '#8595a2'] },
   front:   { bay: 2.9, floor: 3.6, paint: ['#ffffff'] },
+  lobby:   { bay: 4.2, floor: 5.4, paint: ['#ffffff'] },      // the ground floor of a tower: stone columns and tall glass
 };
 
 const SIGN = CITY.flat ? ['KEDAI RUNCIT', 'HARDWARE 五金', 'RESTORAN', 'PAKAIAN', 'KEDAI KASUT', 'ALAT TULIS', 'KOPITIAM 茶室', 'DOBI', 'KEDAI EMAS 金行', 'KEDAI BUKU', 'PERABOT 家具', 'SALUN', 'ALAT GANTI', 'NASI KANDAR', 'TELEFON', 'KEDAI KEK']      // in a small town where people look for real places: only what is sold, no made-up shop names
@@ -85,6 +87,15 @@ function facade(style){
       box(x - 1, y, 3, S, '#d3d9dc', FRAME, '#d8d8d8');
     }
     for (let f = 0; f < N; f++){ box(0, f * S + S - 28, W, 3, '#cdd3d6', FRAME, '#c8c8c8'); box(0, f * S, W, 4, '#cdd3d6', FRAME, '#c8c8c8'); }
+  } else if (style === 'lobby'){
+    const stone = [['#8f8a82', '#6f6a63'], ['#c9bfae', '#a89d8b'], ['#4b4e52', '#33363a'], ['#b3aba0', '#8d857a']];
+    for (let f = 0; f < N; f++) for (let k = 0; k < N; k++){
+      const x = k * S, y = f * S, [a, d] = stone[f]; box(x, y, S, S, a, 'rgb(0,95,30)', '#a0a0a0'); box(x, y, S, 15, a, 'rgb(0,95,30)', '#e8e8e8'); shade(x, y + 15, S, 5, .45);
+      glass(x + 12, y + 18, S - 24, S - 24, '#5b666b', '#2a2f31'); shade(x + 12, y + 18, S - 24, 9, .4);
+      for (const q of [12, 47, 82, S - 14]) box(x + q - 1, y + 18, 3, S - 24, '#6d7174', FRAME, '#9a9a9a'); box(x + 12, y + 48, S - 24, 3, '#6d7174', FRAME, '#9a9a9a');
+      if ((k + f) % 4 === 1) box(x + 14, y + 40, S - 28, 10, '#c8c9c6', 'rgb(0,60,190)', '#ffffff');      // canopy over a door
+      box(x + 12, y + S - 6, S - 24, 6, d, 'rgb(0,95,30)', '#c0c0c0'); for (const q of [-11, S - 11]) box(x + q, y, 22, S, a, 'rgb(0,80,30)', '#ffffff'); for (const q of [-1, S - 1]) shade(x + q, y, 2, S, .25); for (let l = 32; l < S; l += 32) shade(x - 11, y + l, 22, 1, .3), shade(x + S - 11, y + l, 22, 1, .3);
+    }
   } else {                                                                  // street-level shopfronts; one row, four kinds
     all('#d8d2c5', WALL, '#a0a0a0');
     const boards = ['#7c2320', '#1f4d6b', '#d7a02a', '#2f5b3a', '#e9e4d8', '#83302b', '#33393f', '#c8571f'];
@@ -103,14 +114,28 @@ function facade(style){
   return { map: canvasTex(c), orm: canvasTex(o, false), bump: canvasTex(b, false), mask: canvasTex(e, false), N };
 }
 
+// A room behind the glass, worked out from the angle one looks in at: ceiling with a lamp, floor, side walls, and furniture against the back wall.
+const ROOM = S => `
+vec3 room(vec2 p, vec3 v, vec3 n, float h){
+  vec3 d = vec3(dot(v, vec3(n.z, 0.0, -n.x)) / ${S.bay.toFixed(1)}, v.y / ${S.floor.toFixed(1)}, max(-dot(v, n), 0.02) / ${(S.bay * 1.5).toFixed(1)}); d += step(abs(d), vec3(1e-4)) * 1e-4;
+  vec3 t3 = vec3((step(0.0, d.x) - p.x) / d.x, (step(0.0, d.y) - p.y) / d.y, 1.0 / d.z); float t = min(t3.x, min(t3.y, t3.z)); vec3 q = vec3(p, 0.0) + d * t;
+  vec3 wall = mix(vec3(0.62, 0.56, 0.47), vec3(0.50, 0.56, 0.60), fract(h * 9.1)) * (0.75 + 0.4 * fract(h * 3.7)), c;
+  if (t == t3.y) c = d.y > 0.0 ? vec3(0.78) + vec3(1.3) * step(abs(q.x - 0.5), 0.10) * step(abs(q.z - 0.45), 0.28) : vec3(0.34, 0.26, 0.19);
+  else { c = wall; float f = kh(vec2(floor((t == t3.z ? q.x : q.z) * 5.0), h * 37.0)); if (q.y < 0.16 + 0.42 * f) c = mix(vec3(0.20, 0.15, 0.11), vec3(0.42, 0.40, 0.36), fract(f * 7.0)); }
+  return c * (1.0 - 0.62 * q.z) * (0.7 + 0.3 * q.y);
+}`;
+// two-tone paint: most blocks in the city have an accent colour on some bays or a band every few floors
+const TWO = { condo: 1, low: 1, ribbon: 1 }; for (const k in TWO) TWO[k] = `{ float a = fract(vInfo.x * 61.7), b = fract(vInfo.x * 23.3), w = 1.0 - gMask, on = b < 0.35 ? step(mod(cellI.x, 4.0), ${k === 'condo' ? '0.5' : '1.5'}) : b < 0.6 ? step(mod(floor(metres / 3.1), 5.0), 0.5) : b < 0.75 ? step(vInfo.z - 8.0, metres) : 0.0;
+vec3 tone = a < 0.2 ? vec3(0.62, 0.36, 0.26) : a < 0.4 ? vec3(0.42, 0.47, 0.50) : a < 0.6 ? vec3(0.80, 0.62, 0.40) : a < 0.8 ? vec3(0.50, 0.56, 0.47) : vec3(1.12); diffuseColor.rgb *= mix(vec3(1.0), tone, on * w * 0.85); }`;
+
 export function facadeMaterial(style){
   const T = facade(style), glassy = style === 'curtain';
   const m = new THREE.MeshStandardMaterial({ map: T.map, roughnessMap: T.orm, metalnessMap: T.orm, roughness: 1, metalness: 1, bumpMap: LITE ? null : T.bump, bumpScale: style === 'curtain' ? .6 : 2.2, emissiveMap: T.mask, emissive: 0xffffff, emissiveIntensity: 0, vertexColors: true, envMapIntensity: glassy ? 1.5 : 1.1 });
-  m.name = 'facade_' + style; m.userData.night = style === 'front' ? .85 : glassy ? .5 : .55;
-  const lit = { shop: .32, low: .3, condo: .42, ribbon: .3, curtain: .34, front: .7 }[style];
+  m.name = 'facade_' + style; m.userData.night = style === 'front' || style === 'lobby' ? .85 : glassy ? .5 : .55;
+  const lit = { shop: .32, low: .3, condo: .42, ribbon: .3, curtain: .34, front: .7, lobby: .9 }[style], deep = !LITE, S = STYLE[style];
   m.onBeforeCompile = sh => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aInfo;\nvarying vec3 vInfo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vInfo;${NOISE}`)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aInfo;\nvarying vec3 vInfo, vWp, vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo; vWp = (modelMatrix * vec4(position, 1.0)).xyz; vWn = normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vInfo, vWp, vWn;${NOISE}${deep ? ROOM(S) : ''}`)
       // each window is its own cell: glass brightness, curtains and lights differ from pane to pane, so the tile never repeats
       .replace('#include <color_fragment>', `#include <color_fragment>
 vec2 cellP = vMapUv * ${T.N.toFixed(1)}; vec2 cellI = floor(cellP); float cellFade = 1.0 - smoothstep(0.35, 0.9, max(fwidth(cellP.x), fwidth(cellP.y)));
@@ -121,12 +146,24 @@ float metres = vInfo.y, below = vInfo.z - vInfo.y;
 float streak = kn(vec2(cellP.x * 5.0 + vInfo.x * 90.0, metres * 0.22)) * 0.6 + kn(vec2(cellP.x * 1.3, metres * 0.11 + vInfo.x * 31.0)) * 0.4;
 float dirt = smoothstep(0.42, 0.95, streak) * ${glassy ? '0.10' : '0.42'} * (0.45 + 0.55 * exp(-below * 0.25)) * (1.0 - gMask * 0.8);
 diffuseColor.rgb *= mix(vec3(1.0), vec3(0.50, 0.46, 0.40), dirt);
+${TWO[style] ?? ''}
 diffuseColor.rgb *= 0.62 + 0.38 * smoothstep(-0.2, 3.2, metres);`)
       .replace('#include <emissivemap_fragment>', `
 float on = mix(${lit.toFixed(2)}, step(1.0 - ${lit.toFixed(2)}, fract(cellH * 13.7)), cellFade);
 vec3 lamp = mix(vec3(1.0, 0.72, 0.42), vec3(0.86, 0.93, 1.0), step(${glassy ? '0.35' : '0.72'}, fract(cellH * 31.1)));
 vec2 pane = fract(cellP); float inside = mix(1.0, (0.50 + 0.50 * smoothstep(0.0, 0.9, pane.y)) * (0.72 + 0.42 * kn(pane * vec2(7.0, 5.0) + cellH * 91.0)), cellFade);      // ceiling light falls off toward the floor, over furniture and goods
-totalEmissiveRadiance *= gMask * on * lamp * inside * (0.30 + 0.70 * fract(cellH * 5.1));`);
+${deep ? `vec3 rm = vec3(0.0); float see = 0.0; if (gMask * cellFade > 0.01){ see = gMask * cellFade * (1.0 - ${glassy || style === 'front' || style === 'lobby' ? '0.0' : 'step(0.72, fract(cellH * 7.3)) * step(fract(cellP.y), 0.7)'}); rm = room(pane, normalize(vWp - cameraPosition), vWn, cellH); lamp = mix(lamp, lamp * rm * 2.1, see); }` : ''}
+vec3 board = ${style === 'front' ? 'totalEmissiveRadiance * diffuseColor.rgb * step(0.73, pane.y) * step(pane.y, 0.94) * step(0.28, fract(cellH * 17.3)) * 2.2' : 'vec3(0.0)'};      // shop signs with their lights on
+totalEmissiveRadiance *= gMask * on * lamp * inside * (0.30 + 0.70 * fract(cellH * 5.1)); totalEmissiveRadiance += board;
+${deep ? `totalEmissiveRadiance += rm * see * ambientLightColor * ${glassy ? '0.10' : style === 'front' || style === 'lobby' ? '0.34' : '0.20'};` : ''}`);
+    // every pane hangs a hair off true, and what it mirrors is the row of buildings across the street, not only sky
+    if (deep) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+vec2 paneI = floor(vMapUv * vec2(${glassy ? '8.0' : '4.0'}, 4.0)); vec2 tilt = (vec2(kh(paneI + vInfo.x * 311.0), kh(paneI.yx + vInfo.x * 173.0)) - 0.5) * ${glassy ? '0.05' : '0.035'} * gMask;
+vec3 wR = vec3(vWn.z, 0.0, -vWn.x), wN = normalize(vWn + wR * tilt.x + vec3(0.0, tilt.y, 0.0)); normal = normalize(mix(normal, (viewMatrix * vec4(wN, 0.0)).xyz, gMask));`)
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+if (gMask > 0.1){ vec3 rf = reflect(normalize(vWp - cameraPosition), wN); float ra = atan(rf.z, rf.x) * 7.0 + dot(vWp.xz, vec2(0.013, 0.017)), rk = floor(ra), rt = rf.y / max(length(rf.xz), 0.05), hb = (14.0 + 62.0 * kh(vec2(rk, 3.0)) - vInfo.y) / 55.0;
+  float hid = 1.0 - smoothstep(hb - 0.015, hb + 0.015, rt); vec2 rw = fract(vec2(ra * 7.0, rt * 16.0)); float win = step(0.25, rw.x) * step(0.35, rw.y);
+  radiance *= mix(1.0, (0.30 + 0.34 * kh(vec2(rk, 9.0))) * (1.0 - 0.35 * win), hid * ${glassy ? '0.9' : '0.75'}); }`);
   };
   m.customProgramCacheKey = () => 'kl-facade-' + style;
   return m;
@@ -209,7 +246,7 @@ const TILE = ['#e8d6cc', '#d8b9a8', '#c9a898', '#b8aca4', '#a89f98', '#f0dfd2', 
 // roof codes from tools/banting_local.py: red, brown, dark grey, blue, green, cream, pink, white, concrete, orange, dark red. small: a low town where shop rows and halls have pitched roofs
 const ROOF = [null, '#d2553f', '#8d6e60', '#77797a', '#6f9cc4', '#5f9079', '#e6d9b4', '#e09a98', '#eceeec', '#b9b6ae', '#d98d63', '#a4776a'].map(c => c && lin(c));
 const cell = (i, j) => i * 1048576 + j;       // two whole numbers as one map key
-export function buildCity(s, groundAt, small = false){
+export function buildCity(s, groundAt, small = false, gone = null){      // gone(ring, area): footprints that a model of their own replaces
   const B = s.buildings, list = parseBuildings(B, s.glass), bufs = {}, roofF = new Buf(), roofT = new Buf(), canopy = new Buf(), at = new Map(); for (const k in STYLE) bufs[k] = new Buf();
   // shop rows belong to dense town blocks. Out among the hills and lawns the same small footprint is a bungalow, a quarters block or an office.
   const C = 90, cov = new Map(); if (!small) for (const b of list){ if (b.roofCode === 12) continue; let a = 0; for (let i = 0; i < b.ring.length - 1; i++) a += b.ring[i][0] * b.ring[i + 1][1] - b.ring[i + 1][0] * b.ring[i][1]; if (Math.abs(a) > 1800) continue; const q = cell(Math.floor(b.ring[0][0] / C), Math.floor(b.ring[0][1] / C)); cov.set(q, (cov.get(q) || 0) + 1); }
@@ -220,11 +257,12 @@ export function buildCity(s, groundAt, small = false){
     const area = Math.abs(a2) / 2, sg = a2 > 0 ? 1 : -1, H = hash2(r[0][0], r[0][1]), block = hash1(Math.floor(r[0][0] / 70) * 7919 + Math.floor(r[0][1] / 70) * 104729);
     if (b.roofCode === 12){                                                    // an open canopy (walkway, petrol station, station platform): a thin roof on posts that you can walk under
       const box = obb(r); if (!box) continue; let g0 = -1e9; for (const [x, z] of r) g0 = Math.max(g0, groundAt(x, z)); const y = g0 + (b.h !== 10 ? b.h : area > 1200 && box.w > 70 ? 12 : area > 400 ? 6 : 3.4), t = area > 400 ? .7 : .3, c = FLAT[H * FLAT.length | 0], pc = lin('#c9ccca'), nP = Math.max(3.5, area > 400 ? 9 : 5), e = area > 400 ? .22 : .09;
-      for (const q of b.roof){ const o = q * 9, P = v => [0, 3, 6].map(k => [B[o + k], v, B[o + k + 2]]); for (const v of [y, y - t]) canopy.tri(...P(v), ...P(v).map(p => [p[0] / 5, p[2] / 5]), c); }
-      for (let i = 0; i < r.length - 1; i++){ const [ax, az] = r[i], [bx, bz] = r[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < .05) continue; const A = [ax, y - t, az], D = [bx, y - t, bz], E = [bx, y, bz], F = [ax, y, az]; canopy.tri(A, D, E, [0, 0], [1, 0], [1, .1], c); canopy.tri(A, E, F, [0, 0], [1, .1], [0, .1], c);
+      const [mx, mz] = b.ring.reduce((a, p) => [a[0] + p[0] / b.ring.length, a[1] + p[1] / b.ring.length], [0, 0]), toll = !small && atPlaza(mx, mz); if (!toll) for (const q of b.roof){ const o = q * 9, P = v => [0, 3, 6].map(k => [B[o + k], v, B[o + k + 2]]); for (const v of [y, y - t]) canopy.tri(...P(v), ...P(v).map(p => [p[0] / 5, p[2] / 5]), c); }
+      for (let i = toll ? r.length : 0; i < r.length - 1; i++){ const [ax, az] = r[i], [bx, bz] = r[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < .05) continue; const A = [ax, y - t, az], D = [bx, y - t, bz], E = [bx, y, bz], F = [ax, y, az]; canopy.tri(A, D, E, [0, 0], [1, 0], [1, .1], c); canopy.tri(A, E, F, [0, 0], [1, .1], [0, .1], c);
         const n = L < 2.4 ? 0 : Math.max(1, Math.round(L / nP)); for (let q = 0; q < n; q++){ const u = (q + .06) / n, x = ax + (bx - ax) * u + (box.cx - ax) * .015, z = az + (bz - az) * u + (box.cz - az) * .015, gy = groundAt(x, z) - .3; for (const [x0, z0, x1, z1] of [[-e, -e, e, -e], [e, -e, e, e], [e, e, -e, e], [-e, e, -e, -e]]){ const a = [x + x0, gy, z + z0], b2 = [x + x1, gy, z + z1], c2 = [x + x1, y - t, z + z1], d2 = [x + x0, y - t, z + z0]; canopy.tri(a, b2, c2, [0, 0], [.1, 0], [.1, 1], pc); canopy.tri(a, c2, d2, [0, 0], [.1, 1], [0, 1], pc); } } }
       for (let q = b.tri0, z = b.roof.length ? b.roof[b.roof.length - 1] : b.tri0 + (r.length - 1) * 2 - 1; q <= z; q++) for (const k of [1, 4, 7]) B[q * 9 + k] = 0; stats.canopies = (stats.canopies || 0) + 1; continue;
     }
+    if (gone?.(r, area)){ for (let q = b.tri0, z = b.roof.length ? b.roof[b.roof.length - 1] : b.tri0 + (r.length - 1) * 2 - 1; q <= z; q++) for (const k of [1, 4, 7]) B[q * 9 + k] = 0; stats.gone = (stats.gone || 0) + 1; continue; }
     let h = b.h; if (h === 10){ stats.guessed++; const fl = small || area < 900 && !town(r[0][0], r[0][1]) ? 2 : area > 1500 ? 3 : 2 + (block > .3) + (block > .8 && H > .4); h = +(fl * 3.4 + .4 + H * .7).toFixed(2); }
     // the scene file is also the collision and minimap data, so write the new height back
     if (h !== b.h){ for (let t = b.tri0, e = b.roof.length ? b.roof[b.roof.length - 1] : b.tri0 + (r.length - 1) * 2 - 1; t <= e; t++) for (const k of [1, 4, 7]) if (B[t * 9 + k] === b.h) B[t * 9 + k] = h; }
@@ -232,18 +270,18 @@ export function buildCity(s, groundAt, small = false){
     const base = Math.min(hi, lo + 3), top = base + h, box = obb(r); if (!box) continue; const rect = area / box.area;
     if (!small && !b.glass && !b.house && area < 900 && h <= 24 && !town(r[0][0], r[0][1])){ if (area < 420) b.house = true; else b.rural = true; }
     const style = b.glass ? (H < .55 ? 'curtain' : H < .85 ? 'ribbon' : 'condo') : h > 24 ? (H < .62 ? 'condo' : 'ribbon') : area < 900 && !b.rural ? 'shop' : 'low', S = STYLE[style];
-    const paint = lin(S.paint[Math.floor(hash1(H * 1e9) * S.paint.length)]), street = h > 5.5 && h < 90 && area > 60 && !b.house && !b.rural, fh = street ? S === STYLE.shop ? 3.5 : 4 : 0;
-    const kin = { ring: r, area, top, base, house: b.house, box, rect, lo, front: fh, gable: null, rim: false }; kept.push(kin); const info = { base, top, h, style, box, rect, area, gable: false }; for (const [x, z] of r) at.set(cell(Math.round(x * 2), Math.round(z * 2)), info);
+    const paint = lin(S.paint[Math.floor(hash1(H * 1e9) * S.paint.length)]), street = h > 5.5 && h < 90 && area > 60 && !b.house && !b.rural, tower = street && h > 24 && !small && (style === 'curtain' || h > 45 || H > .3), fh = tower ? 5.4 : street ? S === STYLE.shop ? 3.5 : 4 : 0;
+    const kin = { ring: r, area, top, base, house: b.house, box, rect, lo, front: tower ? 0 : fh, gable: null, rim: false }; kept.push(kin); const info = { base, top, h, style, box, rect, area, gable: false }; for (const [x, z] of r) at.set(cell(Math.round(x * 2), Math.round(z * 2)), info);
     for (let i = 0; i < r.length - 1; i++){
       const [ax, az] = r[i], [bx, bz] = r[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < .05) continue; const nx = (bz - az) / L * sg, nz = -(bx - ax) / L * sg;
-      if (base - lo > .1){ const [pa, pb] = sg > 0 ? [r[i], r[i + 1]] : [r[i + 1], r[i]]; bufs[style].wall(...pa, ...pb, lo - .6, base, nx, nz, .002, .002, .03, .035, paint, H, base, top); }   // plinth on sloping sites
+      if (base - lo > .1){ const [pa, pb] = sg > 0 ? [r[i], r[i + 1]] : [r[i + 1], r[i]]; bufs[style].wall(...pa, ...pb, lo - .6, base, nx, nz, .002, .002, .03, .035, paint.map(v => v * .42), H, base, top); }   // plinth, darker stone on sloping sites
       // terraces are split into shop-lots about 6 m wide, each with its own paint
       const units = style === 'shop' && L > 9 && !b.house ? Math.round(L / 6.2) : 1, floors = Math.max(1, Math.round((h - fh) / S.floor));
       for (let q = 0; q < units; q++){
         const t0 = q / units, t1 = (q + 1) / units, x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0, x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1, l = L / units;
         const H2 = units > 1 ? hash2(x0 + z1, z0) : H, col = units > 1 ? lin(PAINT[Math.floor(H2 * PAINT.length)]) : paint, bays = l < 1.7 ? 0 : Math.max(1, Math.round(l / S.bay)), u0 = Math.floor(H2 * 8);
         const [pa, pb] = sg > 0 ? [[x0, z0], [x1, z1]] : [[x1, z1], [x0, z0]];                                 // keep a common winding
-        if (fh){ const vb = Math.floor(H2 * 4); bufs.front.wall(...pa, ...pb, base - .02, base + fh, nx, nz, u0 / 4, (u0 + bays) / 4, vb / 4, (vb + 1) / 4, WHITE, H2, base, top); }
+        if (fh){ const vb = Math.floor(H2 * 4); const lb = tower ? l < 1.7 ? 0 : Math.max(1, Math.round(l / STYLE.lobby.bay)) : bays; bufs[tower ? 'lobby' : 'front'].wall(...pa, ...pb, base - .02, base + fh, nx, nz, u0 / 4, (u0 + lb) / 4, vb / 4, (vb + 1) / 4, WHITE, H2, base, top); }
         const yb = base + fh, vb = 0;
         bufs[style].wall(...pa, ...pb, yb, top, nx, nz, u0 / 4, (u0 + bays) / 4, vb / 4, floors / 4, col, H2, base, top);
       }
