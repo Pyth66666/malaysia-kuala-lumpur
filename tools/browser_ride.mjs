@@ -5,7 +5,7 @@ const OUT = path.join(os.tmpdir(), 'kl_shots'), phone = process.argv.includes('p
 const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] }), p = await (await b.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1100, height: 640 }, hasTouch: phone, isMobile: phone })).newPage(), errors = [];
 p.on('console', m => { if (m.type() === 'error' && !/GL Driver|favicon|404/.test(m.text())) errors.push(m.text()); }); p.on('pageerror', e => errors.push('PAGEERROR ' + (e.stack ?? e.message).slice(0, 400)));
 const M = (f, a) => p.evaluate(f, a), shot = n => p.screenshot({ path: path.join(OUT, `ride_${n}${phone ? '_phone' : ''}.png`) }), wait = ms => p.waitForTimeout(ms), press = async i => phone ? p.tap(`#ride button:nth-child(${i + 1})`) : p.keyboard.press('eq'[i]);
-await p.goto('http://localhost:8787/', { waitUntil: 'commit' }); await p.waitForFunction(() => window.__life?.transit, null, { timeout: 120000 });
+await p.goto('http://localhost:8787/?style=classic', { waitUntil: 'commit' }); await p.waitForFunction(() => window.__life?.transit, null, { timeout: 120000 });
 ok('stops and stations', await M(() => __kl.traffic.stops.length > 150 && __kl.rails.stops.length > 60), await M(() => __kl.traffic.stops.length + ' stops, ' + __kl.rails.stops.length + ' platforms, ' + __kl.rails.trains.length + ' trains'));
 if (!process.argv.includes('train')){
 // 15 s of traffic in one go: nobody drives through another, jumps, or drives on the right

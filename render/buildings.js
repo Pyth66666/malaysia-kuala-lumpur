@@ -315,7 +315,7 @@ const TILE = ['#e8d6cc', '#d8b9a8', '#c9a898', '#b8aca4', '#a89f98', '#f0dfd2', 
 // roof codes from tools/banting_local.py: red, brown, dark grey, blue, green, cream, pink, white, concrete, orange, dark red. small: a low town where shop rows and halls have pitched roofs
 const ROOF = [null, '#d2553f', '#8d6e60', '#77797a', '#6f9cc4', '#5f9079', '#e6d9b4', '#e09a98', '#eceeec', '#b9b6ae', '#d98d63', '#a4776a'].map(c => c && lin(c));
 const cell = (i, j) => i * 1048576 + j;       // two whole numbers as one map key
-export function buildCity(s, groundAt, small = false, gone = null, ways = null){      // gone(ring, area): footprints that a model of their own replaces
+export function buildCity(s, groundAt, small = false, gone = null, ways = null, bare = null){      // gone(ring, area): footprints that a model of their own replaces
   const B = s.buildings, list = parseBuildings(B, s.glass), bufs = {}, roofF = new Buf(), roofT = new Buf(), canopy = new Buf(), at = new Map(); for (const k in STYLE) bufs[k] = new Buf();
   // shop rows belong to dense town blocks. Out among the hills and lawns the same small footprint is a bungalow, a quarters block or an office.
   const C = 90, cov = new Map(); if (!small) for (const b of list){ if (b.roofCode === 12) continue; let a = 0; for (let i = 0; i < b.ring.length - 1; i++) a += b.ring[i][0] * b.ring[i + 1][1] - b.ring[i + 1][0] * b.ring[i][1]; if (Math.abs(a) > 1800) continue; const q = cell(Math.floor(b.ring[0][0] / C), Math.floor(b.ring[0][1] / C)); cov.set(q, (cov.get(q) || 0) + 1); }
@@ -342,7 +342,7 @@ export function buildCity(s, groundAt, small = false, gone = null, ways = null){
     if (kb) b.house = true; else if (!small && !b.glass && !b.house && area < 900 && h <= 24 && !town(r[0][0], r[0][1])){ if (area < 420) b.house = true; else b.rural = true; }
     const style = kb ? 'kampung' : b.glass ? (H < .55 ? 'curtain' : H < .85 ? 'ribbon' : 'condo') : h > 24 ? (H < .62 ? 'condo' : 'ribbon') : area < 900 && !b.rural ? 'shop' : 'low', S = STYLE[style];
     const paint = kb ? kb.wall : lin(S.paint[Math.floor(hash1(H * 1e9) * S.paint.length)]), street = h > 5.5 && h < 90 && area > 60 && !b.house && !b.rural, tower = street && h > 24 && !small && (style === 'curtain' || h > 45 || H > .3), fh = tower ? 5.4 : street ? S === STYLE.shop ? 3.5 : 4 : 0;
-    const kin = { ring: r, area, top, base, house: b.house, box, rect, lo, front: tower ? 0 : fh, gable: null, rim: false, kampung: kb }; kept.push(kin); const info = { base, top, h, style, box, rect, area, gable: false }; for (const [x, z] of r) at.set(cell(Math.round(x * 2), Math.round(z * 2)), info);
+    const kin = { ring: r, area, top, base, house: b.house, box, rect, lo, front: tower ? 0 : fh, gable: null, rim: false, kampung: kb }; kept.push(kin); const info = { base, top, h, style, box, rect, area, gable: false }; for (const [x, z] of r) at.set(cell(Math.round(x * 2), Math.round(z * 2)), info); if (bare?.(r)) continue;      // drawn by a model of its own: stays in the map and for feet, without walls or roof
     for (let i = 0; i < r.length - 1; i++){
       const [ax, az] = r[i], [bx, bz] = r[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < .05) continue; const nx = (bz - az) / L * sg, nz = -(bx - ax) / L * sg;
       if (base - lo > .1 && !kb?.raise){ const [pa, pb] = sg > 0 ? [r[i], r[i + 1]] : [r[i + 1], r[i]]; bufs[style].wall(...pa, ...pb, lo - .6, base, nx, nz, .002, .002, .03, .035, paint.map(v => v * .42), H, base, top); }   // plinth, darker stone on sloping sites

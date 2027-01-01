@@ -12,7 +12,7 @@ const ctx = await b.newContext({ viewport: phone ? { width: 375, height: 812 } :
 const p = await ctx.newPage(); const errors = [], logs = [];
 p.on('console', m => { const t = m.text(); if (/^\[(ground|street|buildings|detail)\]/.test(t)) logs.push(t); if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver|CONTEXT_LOST|favicon|404/.test(t)) errors.push(t); });
 p.on('pageerror', e => errors.push('PAGEERROR ' + e.message));
-await p.goto('http://localhost:8787/', { waitUntil: 'commit', timeout: 120000 });
+await p.goto('http://localhost:8787/?style=classic', { waitUntil: 'commit', timeout: 120000 });
 await p.waitForFunction(() => window.__life?.street, null, { timeout: 400000 }); await sleep(2000);
 if (night) await p.evaluate(() => __kl.setNight(true));
 for (let [n, x, z, yaw, street] of SPOTS){

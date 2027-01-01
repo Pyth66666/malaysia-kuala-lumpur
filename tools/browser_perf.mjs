@@ -10,7 +10,7 @@ const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrom
 const ctx = await b.newContext({ viewport: phone ? { width: 375, height: 812 } : { width: 800, height: 500 }, hasTouch: phone, isMobile: phone });
 const p = await ctx.newPage(); const errors = [];
 p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/404|favicon/.test(m.text())) errors.push(m.text()); });
-await p.goto('http://localhost:8787/', { waitUntil: 'commit', timeout: 120000 });
+await p.goto('http://localhost:8787/?style=classic', { waitUntil: 'commit', timeout: 120000 });
 await p.waitForFunction(() => window.__life?.street, null, { timeout: 400000 }); await sleep(2000);
 const SPOTS = { ampang: [-160, 210], bukitbintang: [-78, 1214], chinatown: [-1700, 1500], sentral: [-2800, 2560] };
 const rows = [];

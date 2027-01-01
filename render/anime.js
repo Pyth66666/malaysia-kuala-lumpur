@@ -1,10 +1,10 @@
-// Anime edition (?style=anime): the same city, drawn by hand. Nothing here runs in the classic edition. It changes the picture at its roots: light falls in
+// Anime edition (what Kuala Lumpur opens in; ?style=classic gives the plain picture): the same city, drawn by hand. Nothing here runs in the classic edition. It changes the picture at its roots: light falls in
 // flat bands (every lit material), shade is blue and lavender, near things get a thin line in a darker shade of their own colour (render/look.js), and the sky
 // has painted towers of cloud. The banded light and the ink line follow the author's own game Hollowbell (render/toon.js there).
 import * as THREE from 'three';
-import { LITE } from './util.js';
+
 const ask = new URLSearchParams(location.search);
-export const ANIME = ask.get('style') === 'anime' && !LITE && !ask.has('play');
+export const ANIME = !ask.has('play') && (ask.has('style') ? ask.get('style') === 'anime' : (ask.get('city') ?? 'kl') === 'kl');
 const K = h => new THREE.Color(h), V = (x, y, z) => new THREE.Vector3(x, y, z).normalize(), C = THREE.ShaderChunk;
 
 if (ANIME){

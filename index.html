@@ -215,6 +215,12 @@ const landmarkRigs = [];   // detailed landmark models: {setNight(on), update(t)
 
 // ================= renderer =================
 const renderer = new THREE.WebGLRenderer({antialias: LITE, powerPreference: 'high-performance'});
+// the graphics chip can drop the page (a driver reset, too many heavy tabs). Then the picture would stay dead: open again at the same spot, a little lighter
+const LOST = 'kl3d.lost', resume = (() => { try { const b = JSON.parse(sessionStorage.getItem(LOST)); return b && Date.now() - b.t < 120000 && b.at?.every(Number.isFinite) && !new URLSearchParams(location.search).has('play') ? b : null; } catch { return null; } })();
+renderer.domElement.addEventListener('webglcontextlost', e => {
+  e.preventDefault(); const k = window.__kl, el = document.getElementById('loading'), n = (resume?.n ?? 0) + 1, again = n < 3 && !new URLSearchParams(location.search).has('play'); el.style.display = 'flex'; el.style.opacity = 1; el.querySelector('span').textContent = again ? 'The graphics stopped. Opening again at the same spot…' : 'The graphics stopped. Close other heavy tabs, then reload this page.';
+  if (!again) return; try { const p = k?.camera.position, at = p ? [p.x, p.y, p.z, k.getYaw()] : resume?.at; if (at) sessionStorage.setItem(LOST, JSON.stringify({ t: Date.now(), n, at, fly: k ? k.isFly() : true })); } catch {} setTimeout(() => location.reload(), 1200);
+});
 window.renderer = renderer;  // expose for debugging (renderer.info.render.calls)
 renderer.setSize(innerWidth, innerHeight);
 const IS_TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -238,6 +244,7 @@ sun.position.copy(DAY.dir).multiplyScalar(1250); sun.castShadow = true;
 sun.shadow.mapSize.set(IS_TOUCH ? 1024 : 2048, IS_TOUCH ? 1024 : 2048);
 Object.assign(sun.shadow.camera, {left:-SHADOW_HALF, right:SHADOW_HALF, top:SHADOW_HALF, bottom:-SHADOW_HALF, far:4000});
 sun.shadow.camera.updateProjectionMatrix();
+if (ANIME) sun.shadow.normalBias = Math.min(.45, 1.2 * SHADOW_HALF / sun.shadow.mapSize.x);      // flat bands of light show every stripe of self-shadow
 // snap shadow camera to texel grid to avoid shimmer while following the player
 // (whole texels as the sun sees them: along its own right and up)
 const sunA = new THREE.Vector3(), sunB = new THREE.Vector3(), sunD = new THREE.Vector3(), sunT = new THREE.Vector3();
@@ -423,7 +430,9 @@ try {
 // --- buildings: facades, shopfronts and roofs rebuilt per footprint (render/buildings.js) ---
 await step('Building the city…', .28);
 let names = null, labels = null;      // real name boards and floating landmark labels (small towns)
-const built = buildCity(s, groundAt, CITY.flat, await Promise.all([DATA.rails, DATA.places]).then(([r, p]) => stationHouses(r, p.places)).catch(() => null), roadWays);
+// the anime edition draws these Bukit Bintang buildings itself (render/bintang.js): known by where they stand
+const bareBB = r => { let x = 0, z = 0; for (let i = 0; i < r.length - 1; i++){ x += r[i][0]; z += r[i][1]; } x /= r.length - 1; z /= r.length - 1; return x > -106 && x < -78 && z > 1178 && z < 1244 || [[121.2, 1195.5], [138.4, 1189.8], [216.8, 1131.5], [19.3, 1267.5], [-106.4, 1054.1], [-60.4, 1303.8], [45.7, 1081.4], [175.1, 961.3]].some(([a, b]) => Math.hypot(x - a, z - b) < 1.5); };
+const built = buildCity(s, groundAt, CITY.flat, await Promise.all([DATA.rails, DATA.places]).then(([r, p]) => stationHouses(r, p.places)).catch(() => null), roadWays, ANIME ? bareBB : null);
 console.info('buildings:', JSON.stringify(built.stats));
 city.add(...built.walls, ...built.roofs); winMats.push(...built.walls.map(m => m.material));
 
@@ -830,10 +839,13 @@ function updateAirplane(dt){
 const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.3, 15000);
 const cam = new THREE.Object3D(); traffic.cam = cam; traffic.lens = camera;
 // start standing on Jalan Ampang sidewalk near KLCC, eye height 1.7 m
+if (ANIME && CITY.spots[8]?.name === 'Bukit Bintang') Object.assign(CITY.start, { x: -67.3, z: 1227.2, yaw: -0.869, up: 0.12 });      // the anime edition opens at the Bukit Bintang crossing (render/bintang.js)
+if (ANIME && CITY.id === 'kl') CITY.spots.push({ ...CITY.spots[8], name: 'Pavilion KL', x: 127, z: 1103, tx: 150, tz: 1050, up: .14 });
 cam.position.set(CITY.start.x, 1.7 + ((CITY.start.deck && LANDMARKS.deckAt(CITY.start.x, CITY.start.z)?.y) || groundAt(CITY.start.x, CITY.start.z)), CITY.start.z);
+if (resume) cam.position.set(...resume.at);
 cam.add(camera);
 scene.add(cam);
-let yaw = CITY.start.yaw ?? Math.PI * 0.9, pitch = 0.0;
+let yaw = resume?.at[3] ?? CITY.start.yaw ?? Math.PI * 0.9, pitch = CITY.start.up ?? 0.0;
 function applyLook(){ cam.rotation.set(pitch, yaw, 0, 'YXZ'); }
 applyLook();
 
@@ -1332,7 +1344,7 @@ const bigMap = window.__map = mountBigMap({
 let _drawCallReported = false, _last = 0;
 let _fps = 0, _fpsFrames = 0, _fpsT = performance.now();
 // dev/verification hooks
-const governor = new Governor({ renderer, sun, look, maxRatio: renderer.getPixelRatio() }), gfx = new Graphics({ renderer, look, sun, governor, playing: PLAYING, setFov: v => { zoomFov.base = v; setZoom(v); } });
+const governor = new Governor({ renderer, sun, look, maxRatio: renderer.getPixelRatio() }), gfx = new Graphics({ renderer, look, sun, governor, playing: PLAYING, setFov: v => { zoomFov.base = v; setZoom(v); } }); if (resume) gfx.best = 'low';      // lighter after a crash, unless the visitor chose a level
 s.buildings = s.glass = s.roads = s.roads_c = s.green = s.water = s.paved = s.bare = s.tarmac = null; roads3d = null;      // all built: free the raw data
 // ================= opening and the landmark queue =================
 let opened = false;
@@ -1383,7 +1395,7 @@ window.__kl = {
   setFly, setNight, daylight, onRoad, setEnv: n => { skyName = n; if (!night) scene.environment = dayEnv(); }, winLit: winMats, streetLamps: k => streetLights.forEach(l => { l.headOn.emissiveIntensity = 3 * k; l.poolInst.visible = k > .5; lampPower(k); }), teleportTo, toast, sun, ambient, hemi, skyMat,
   groundAt, grid: GRID, buildingHeightAt, bounds: BOUNDS, cameraObj: cam, three: camera,
   traffic, rails, playing: PLAYING, actor: null, buildings: built.list, solids: LANDMARKS.solids, blips: mapBlips,      // actor: a player with its own way of moving (kaiju/play.js)
-  walker, rivers, solidReady: () => solidJobs, onDeck, spots: teleportSpots, goTo: i => teleportTo(teleportSpots[i]), isFly: () => fly, getYaw: () => yaw, EYE,
+  walker, rivers, resume, solidReady: () => solidJobs, onDeck, spots: teleportSpots, goTo: i => teleportTo(teleportSpots[i]), isFly: () => fly, solidify, walk: () => { if (fly && walker && !window.__kl.actor) setFly(false); }, getYaw: () => yaw, EYE,
   input: { keys, dragging: () => canvasPtrs.size > 0, held: () => touchRise, run: () => !!(keys.ShiftLeft || keys.ShiftRight || gpSprint || touchSprint) },
   meshes: { ground, roadMesh, greenMesh }, wet: waterPos, look,
   buildingInfo: built.infoAt, cityMeshes: [...built.walls, ...built.roofs], foliage, cover, DAY, NIGHT, lamps: streetLights[0]
@@ -1391,7 +1403,7 @@ window.__kl = {
 // ================= streets, people, signs and routes (game/*.js) =================
 const playFile = new URLSearchParams(location.search).get('play') === 'cat' ? './kaiju/play.js' : '', play = playFile && import(playFile);      // ?play=cat: the cat of the kaiju game (kaiju/)
 step('Laying the streets…', .5).then(async () => { if (play) (await play).prepare(window.__kl); return import('./game/city.js'); }).then(async ({ City }) => { await (window.__life = new City(window.__kl)).init(); }).then(async () => { if (play) (await play).start(window.__kl); }).catch(e => { console.error('[city] failed to load', e); openCity(); });
-let animePlayer = null; if (ANIME) import('./game/animeplayer.js').then(async m => { animePlayer = window.__kl.anime = await m.startAnime(window.__kl, camera); }).catch(e => console.error('[anime]', e));      // ?style=anime: a body in place of the bare eye
+let animePlayer = null; if (ANIME) import('./game/animeplayer.js').then(async m => { animePlayer = window.__kl.anime = await m.startAnime(window.__kl, camera); }).catch(e => console.error('[anime]', e));      // the anime edition: a body in place of the bare eye
 function frame(){
   const dt = Math.min(clock.getDelta(), 0.1);
   const t = clock.elapsedTime;

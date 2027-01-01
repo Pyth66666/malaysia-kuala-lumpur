@@ -1,7 +1,7 @@
 # Anime edition: progress
 
-Open `http://localhost:8787/?style=anime` (computers only). The classic edition is the same address without `?style=anime`; each has a button to the other.
-Branch `anime-edition`, not pushed. The full request is kept outside this public repository.
+Kuala Lumpur opens in this edition, on computers and phones: `http://localhost:8787/`. The classic picture is at `?style=classic`; each has a button to the other.
+The full request is kept outside this public repository.
 
 | Part | State |
 |---|---|
@@ -16,7 +16,7 @@ Branch `anime-edition`, not pushed. The full request is kept outside this public
 | Vehicles made for anime | NOT STARTED: banded light and lines only |
 | Glass towers with painted reflections (`paintedGlass` in `render/buildings.js`), leaves in four flat greens (`render/foliage.js`), shops one can look into (`warmShop`) | VERIFIED by pictures around Bukit Bintang |
 | Water and rain made for anime | NOT STARTED: wet-street reflections come from the classic edition |
-| Bukit Bintang (`render/bintang.js`): the spot now arrives at the crossing of Jalan Bukit Bintang and Jalan Sultan Ismail; Lot 10 and three neighbours dressed on their real footprints, six moving screens, tall shop signs, stalls, trees, lights | VERIFIED: afternoon, sunset, sunrise, night, night rain. Not looked at: wind, driving and train views |
+| Bukit Bintang (`render/bintang.js`), the place one starts: the scramble crossing, Lot 10, the two corners with screens, Yayasan Selangor, Menara Genesis, Fahrenheit 88, Starhill, Pavilion with its fountain, built on their real outlines after photographs (`graphics/anime/rujukan-bukit-bintang.md`) | VERIFIED: afternoon, sunset, night. Not looked at: wind, driving and train views |
 | Map, journal, food, interiors, photo mode, music | NOT STARTED |
 
 Cost of a frame in ms (1366 x 768; Petronas, Sultan Abdul Samad, Bukit Bintang): Intel Medium 89, 82, 75; Intel Low 43, 39, 33; RTX 3050 Ultra about 14 to 15.
@@ -25,8 +25,8 @@ Sources: `render/toon.js` and parts of `game/animeplayer.js` come from the autho
 At Bukit Bintang (1366 x 768, default settings): RTX 3050 about 17 ms; Intel 43 to 96 ms, much the same as the classic edition there (48 to 131 ms).
 
 Known issues
-- On the Intel chip the test page crashed once in five runs at Bukit Bintang ("Target crashed"). It did not happen again and the cause is not known. Script memory is near 1.9 GB, about 0.15 GB more than the classic edition.
-- The colours and shapes of the dressed buildings are an artist's version, not copies of the real fronts. All adverts are made up.
+- On the Intel chip the page lost its graphics twice in many runs; the cause is not known. The page now opens again by itself at the same spot, lighter (tested by forcing the loss).
+- The buildings follow photographs, but proportions and colours are judged by eye. All adverts and small shop names are made up.
 - The empty lot and glass block behind Changkat are still plain; they are no longer where one arrives.
 
 Next: cars, buses and the monorail in the anime style, then KLCC.
