@@ -148,7 +148,7 @@ vec3 room(vec2 p, vec3 v, vec3 n, float h){
   return c * (1.0 - 0.62 * q.z) * (0.7 + 0.3 * q.y);
 }`;
 // two-tone paint: most blocks in the city have an accent colour on some bays or a band every few floors
-const TWO = { condo: 1, low: 1, ribbon: 1 }; for (const k in TWO) TWO[k] = `{ float a = fract(vInfo.x * 61.7), b = fract(vInfo.x * 23.3), w = 1.0 - gMask, on = b < 0.35 ? step(mod(cellI.x, 4.0), ${k === 'condo' ? '0.5' : '1.5'}) : b < 0.6 ? step(mod(floor(metres / 3.1), 5.0), 0.5) : b < 0.75 ? step(vInfo.z - 8.0, metres) : 0.0;
+const TWO = { condo: 1, low: 1, ribbon: 1 }; for (const k in TWO) TWO[k] = `{ float a = fract(vSeed * 61.7), b = fract(vSeed * 23.3), w = 1.0 - gMask, on = b < 0.35 ? step(mod(cellI.x, 4.0), ${k === 'condo' ? '0.5' : '1.5'}) : b < 0.6 ? step(mod(floor(metres / 3.1), 5.0), 0.5) : b < 0.75 ? step(vInfo.z - 8.0, metres) : 0.0;
 vec3 tone = a < 0.2 ? vec3(0.62, 0.36, 0.26) : a < 0.4 ? vec3(0.42, 0.47, 0.50) : a < 0.6 ? vec3(0.80, 0.62, 0.40) : a < 0.8 ? vec3(0.50, 0.56, 0.47) : vec3(1.12); diffuseColor.rgb *= mix(vec3(1.0), tone, on * w * 0.85); }`;
 
 export function facadeMaterial(style){
@@ -157,16 +157,17 @@ export function facadeMaterial(style){
   m.name = 'facade_' + style; m.userData.night = style === 'front' || style === 'lobby' ? .85 : glassy ? .5 : .55;
   const lit = { kampung: .5, shop: .32, low: .3, condo: .42, ribbon: .3, curtain: .34, front: .7, lobby: .9 }[style], deep = !LITE, S = STYLE[style], sunk = deep && !glassy ? (style === 'front' || style === 'lobby' ? '0.32' : '0.20') : null;
   m.onBeforeCompile = sh => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aInfo;\nvarying vec3 vInfo, vWp, vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo; vWp = (modelMatrix * vec4(position, 1.0)).xyz; vWn = normal;');
+    // vSeed is flat: a blended value differs by a hair from pixel to pixel, and the hash below then picks another shop for every few pixels (striped shopfronts)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aInfo;\nvarying vec3 vInfo, vWp, vWn; flat varying float vSeed;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo; vSeed = aInfo.x; vWp = (modelMatrix * vec4(position, 1.0)).xyz; vWn = normal;');
     // sixteen shops are drawn; every shop-lot takes one of them by chance, so no street repeats the same row
     if (style === 'front') sh.fragmentShader = sh.fragmentShader.replace('#include <uv_pars_fragment>', '#include <uv_pars_fragment>\nvec2 shopUv; vec2 rawUv(){ return vMapUv; }\n#define vMapUv shopUv\n#define vRoughnessMapUv shopUv\n#define vMetalnessMapUv shopUv\n#define vBumpMapUv shopUv\n#define vEmissiveMapUv shopUv')
-      .replace('void main() {', 'void main() {\n{ vec2 c = floor(rawUv() * 4.0); float h = kh(c + vInfo.x * 211.0); shopUv = (vec2(floor(h * 4.0), floor(fract(h * 37.7) * 4.0)) + rawUv() * 4.0 - c) * 0.25 + c; }')
+      .replace('void main() {', 'void main() {\n{ vec2 c = floor(rawUv() * 4.0); float h = kh(c + vSeed * 211.0); shopUv = (vec2(floor(h * 4.0), floor(fract(h * 37.7) * 4.0)) + rawUv() * 4.0 - c) * 0.25 + c; }')
       .replace('#include <map_fragment>', 'diffuseColor *= textureGrad(map, shopUv, dFdx(rawUv()), dFdy(rawUv()));').replace('#include <bumpmap_pars_fragment>', THREE.ShaderChunk.bumpmap_pars_fragment.replace('dFdx( vBumpMapUv )', 'dFdx( rawUv() )').replace('dFdy( vBumpMapUv )', 'dFdy( rawUv() )'));      // no seam where one shop meets the next
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vInfo, vWp, vWn;${NOISE}${deep ? ROOM(S) : ''}`)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vInfo, vWp, vWn; flat varying float vSeed;${NOISE}${deep ? ROOM(S) : ''}`)
       // each window is its own cell: glass brightness, curtains and lights differ from pane to pane, so the tile never repeats
       .replace('#include <color_fragment>', `#include <color_fragment>
 vec2 cellP = ${style === 'front' ? 'rawUv()' : 'vMapUv'} * ${T.N.toFixed(1)}; vec2 cellI = floor(cellP); float cellFade = 1.0 - smoothstep(0.35, 0.9, max(fwidth(cellP.x), fwidth(cellP.y)));
-float cellH = kh(cellI + vInfo.x * 517.0); float gMask = ${style === 'front' ? 'textureGrad(emissiveMap, shopUv, dFdx(rawUv()), dFdy(rawUv()))' : 'texture2D(emissiveMap, vMapUv)'}.r;
+float cellH = kh(cellI + vSeed * 517.0); float gMask = ${style === 'front' ? 'textureGrad(emissiveMap, shopUv, dFdx(rawUv()), dFdy(rawUv()))' : 'texture2D(emissiveMap, vMapUv)'}.r;
 ${sunk ? `// the glass lies ${sunk} m behind the wall: seen from the side the edge of the opening shows, and the opening throws its shadow on the glass
 float rev = 0.0; { vec3 tw = vec3(vWn.z, 0.0, -vWn.x), v = normalize(vWp - cameraPosition); vec2 per = ${sunk} / vec2(${(S.bay * 4).toFixed(2)}, ${(S.floor * 4).toFixed(2)}); float close = cellFade * (1.0 - smoothstep(90.0, 170.0, length(vViewPosition)));
   vec2 o = vec2(dot(v, tw), v.y) / max(-dot(v, vWn), 0.12) * per; float gd = texture2D(emissiveMap, vMapUv + o).r; rev = gMask * (1.0 - gd) * close;
@@ -177,10 +178,10 @@ float rev = 0.0; { vec3 tw = vec3(vWn.z, 0.0, -vWn.x), v = normalize(vWp - camer
 diffuseColor.rgb *= mix(1.0, mix(0.95, ${glassy ? '0.84 + 0.30 * cellH' : '0.70 + 0.55 * cellH'}, cellFade), gMask);
 ${glassy ? '' : `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.59, 0.52) * (0.55 + 0.45 * cellH), gMask * cellFade * step(0.72, fract(cellH * 7.3)) * step(fract(cellP.y), 0.7));`}
 float metres = vInfo.y, below = vInfo.z - vInfo.y;
-float streak = kn(vec2(cellP.x * 5.0 + vInfo.x * 90.0, metres * 0.22)) * 0.6 + kn(vec2(cellP.x * 1.3, metres * 0.11 + vInfo.x * 31.0)) * 0.4;
+float streak = kn(vec2(cellP.x * 5.0 + vSeed * 90.0, metres * 0.22)) * 0.6 + kn(vec2(cellP.x * 1.3, metres * 0.11 + vSeed * 31.0)) * 0.4;
 float dirt = smoothstep(0.42, 0.95, streak) * ${glassy ? '0.10' : '0.42'} * (0.45 + 0.55 * exp(-below * 0.25)) * (1.0 - gMask * 0.8);
 diffuseColor.rgb *= mix(vec3(1.0), vec3(0.50, 0.46, 0.40), dirt);
-${style === 'kampung' ? 'diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(map, vMapUv).rgb * (0.82 + 0.18 * fract(vInfo.x * 41.0)) * mix(1.0, 0.7, dirt), texture2D(emissiveMap, vMapUv).g * (1.0 - gMask));' : TWO[style] ?? ''}
+${style === 'kampung' ? 'diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(map, vMapUv).rgb * (0.82 + 0.18 * fract(vSeed * 41.0)) * mix(1.0, 0.7, dirt), texture2D(emissiveMap, vMapUv).g * (1.0 - gMask));' : TWO[style] ?? ''}
 diffuseColor.rgb *= 0.62 + 0.38 * smoothstep(-0.2, 3.2, metres);`)
       .replace('#include <emissivemap_fragment>', `
 float on = mix(${lit.toFixed(2)}, step(1.0 - ${lit.toFixed(2)}, fract(cellH * 13.7)), cellFade);
@@ -193,7 +194,7 @@ ${deep ? `totalEmissiveRadiance += rm * see * ambientLightColor * ${glassy ? '0.
     if (sunk) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.9, rev);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - rev;');
     // every pane hangs a hair off true, and what it mirrors is the row of buildings across the street, not only sky
     if (deep) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-vec2 paneI = floor(vMapUv * vec2(${glassy ? '8.0' : '4.0'}, 4.0)); vec2 tilt = (vec2(kh(paneI + vInfo.x * 311.0), kh(paneI.yx + vInfo.x * 173.0)) - 0.5) * ${glassy ? '0.05' : '0.035'} * gMask;
+vec2 paneI = floor(vMapUv * vec2(${glassy ? '8.0' : '4.0'}, 4.0)); vec2 tilt = (vec2(kh(paneI + vSeed * 311.0), kh(paneI.yx + vSeed * 173.0)) - 0.5) * ${glassy ? '0.05' : '0.035'} * gMask;
 vec3 wR = vec3(vWn.z, 0.0, -vWn.x), wN = normalize(vWn + wR * tilt.x + vec3(0.0, tilt.y, 0.0)); normal = normalize(mix(normal, (viewMatrix * vec4(wN, 0.0)).xyz, gMask));`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
 if (gMask > 0.1){ vec3 rf = reflect(normalize(vWp - cameraPosition), wN); float ra = atan(rf.z, rf.x) * 7.0 + dot(vWp.xz, vec2(0.013, 0.017)), rk = floor(ra), rt = rf.y / max(length(rf.xz), 0.05), hb = (14.0 + 62.0 * kh(vec2(rk, 3.0)) - vInfo.y) / 55.0;

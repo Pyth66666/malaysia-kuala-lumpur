@@ -9,7 +9,8 @@
 | Graphics panel: sharpness, view distance, shadows, people and trees, edges, corner shade, sunlit air, glow, wet reflections, brightness, field of view, no lightning flashes, reset, remembered in the browser | VERIFIED: `tools/browser_graphics.mjs panel`, computer and phone size |
 | Frame rate readout, off until asked for | VERIFIED |
 | Governor can be switched off; starts softer on weak chips | VERIFIED |
-| Sharpness is not lowered while landmarks are still loading (`game/city.js`) | VERIFIED: full sharpness at all nine Merdeka views |
+| Sharpness is not lowered while landmarks are still loading (`game/city.js`) | PARTIALLY IMPLEMENTED: full sharpness at all nine Merdeka views in one run, a short dip to .87 that recovered by itself in the next |
+| Striped shopfronts and signs, visible on the RTX (`render/buildings.js`: the per-wall seed is now a flat value) | VERIFIED: Petaling Street picture before and after |
 | Motorcycle check in `tools/browser_drive.mjs` watched too narrow a stretch of road | VERIFIED: 5 of 5 counted in four runs |
 | Governor that scales each effect by itself | PARTIALLY IMPLEMENTED: sharpness, all light effects together, view distance |
 | Panel switches for indirect light, depth of field, texture quality, grade presets | DEFERRED: they come with the phases that build those effects |
