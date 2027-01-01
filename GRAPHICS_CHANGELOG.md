@@ -1,5 +1,19 @@
 # Graphics changelog
 
+## Phase 2, 2027-01-01 (branch grafik-realistik, not published)
+
+| Feature | State |
+|---|---|
+| Fewer draw calls, small far parts left out, simpler far people | VERIFIED, see PERFORMANCE_REPORT.md |
+| Presets Low, Medium, High, Ultra and Auto (`render/settings.js`) | VERIFIED: `tools/browser_graphics.mjs speed` |
+| Graphics panel: sharpness, view distance, shadows, people and trees, edges, corner shade, sunlit air, glow, wet reflections, brightness, field of view, no lightning flashes, reset, remembered in the browser | VERIFIED: `tools/browser_graphics.mjs panel`, computer and phone size |
+| Frame rate readout, off until asked for | VERIFIED |
+| Governor can be switched off; starts softer on weak chips | VERIFIED |
+| Sharpness is not lowered while landmarks are still loading (`game/city.js`) | VERIFIED: full sharpness at all nine Merdeka views |
+| Motorcycle check in `tools/browser_drive.mjs` watched too narrow a stretch of road | VERIFIED: 5 of 5 counted in four runs |
+| Governor that scales each effect by itself | PARTIALLY IMPLEMENTED: sharpness, all light effects together, view distance |
+| Panel switches for indirect light, depth of field, texture quality, grade presets | DEFERRED: they come with the phases that build those effects |
+
 ## Phase 1, 2027-01-01 (branch grafik-realistik, not published)
 
 | Feature | State |

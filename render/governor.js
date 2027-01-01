@@ -16,9 +16,9 @@ export class Governor {
     // shadows move slowly: redraw them every few frames instead of every frame
     this.frame++; if (this.shadows && (this.frame % (LITE ? 5 : this.busy ? 4 : 2) === 0 || Math.hypot(x - this.at[0], z - this.at[1]) > 12)){ this.r.shadowMap.needsUpdate = true; this.at = [x, z]; }
     // frame after frame this slow is no loading hitch: there is no real graphics card, so leave out the light effects at once
-    if (!document.hidden && ms > 160 && ms < 5000){ if (++this.slow === 14 && this.look && !this.look.rest){ this.look.rest = true; this.apply(this.min); this.n = this.sum = 0; } } else this.slow = Math.max(0, this.slow - 3);
+    if (this.auto !== false && !document.hidden && ms > 160 && ms < 5000){ if (++this.slow === 14 && this.look && !this.look.rest){ this.look.rest = true; this.apply(this.min); this.n = this.sum = 0; } } else this.slow = Math.max(0, this.slow - 3);
     if (ms > 250 || document.hidden){ this.n = this.sum = 0; return; }           // tab was in the background, or a one-off load
-    this.sum += ms; if (++this.n < 45) return; const avg = this.sum / this.n; this.n = this.sum = 0; this.busy = avg > 24; if (this.hold > 0){ this.hold--; return; } if (this.loading && avg < 90) return;
+    if (this.auto === false) return; this.sum += ms; if (++this.n < 45) return; const avg = this.sum / this.n; this.n = this.sum = 0; this.busy = avg > 24; if (this.hold > 0){ this.hold--; return; } if (this.loading && avg < 90) return;
     // Did the last step down help? If not, something else sets the pace (a 30 fps cap in a battery saver, a busy processor):
     // take the step back and leave the picture alone for a while.
     if (this.trial){ const t = this.trial; this.trial = null; if (avg > t.avg * .93){ if (t.ratio !== this.ratio) this.apply(t.ratio); this.reach = t.reach; if (this.look) this.look.rest = t.rest; this.skip = !this.skip && this.lit();      // sharpness was not it: try the light effects next

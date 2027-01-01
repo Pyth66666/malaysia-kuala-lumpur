@@ -1,6 +1,6 @@
-# Update, 2027-01-01: graphics overhaul, phase 1 (branch grafik-realistik, not published)
+# Update, 2027-01-01: graphics overhaul, phases 1 and 2 (branch grafik-realistik, not published)
 
-See GRAPHICS_CHANGELOG.md. Next: phase 2 (performance), then the HDR colour pipeline.
+See GRAPHICS_CHANGELOG.md and PERFORMANCE_REPORT.md. Next: the HDR colour pipeline.
 
 # Update, 2027-01-01: street life in every district (on the laptop only, not committed)
 
