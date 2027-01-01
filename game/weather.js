@@ -3,6 +3,7 @@
 // rings where it lands, lightning, and leaves torn loose before a storm. Drops and leaves live in the graphics card: one draw call each.
 import * as THREE from 'three';
 import { LITE } from '../render/util.js';
+import { EXPO } from '../render/tone.js';
 import { DAY, mixSky, skyFor } from '../render/sky.js';
 
 const RAIN_N = { low: 1500, medium: 8000, high: 11000 }, BOX = new THREE.Vector3(34, 22, 34), LEAF = new THREE.Vector3(46, 14, 46);
@@ -17,14 +18,14 @@ export class Weather {
     const seeds = (n, seed) => { const a = new Float32Array(n * 3); let s = seed; for (let i = 0; i < a.length; i++){ s = (s * 16807) % 2147483647; a[i] = s / 2147483647; } return new THREE.InstancedBufferAttribute(a, 3); };
     const field = (n, seed, mat) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('seed', seeds(n, seed)); g.instanceCount = 0; const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.visible = false; m.userData.noDrape = true; m.renderOrder = 5; this.kl.scene.add(m); return m; };
     // ----- rain: thin streaks along their own fall, brighter against the dark, gone close to the eye
-    this.rain = field(N, 71, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uGo: { value: this.go }, uEye: eye, uFall: { value: new THREE.Vector3(0, -9, 0) }, uCol: day, uK: { value: 0 }, uBox: { value: BOX } },
+    this.rain = field(N, 71, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uGo: { value: this.go }, uEye: eye, uFall: { value: new THREE.Vector3(0, -9, 0) }, uExpo: EXPO, uCol: day, uK: { value: 0 }, uBox: { value: BOX } },
       vertexShader: `attribute vec3 seed; uniform vec3 uGo, uEye, uFall, uBox; varying float vA; varying vec2 vQ; ${WRAP}
 void main(){ vec3 p = wrap(seed, uBox, uGo * (0.85 + 0.3 * fract(seed.x * 57.0)), uEye), d = normalize(uFall), to = p - uEye; float far = length(to); vec3 side = normalize(cross(d, to)); float w = 0.0022 + far * 0.0007, len = 0.20 + 0.36 * fract(seed.y * 91.0); p += side * position.x * w - d * position.y * len; vQ = vec2(position.x, position.y); vA = smoothstep(0.8, 2.6, far) * (1.0 - smoothstep(uBox.x * 0.32, uBox.x * 0.5, far)); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
-      fragmentShader: 'uniform vec3 uCol; uniform float uK; varying float vA; varying vec2 vQ; void main(){ float a = (1.0 - vQ.x * vQ.x) * vQ.y * (1.0 - vQ.y) * 4.0; gl_FragColor = vec4(uCol, a * vA * uK * 0.52); }' }));
+      fragmentShader: '#include <kl_out>\nuniform vec3 uCol; uniform float uK; varying float vA; varying vec2 vQ; void main(){ float a = (1.0 - vQ.x * vQ.x) * vQ.y * (1.0 - vQ.y) * 4.0; gl_FragColor = vec4(klOut(uCol * .82), klThin(a * vA * uK * 0.52)); }' }));
     // ----- splashes: a small crown of water, placed on the ground near the eye again and again
-    this.nS = LITE ? 60 : 220; this.spl = field(this.nS, 113, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uCol: day, uK: { value: 0 } },
+    this.nS = LITE ? 60 : 220; this.spl = field(this.nS, 113, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uExpo: EXPO, uCol: day, uK: { value: 0 } },
       vertexShader: 'attribute vec4 spot; varying vec2 vQ; varying float vT; void main(){ vT = spot.w; vQ = position.xy; vec4 q = viewMatrix * vec4(spot.xyz, 1.0); float s = 0.055 + 0.05 * fract(spot.x * 7.3); q.xy += vec2(position.x * s * (0.5 + vT), position.y * s * 1.5); gl_Position = projectionMatrix * q; }',
-      fragmentShader: 'uniform vec3 uCol; uniform float uK; varying vec2 vQ; varying float vT; void main(){ float h = 4.0 * vT * (1.0 - vT) * (0.35 + 0.65 * vQ.x * vQ.x), rim = smoothstep(0.16, 0.0, abs(vQ.y - h)) * step(0.02, vQ.y) + smoothstep(0.10, 0.0, vQ.y) * 0.5; gl_FragColor = vec4(uCol, rim * (1.0 - vT) * (1.0 - vQ.x * vQ.x) * 0.55 * uK); }' }));
+      fragmentShader: '#include <kl_out>\nuniform vec3 uCol; uniform float uK; varying vec2 vQ; varying float vT; void main(){ float h = 4.0 * vT * (1.0 - vT) * (0.35 + 0.65 * vQ.x * vQ.x), rim = smoothstep(0.16, 0.0, abs(vQ.y - h)) * step(0.02, vQ.y) + smoothstep(0.10, 0.0, vQ.y) * 0.5; gl_FragColor = vec4(klOut(uCol * .82), klThin(rim * (1.0 - vT) * (1.0 - vQ.x * vQ.x) * 0.55 * uK)); }' }));
     this.spot = new THREE.InstancedBufferAttribute(new Float32Array(this.nS * 4), 4); this.spot.setUsage(THREE.DynamicDrawUsage); this.spl.geometry.setAttribute('spot', this.spot); for (let i = 0; i < this.nS; i++) this.spot.array[i * 4 + 3] = 9;
     // ----- leaves: flat scraps that tumble along with the gusts
     this.leaf = field(LITE ? 60 : 190, 911, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uGo: { value: this.leafGo }, uEye: eye, uT: { value: 0 }, uCol: { value: new THREE.Color() }, uBox: { value: LEAF } },

@@ -181,7 +181,7 @@ window.onerror = (msg, src, line) => {
 // Ask for everything at once: the list is written by tools/preload.py, the data requests are picked up by loadScene() and getJson()
 window.__early = {};
 if (!new URLSearchParams(location.search).get('city')){
-  for (const m of (/*PRELOAD*/'game/animals game/bigmap game/chunks game/cities game/city game/crowd game/detail game/finder game/graphicspanel game/grime game/ground game/kerbside game/people game/places game/poles game/route game/sites game/skybar game/solid game/street game/streetlife game/tolls game/transit game/walk game/weather kaiju/props landmarks/arch landmarks/bsas landmarks/civic landmarks/facade landmarks/famous landmarks/famous_data landmarks/geom landmarks/icons landmarks/istac landmarks/jamek landmarks/jamek_data landmarks/kit landmarks/kl landmarks/klcc landmarks/klccpark landmarks/klccpark_data landmarks/kltower landmarks/merdeka landmarks/merdeka118 landmarks/merdeka_data landmarks/modern landmarks/mosques landmarks/neighbours landmarks/oldtown landmarks/padang landmarks/padang_data landmarks/parts landmarks/petronas landmarks/petronas_data landmarks/precinct118 landmarks/station landmarks/trx landmarks/x106 render/buildings render/fine render/foliage render/governor render/ground render/kampung render/lamps render/look render/names render/plazas render/rails render/river render/settings render/sky render/station render/streets render/traffic render/util render/vehicles roads/roads3d'/*END*/).split(' ')){ const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = './' + m + '.js'; document.head.append(l); }
+  for (const m of (/*PRELOAD*/'game/animals game/bigmap game/chunks game/cities game/city game/crowd game/detail game/finder game/graphicspanel game/grime game/ground game/kerbside game/people game/places game/poles game/route game/sites game/skybar game/solid game/street game/streetlife game/tolls game/transit game/walk game/weather kaiju/props landmarks/arch landmarks/bsas landmarks/civic landmarks/facade landmarks/famous landmarks/famous_data landmarks/geom landmarks/icons landmarks/istac landmarks/jamek landmarks/jamek_data landmarks/kit landmarks/kl landmarks/klcc landmarks/klccpark landmarks/klccpark_data landmarks/kltower landmarks/merdeka landmarks/merdeka118 landmarks/merdeka_data landmarks/modern landmarks/mosques landmarks/neighbours landmarks/oldtown landmarks/padang landmarks/padang_data landmarks/parts landmarks/petronas landmarks/petronas_data landmarks/precinct118 landmarks/station landmarks/trx landmarks/x106 render/buildings render/fine render/foliage render/governor render/ground render/kampung render/lamps render/look render/names render/plazas render/rails render/river render/settings render/sky render/station render/streets render/tone render/traffic render/util render/vehicles roads/roads3d'/*END*/).split(' ')){ const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = './' + m + '.js'; document.head.append(l); }
   for (const f of ['kl_city.' + (typeof DecompressionStream === 'function' ? 'pk' : 'bin'), 'kl_roads.json', 'kl_places.json', 'kl_rails.json', 'kl_woods.json']){ (__early[f] = fetch('./data/' + f)).catch(() => {}); }
 }
 </script>
@@ -204,6 +204,7 @@ import { Traffic } from './render/traffic.js';
 import { Governor } from './render/governor.js';
 import { Graphics } from './render/settings.js';
 import { fineSteps, fineUpdate } from './render/fine.js';
+import { EXPO } from './render/tone.js';
 import { Look } from './render/look.js';
 import { buildRails, stationHouses } from './render/rails.js';
 import { makeRivers } from './render/river.js';
@@ -681,9 +682,9 @@ const streetLights = [];
   city.add(poleInst, headInst, poolInst);
   // the light of a lamp hanging in the damp air: a soft cone, at the same places as the pools
   if (!LITE){
-    const cone = new THREE.InstancedMesh(new THREE.CylinderGeometry(.35, 5.2, 9, 20, 1, true).translate(2.75, 4.65, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    const cone = new THREE.InstancedMesh(new THREE.CylinderGeometry(.35, 5.2, 9, 20, 1, true).translate(2.75, 4.65, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uExpo: EXPO },
       vertexShader: 'varying vec3 vN, vV; varying float vH, vD; void main(){ mat4 m = modelViewMatrix * instanceMatrix; vec4 p = m * vec4(position, 1.0); vN = normalize(mat3(m) * normal); vV = -p.xyz; vD = length(p.xyz); vH = uv.y; gl_Position = projectionMatrix * p; }',
-      fragmentShader: 'varying vec3 vN, vV; varying float vH, vD; void main(){ float e = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(vec3(1.0, .80, .52) * (e * e * (.015 + .20 * pow(vH, 2.2)) * smoothstep(2.0, 9.0, vD) * (1.0 - smoothstep(180.0, 400.0, vD))), 1.0); }' }), LAMP);
+      fragmentShader: '#include <kl_out>\nvarying vec3 vN, vV; varying float vH, vD; void main(){ float e = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(klOut(vec3(1.0, .80, .52) * (e * e * (.015 + .20 * pow(vH, 2.2)) * smoothstep(2.0, 9.0, vD) * (1.0 - smoothstep(180.0, 400.0, vD)))), 1.0); }' }), LAMP);
     cone.instanceMatrix = poolInst.instanceMatrix; Object.defineProperty(cone, 'count', { get: () => poolInst.count, set(){} }); cone.frustumCulled = false; cone.name = 'Lamp light'; poolInst.add(cone);
   }
   setLamps(lampPts.map(l => [l.x + Math.cos(l.rot) * 2.75, l.z - Math.sin(l.rot) * 2.75, l.y + groundAt(l.x, l.z)]).concat((LANDMARKS.lamps ?? []).map(([x, z]) => [x, z, 4.6 + groundAt(x, z)])), BOUNDS);
@@ -712,7 +713,7 @@ scene.add(city);
 const skyGeo = new THREE.SphereGeometry(9000, 32, 24);
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: {
+  uniforms: { uExpo: EXPO,
     uNight: {value: 0}, uDusk: {value: 0}, uStorm: {value: 0}, uTime: {value: 0}, uWar: {value: 0}, uSick: {value: 0}, uLinear: {value: 0}, uCover: {value: DAY.cover}, uHalo: {value: DAY.halo}, uFlash: {value: 0}, uDrift: {value: new THREE.Vector2()}, cloudA: {value: DAY.cloudA.clone()}, cloudB: {value: DAY.cloudB.clone()}, glowC: {value: DAY.glow.clone()},
     dayTop: {value: DAY.top.clone()},
     dayHorizon: {value: DAY.hor.clone()},

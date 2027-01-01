@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Site, around, right, slab, band, palm, lamp, LITE } from './arch.js';
 import { board } from './kit.js';
+import { EXPO } from '../render/tone.js';
 import { strut } from './geom.js';
 import { panels, skin, shell, scaled, middle, tileMesh, finishSite, flag } from './modern.js';
 import { PETRONAS } from './petronas.js';
@@ -74,7 +75,7 @@ function flagCloth(k, x, z, y, ry){ for (let i = 0; i < 8; i++) k.box(x + Math.c
 function water(list){
   const per = LITE ? 14 : 34, n = list.length * per, P = new Float32Array(n * 3), V = new Float32Array(n * 3), A = new Float32Array(n * 3); let o = 0; list.forEach((j, q) => { for (let i = 0; i < per; i++, o++){ const s = 1 + (Math.random() - .5) * .06; P.set(j.slice(0, 3), o * 3); V.set([j[3] * s + (Math.random() - .5) * j[4] * .05, j[4] * s, j[5] * s + (Math.random() - .5) * j[4] * .05], o * 3); A.set([(i + Math.random()) / per, j[6], q / list.length], o * 3); } });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('vel', new THREE.BufferAttribute(V, 3)); g.setAttribute('a', new THREE.BufferAttribute(A, 3)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(30, 10, 20), 260);
-  const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: 0 }, night: { value: 0 } }, vertexShader: 'attribute vec3 vel, a; uniform float t; varying float q, h; void main(){ float T = 2. * vel.y / 9.8, s = fract(a.x + t / T) * T; vec3 p = position + vel * s; p.y -= 4.9 * s * s; q = s / T; h = a.z; vec4 v = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * v; gl_PointSize = clamp((90. + 160. * a.y) * (.5 + q) / -v.z, 1., 26.); }', fragmentShader: 'uniform float night; varying float q, h; void main(){ float d = length(gl_PointCoord - .5); if (d > .5) discard; vec3 c = mix(vec3(.93, .96, .98), .5 + .5 * cos(6.283 * (h * 2. + vec3(0., .33, .67))), night * .8); gl_FragColor = vec4(c, (.5 - d) * (1.1 - q * .7)); }' }));
+  const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uExpo: EXPO, t: { value: 0 }, night: { value: 0 } }, vertexShader: 'attribute vec3 vel, a; uniform float t; varying float q, h; void main(){ float T = 2. * vel.y / 9.8, s = fract(a.x + t / T) * T; vec3 p = position + vel * s; p.y -= 4.9 * s * s; q = s / T; h = a.z; vec4 v = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * v; gl_PointSize = clamp((90. + 160. * a.y) * (.5 + q) / -v.z, 1., 26.); }', fragmentShader: '#include <kl_out>\nuniform float night; varying float q, h; void main(){ float d = length(gl_PointCoord - .5); if (d > .5) discard; vec3 c = mix(vec3(.93, .96, .98), .5 + .5 * cos(6.283 * (h * 2. + vec3(0., .33, .67))), night * .8); gl_FragColor = vec4(klOut(c * .88), klThin((.5 - d) * (1.1 - q * .7))); }' }));
   m.name = 'Fountains'; m.userData.noDrape = true; m.onBeforeRender = () => { m.material.uniforms.t.value = performance.now() / 1000; }; return m;
 }
 

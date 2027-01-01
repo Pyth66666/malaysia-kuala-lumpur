@@ -1,10 +1,11 @@
 // The Graphics panel behind the gear button, and the small readout of frame rate and counts that is off until it is asked for.
 import { LITE } from '../render/util.js';
+import { GRADES } from '../render/tone.js';
 const PRE = [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']];
 const pct = v => Math.round(v * 100) + '%', ROWS = [
   ['scale', 'Sharpness', { min: .5, max: 1, step: .05, say: pct }], ['view', 'View distance', { min: .5, max: 1.5, step: .05, say: pct }], ['shadow', 'Shadows', [[0, 'Off'], [1024, 'Soft'], [2048, 'Clear'], [3072, 'Fine'], [4096, 'Finest']]],
   ['detail', 'People and trees', [['low', 'Few'], ['medium', 'Normal'], ['high', 'Many']]], ['aa', 'Smooth edges', [[0, 'Off'], [2, '2×'], [4, '4×'], [8, '8×']], 1], ['ao', 'Shade in corners', null, 1], ['air', 'Sunlight in the air', null, 1], ['bloom', 'Glow of lights', null, 1], ['mirror', 'Reflections on wet roads', null, 1],
-  ['exposure', 'Brightness', { min: -1.5, max: 1.5, step: .1, say: v => (v > 0 ? '+' : '') + v.toFixed(1) }], ['fov', 'Field of view', { min: 50, max: 85, step: 1, say: v => v + '°' }], ['calm', 'No lightning flashes', null], ['auto', 'Lower quality when it gets slow', null]];
+  ['grade', 'Colour style', Object.entries(GRADES).map(([k, g]) => [k, g.name]), 1], ['adapt', 'Eyes adapt to light', null, 1], ['exposure', 'Brightness', { min: -1.5, max: 1.5, step: .1, say: v => (v > 0 ? '+' : '') + v.toFixed(1) }], ['fov', 'Field of view', { min: 50, max: 85, step: 1, say: v => v + '°' }], ['calm', 'No lightning flashes', null], ['auto', 'Lower quality when it gets slow', null]];
 
 export function mountGraphics(kl){
   const X = kl.gfx, btn = document.getElementById('btnGfx'); if (!btn || kl.playing) return; const el = (t, p = {}, ...c) => { const e = Object.assign(document.createElement(t), p); e.append(...c); return e; };
@@ -12,7 +13,7 @@ export function mountGraphics(kl){
   const pre = el('div', { className: 'gfxPre' }); pre.setAttribute('role', 'group'); pre.setAttribute('aria-label', 'Preset'); for (const [id, n] of PRE){ const b = el('button', { type: 'button', textContent: n }); b.dataset.id = id; b.onclick = () => X.set({ preset: id }); pre.append(b); }
   const note = el('p', { className: 'gfxNote' }), body = el('div', { className: 'gfxRows' }), ins = {};
   for (const [k, name, how, big] of ROWS){ if (big && LITE) continue; const id = 'gfx_' + k, out = el('output', { htmlFor: id }); let i;
-    if (!how){ i = el('input', { type: 'checkbox', id }); i.onchange = () => X.set({ [k]: i.checked }); } else if (Array.isArray(how)){ i = el('select', { id }, ...how.map(([v, t]) => el('option', { value: v, textContent: t }))); i.onchange = () => X.set({ [k]: k === 'detail' ? i.value : +i.value }); } else { i = el('input', { type: 'range', id, min: how.min, max: how.max, step: how.step }); i.oninput = () => { out.value = how.say(+i.value); if (k === 'exposure' || k === 'fov') i.onchange(); }; i.onchange = () => X.set({ [k]: +(+i.value).toFixed(2) }); }
+    if (!how){ i = el('input', { type: 'checkbox', id }); i.onchange = () => X.set({ [k]: i.checked }); } else if (Array.isArray(how)){ i = el('select', { id }, ...how.map(([v, t]) => el('option', { value: v, textContent: t }))); i.onchange = () => X.set({ [k]: k === 'detail' || k === 'grade' ? i.value : +i.value }); } else { i = el('input', { type: 'range', id, min: how.min, max: how.max, step: how.step }); i.oninput = () => { out.value = how.say(+i.value); if (k === 'exposure' || k === 'fov') i.onchange(); }; i.onchange = () => X.set({ [k]: +(+i.value).toFixed(2) }); }
     ins[k] = [i, how, out]; body.append(el('div', { className: 'gfxRow' }, el('label', { htmlFor: id, textContent: name }), ...(how && !Array.isArray(how) ? [out] : []), i)); }
   for (const i of [...Object.values(ins)].map(r => r[0])) for (const e of ['keydown', 'keyup']) i.addEventListener(e, v => { if (v.key !== 'Escape') v.stopPropagation(); });
   const more = el('details', {}, el('summary', { textContent: 'More settings' }), body), info = el('button', { type: 'button', textContent: 'Show frame rate' }), back = el('button', { type: 'button', textContent: 'Reset' }); back.onclick = () => X.reset(); panel.append(el('h2', { textContent: 'Graphics' }), pre, note, more, el('div', { className: 'gfxEnd' }, info, back)); document.body.append(panel);

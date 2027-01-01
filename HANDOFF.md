@@ -20,6 +20,7 @@ See GRAPHICS_CHANGELOG.md and PERFORMANCE_REPORT.md. Next: the HDR colour pipeli
 
 # Update, 2026-12-27: light effects and things in the streets
 
+- **`render/tone.js`**: with `HDR` (computers, not the kaiju game) everything is drawn as linear light and toned once in `render/look.js`. A ShaderMaterial that writes a screen colour must `#include <kl_out>`, have `uExpo: EXPO` among its uniforms and write `klOut(colour)`; pale see-through things use `klThin(alpha)`. Compile ahead only through `renderer.compile/compileAsync` (Look points them at the HDR target).
 - **`render/look.js`** draws the frame on computers: contact shadows (AO), volumetric sunlight, bloom, then the picture. Phones do not use it (`LITE`), Quality Low switches the extra passes off, and `render/governor.js` drops them by itself (`look.rest`) on a slow computer. Glow is carried in alpha by a patch of `opaque_fragment`, so an opaque material must not write its own alpha.
 - **Normal and roughness maps** now also shape pavements, grass and tarmac (`GRAIN` in `render/ground.js`). ACES and soft shadows were there before.
 - **`kaiju/props.js`** puts stalls, tables, bins, bus shelters and road works round the start of the game. Each is a solid. Beyond about 16 m a plain low shape is drawn, and nothing behind the camera: without that they cost 25 ms a frame. Gegar flattens them (`stomp`) and phase two knocks some over (`mess`). The explorer never loads it.

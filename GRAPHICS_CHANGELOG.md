@@ -1,5 +1,19 @@
 # Graphics changelog
 
+## HDR and colour, 2027-01-01 (branch grafik-realistik, not published)
+
+| Feature | State |
+|---|---|
+| City drawn as light, 16 bits a channel; corners, wet mirrors, mist, sunlit air, beams, bloom, exposure, ACES, colour style and dither once at the end (`render/look.js`, `render/tone.js`) | VERIFIED on computers: `tools/browser_graphics.mjs panel` finds light above white and no broken points |
+| Sky, haze, rain, splashes, fountains and lamp cones turned into light with the exact inverse of the tone curve | VERIFIED by pictures (`graphics/after3`) |
+| Exposure that follows the brightness, between 0.82 and 1.5 times | VERIFIED; can be switched off |
+| Four colour styles: Warm KL, Natural, Film, Vivid | VERIFIED, computers only |
+| Lightning lights the clouds again (the line had ended up inside a comment) | PARTIALLY IMPLEMENTED: in the code, not seen in a picture |
+| Loading: shaders are made once, not twice | VERIFIED: 136 programs, same load time as before |
+| Speed | VERIFIED: Intel Medium about the same, Intel Low 2 to 3 ms slower a frame, RTX about 60 fps on every preset |
+| Phones and the kaiju game | DEFERRED: they keep the earlier way of drawing, to stay fast and unchanged |
+| Order with depth of field and better edge smoothing | DEFERRED: come with their own phases |
+
 ## Phase 2, 2027-01-01 (branch grafik-realistik, not published)
 
 | Feature | State |
@@ -13,7 +27,7 @@
 | Striped shopfronts and signs, visible on the RTX (`render/buildings.js`: the per-wall seed is now a flat value) | VERIFIED: Petaling Street picture before and after |
 | Motorcycle check in `tools/browser_drive.mjs` watched too narrow a stretch of road | VERIFIED: 5 of 5 counted in four runs |
 | Governor that scales each effect by itself | PARTIALLY IMPLEMENTED: sharpness, all light effects together, view distance |
-| Panel switches for indirect light, depth of field, texture quality, grade presets | DEFERRED: they come with the phases that build those effects |
+| Panel switches for indirect light, depth of field, texture quality | DEFERRED: they come with the phases that build those effects |
 
 ## Phase 1, 2027-01-01 (branch grafik-realistik, not published)
 
