@@ -67,7 +67,7 @@ export class Street {
 
     // ---------- zebra crossings: stripes run along the road, side by side across it
     const stripes = []; let nc = 0;
-    if (this.g.streets) for (const c of X2){ nc++; const ux = (c.bx - c.ax) / c.len, uz = (c.bz - c.az) / c.len, a = Math.atan2(-uz, ux); for (let s = 1.75; s < c.len - 1.7; s += 1.05){ const x = c.ax + ux * s, z = c.az + uz * s; if (this.g.streets.on(x, z, 'green') || this.g.streets.on(x, z)) continue; stripes.push([x, z, gnd(x, z) + this.g.streets.up(x, z) + .135, a]); } }
+    if (this.g.streets) for (const c of X2){ nc++; if (c.own) continue; const ux = (c.bx - c.ax) / c.len, uz = (c.bz - c.az) / c.len, a = Math.atan2(-uz, ux); for (let s = 1.75; s < c.len - 1.7; s += 1.05){ const x = c.ax + ux * s, z = c.az + uz * s; if (this.g.streets.on(x, z, 'green') || this.g.streets.on(x, z)) continue; stripes.push([x, z, gnd(x, z) + this.g.streets.up(x, z) + .135, a]); } }
     else for (const p of cross){
       if (p.tags.crossing === 'unmarked' || p.tags.crossing === 'no') continue; const r = this.roadAt(p.x, p.z); if (!r || r.w > 22) continue;
       nc++; const wx = -r.dz, wz = r.dx, n = Math.max(3, Math.floor(r.w / 0.9));

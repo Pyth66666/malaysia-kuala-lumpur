@@ -1,6 +1,7 @@
 // The Graphics panel behind the gear button, and the small readout of frame rate and counts that is off until it is asked for.
 import { LITE } from '../render/util.js';
-import { GRADES } from '../render/tone.js';
+import { GRADES, HDR } from '../render/tone.js';
+import { ANIME } from '../render/anime.js';
 const PRE = [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']];
 const pct = v => Math.round(v * 100) + '%', ROWS = [
   ['scale', 'Sharpness', { min: .5, max: 1, step: .05, say: pct }], ['view', 'View distance', { min: .5, max: 1.5, step: .05, say: pct }], ['shadow', 'Shadows', [[0, 'Off'], [1024, 'Soft'], [2048, 'Clear'], [3072, 'Fine'], [4096, 'Finest']]],
@@ -17,6 +18,7 @@ export function mountGraphics(kl){
     ins[k] = [i, how, out]; body.append(el('div', { className: 'gfxRow' }, el('label', { htmlFor: id, textContent: name }), ...(how && !Array.isArray(how) ? [out] : []), i)); }
   for (const i of [...Object.values(ins)].map(r => r[0])) for (const e of ['keydown', 'keyup']) i.addEventListener(e, v => { if (v.key !== 'Escape') v.stopPropagation(); });
   const more = el('details', {}, el('summary', { textContent: 'More settings' }), body), info = el('button', { type: 'button', textContent: 'Show frame rate' }), back = el('button', { type: 'button', textContent: 'Reset' }); back.onclick = () => X.reset(); panel.append(el('h2', { textContent: 'Graphics' }), pre, note, more, el('div', { className: 'gfxEnd' }, info, back)); document.body.append(panel);
+  if (!ANIME && !new URLSearchParams(location.search).has('play')){ const u = new URL(location); u.searchParams.set('style', 'anime'); const go = el('a', { id: 'gfxAnime', href: u.href, textContent: 'Try the anime edition' }); go.style.cssText = 'display:block;margin-top:10px;color:#ffd166;font-weight:600'; panel.append(go); }
   const paint = () => { const n = X.now, w = X.want; for (const b of pre.children) b.setAttribute('aria-pressed', b.dataset.id === w.preset); note.textContent = (w.preset === 'auto' ? `Auto picked ${PRE.find(p => p[0] === X.best)[1]} for ${X.chip.name || 'this device'}.` : '') + (X.custom ? ' With your own changes.' : ''); note.hidden = !note.textContent; for (const [k, [i, how, out]] of Object.entries(ins)){ if (!how) i.checked = n[k]; else { i.value = n[k]; if (!Array.isArray(how)) out.value = how.say(n[k]); } } };
   const show = on => { panel.style.display = on ? 'block' : 'none'; btn.setAttribute('aria-expanded', on); if (on){ paint(); for (const [n, b] of [['teleport', 'btnTP'], ['cityPick', 'btnCity'], ['rideList', 'btnRide'], ['skyPick', 'btnDay']]){ const e = document.getElementById(n); if (e) e.style.display = 'none'; document.getElementById(b)?.setAttribute('aria-expanded', 'false'); } } };
   btn.onclick = () => { btn.blur(); show(panel.style.display === 'none'); }; X.onchange = paint; addEventListener('keydown', e => { if (e.key === 'Escape') show(false); }); kl.renderer.domElement.addEventListener('pointerdown', () => show(false)); for (const id of ['btnDay', 'btnTP', 'btnCity', 'btnMap', 'btnHelp']) document.getElementById(id)?.addEventListener('click', () => show(false));

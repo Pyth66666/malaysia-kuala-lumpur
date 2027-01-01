@@ -1,6 +1,7 @@
 // Sky dome (tropical haze + drifting cumulus), the reflections it casts, and the light levels for day and night.
 import * as THREE from 'three';
 import { canvas, rng, NOISE } from './util.js';
+import { ANIME, ANIME_SKIES, ANIME_CLOUDS } from './anime.js';
 
 // The skies of Kuala Lumpur. Each is one full set of light: where the sun stands and its colour (sun*), the light of the sky from above and
 // the glow of the ground from below (hemi*), haze (fog*, mist = low fog lying on the ground), the dome (top, hor, cloudA shade and cloudB lit side
@@ -19,6 +20,7 @@ export const SKIES = {
   // the quarter of an hour before the storm: dark clouds race over, the sun still comes in under them, trees bend
   wind: { dir: V(-.80, .36, .48), sunC: K(0xffd9a4), sunI: 3.4, ambC: K(0xa8b8d4), ambI: .14, hemiC: K(0xc4c6c8), hemiG: K(0x9a8468), hemiI: .86, bg: K(0xc0c4c4), fogC: K(0xb4bbbf), fogNear: 260, fogFar: 5000, expo: .88, top: K(0x3b5878), hor: K(0xd6d4c8), cloudA: K(0x545d6d), cloudB: K(0xf0e6d2), cover: .37, over: .12, glow: K(0xffe0a8), halo: .13, mist: .05, air: .7, rays: .6, wind: 1, drift: 7, wet: 0, win: 0, cars: 0, street: 0 },
 };
+if (ANIME) for (const k in ANIME_SKIES) Object.assign(SKIES[k], ANIME_SKIES[k]);
 // k of the way from sky a to sky b, written into out. `only`: just these values.
 export function mixSky(a, b, k, out, only){ for (const n of only ?? Object.keys(a)){ const p = a[n], q = b[n]; if (typeof p === 'number') out[n] = p + (q - p) * k; else if (p.isColor) out[n].copy(p).lerp(q, k); else { out[n].copy(p).lerp(q, k); if (out[n].lengthSq() < .02) out[n].y += .3; out[n].y = Math.max(out[n].y, .1); out[n].normalize(); } } return out; }
 export const copySky = a => Object.fromEntries(Object.entries(a).map(([n, v]) => [n, typeof v === 'number' ? v : v.clone()]));
@@ -41,6 +43,7 @@ export const SKY_FRAGMENT = `
     float fbm(vec2 p){ return kn(p) * 0.44 + kn(p * 2.03 + 7.1) * 0.25 + kn(p * 4.1 + 3.7) * 0.15 + kn(p * 8.3 + 1.9) * 0.09 + kn(p * 17.0) * 0.07; }
     #endif
     vec3 disp(vec3 c){ return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2)); }       // uniforms are linear; this shader writes display colour
+    ${ANIME ? ANIME_CLOUDS : ''}
     void main(){
       vec3 dir = normalize(vDir); float h = clamp(dir.y, 0.0, 1.0);
       vec3 dayCol = mix(disp(dayHorizon), disp(dayTop), pow(h, 0.48));
@@ -49,7 +52,7 @@ export const SKY_FRAGMENT = `
       duskCol = mix(duskCol, mix(vec3(1.0, 0.63, 0.27), vec3(0.55, 0.23, 0.15), pow(h, 0.6)), uWar);      // uWar: burning orange (kaiju/war.js)
       dayCol = mix(dayCol, duskCol, uDusk);
       float sunAmt = max(dot(dir, sunDir), 0.0);
-      if (h > 0.015){                                                           // cumulus, sampled on a flat layer so they shrink toward the horizon
+      ${ANIME ? 'if (h > 0.0){ vec3 hz = disp(dayHorizon); vec4 cl = clouds(dir, h, hz); cl.rgb += vec3(.5, .55, .65) * uFlash * cl.a; dayCol = mix(dayCol, cl.rgb, cl.a); nightCol = mix(nightCol, mix(vec3(.15, .15, .30), vec3(.30, .28, .46), smoothstep(.4, 1., dot(cl.rgb, vec3(.33)))), cl.a * .7); } if (false){' : 'if (h > 0.015){'}                                                           // cumulus, sampled on a flat layer so they shrink toward the horizon
         vec2 cp = dir.xz / (h + 0.16) * 1.9 + uDrift;
         float n = fbm(cp), cover = uCover, c = smoothstep(cover, cover + 0.15, n) * smoothstep(0.015, 0.14, h);
         #ifdef LITE

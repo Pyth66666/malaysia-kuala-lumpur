@@ -2,8 +2,13 @@
 // the lines of the kerbs, and the net people walk on. This file reads it and answers questions about it; game/ground.js draws it.
 import * as THREE from 'three';
 import { brickMaterial, kerbMaterial, lawnMaterial } from './ground.js';
+import { ANIME } from './anime.js';
 import { conform, faceUp, flatNormals, Grow, LITE } from './util.js';
 
+// The scramble crossing of Bukit Bintang as it is painted in the street: one straight crossing over each arm, a short one over the lane that turns left, and two
+// that cross each other in the middle. Metres; the anime edition uses these in place of the map's own lines there (render/bintang.js paints them yellow).
+export const SCRAMBLE = [[-65.5, 1213.6, -46.6, 1208.9], [-31.2, 1222.6, -38.5, 1212.2], [-55.2, 1244, -37.4, 1239.3], [-70.5, 1233.2, -63.8, 1243.5], [-61, 1246.6, -61.5, 1251.8]].map(([ax, az, bx, bz]) => ({ ax, az, bx, bz, k: 1, sx: 0, sz: 0, own: true, len: Math.hypot(bx - ax, bz - az) })),
+  CROSSWAYS = [[-60.6, 1225.8, -40.4, 1229.4], [-45, 1216.8, -56.6, 1240.6]];
 export const TOP = .27, ROAD = .1;      // metres above the ground: pavement, asphalt
 export async function loadStreets(city){
   if (typeof DecompressionStream !== 'function') return null; const res = await fetch(`./data/${city}_streets.pk`); if (!res.ok) return null;
@@ -15,6 +20,7 @@ export async function loadStreets(city){
 class Streets {
   constructor(d){ this.d = d; const n = d.walkV.length / 2; this.wx = new Float32Array(n); this.wz = new Float32Array(n); for (let i = 0; i < n; i++){ this.wx[i] = d.walkV[i * 2] / 10; this.wz[i] = d.walkV[i * 2 + 1] / 10; }
     this.cross = []; for (let i = 0; i < d.cross.length; i += 7){ const [ax, az, bx, bz, k, sx, sz] = Array.from(d.cross.subarray(i, i + 7), (v, j) => j === 4 ? v : v / 10); this.cross.push({ ax, az, bx, bz, k, sx, sz, len: Math.hypot(bx - ax, bz - az) }); }
+    if (ANIME){ const n = this.cross.length; this.cross = this.cross.filter(c => !(c.k && Math.hypot((c.ax + c.bx) / 2 + 48, (c.az + c.bz) / 2 - 1221) < 18)); if (this.cross.length < n) this.cross.push(...SCRAMBLE); }
     // links of the walking net, per point
     const E = d.walkE, m = E.length / 2, deg = new Uint32Array(n + 1); for (let i = 0; i < E.length; i++) deg[E[i] + 1]++; for (let i = 0; i < n; i++) deg[i + 1] += deg[i]; const at = deg.slice(); this.first = deg; this.to = new Uint32Array(m * 2); this.via = new Uint16Array(m * 2);
     for (let i = 0; i < m; i++){ const a = E[i * 2], b = E[i * 2 + 1], c = d.walkC[i]; this.to[at[a]] = b; this.via[at[a]++] = c; this.to[at[b]] = a; this.via[at[b]++] = c; }

@@ -12,6 +12,7 @@ import { kampungPlan, kampungParts } from './kampung.js';
 import * as THREE from 'three';
 import { canvas, canvasTex, Grow, hash1, hash2, lin, LITE, rng, scan, NOISE } from './util.js';
 import { CITY } from '../game/cities.js';
+import { ANIME } from './anime.js';
 
 const PAINT = ['#efe6d0', '#f2efe6', '#e6ddc6', '#dcdad2', '#f0ead8', '#d9a95a', '#e4c2b2', '#b9cbd0', '#c5d2bd', '#c4835f', '#e6cc82', '#efe9dc', '#cfc8b8'];
 const STYLE = {
@@ -29,6 +30,25 @@ const STYLE = {
 const SIGN = CITY.flat ? ['KEDAI RUNCIT', 'HARDWARE 五金', 'RESTORAN', 'PAKAIAN', 'KEDAI KASUT', 'ALAT TULIS', 'KOPITIAM 茶室', 'DOBI', 'KEDAI EMAS 金行', 'KEDAI BUKU', 'PERABOT 家具', 'SALUN', 'ALAT GANTI', 'NASI KANDAR', 'TELEFON', 'KEDAI KEK']      // in a small town where people look for real places: only what is sold, no made-up shop names
   : ['KEDAI JAYA', 'MEI HOE 美和', 'RESTORAN SERI', 'KLINIK AMAN', 'KIM SENG 金成', 'FARMASI KITA', 'KOPITIAM 茶室', 'DOBI MAWAR', 'EMAS WAH LEE', 'KEDAI BUKU', 'SIN FATT 新发', 'SALUN AYU', 'HARDWARE HUAT', 'NASI KANDAR', 'OPTIK CAHAYA', 'TAI HING 大兴'];   // invented names
 // ---- facade textures: 4 bays x 4 floors, albedo + (roughness, metalness) + bump + a glass mask ---------------------------
+// anime edition: a shop one can look into, warm light, shelves and hanging goods, drawn with flat colours
+function warmShop(g, m, x, y, w, h, R, glass){
+  glass(x, y, w, h, '#ffdf9e', '#f0a868'); const C = ['#e2574a', '#2f8fc4', '#f6c53c', '#4fae6a', '#fdf3e0', '#c45a98', '#f28b3c'], put = (a, b, c, d, q) => { g.fillStyle = q; g.fillRect(a, b, c, d); m.fillStyle = 'rgb(150,0,0)'; m.fillRect(a, b, c, d); };
+  for (let s = 0; s < 3; s++){ const Y = y + 24 + s * 16; put(x + 4, Y, w - 8, 2, '#a8643c'); for (let q = x + 6; q < x + w - 12;){ const v = 5 + R() * 7, e = 6 + R() * 7; put(q, Y - e, v, e, C[R() * C.length | 0]); q += v + 1 + (R() < .2 ? 7 : 0); } }
+  if (R() < .6) for (let q = 0; q < 5; q++){ const X = x + 8 + q * (w - 18) / 5, e = 10 + R() * 8; put(X, y + 2, 11, e, C[R() * C.length | 0]); }
+  put(x + 10, y + h - 20, w * .55, 20, C[R() * C.length | 0]); put(x + 8, y + h - 23, w * .55 + 4, 4, '#fff6e0'); g.fillStyle = '#5a3b4a'; g.fillRect(x + w * .66, y, 3, h); g.fillRect(x + w - 3, y, 3, h); g.fillRect(x, y, 3, h); g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.moveTo(x + 4, y + h * .7); g.lineTo(x + w * .4, y); g.lineTo(x + w * .52, y); g.lineTo(x + 4, y + h * .95); g.fill();
+}
+// anime edition: glass is a clean fall of sky colour with a few slanted lights that slide as one walks past
+const paintedGlass = s => s.replace('#include <opaque_fragment>', `{ float lum = dot(ambientLightColor, vec3(0.3, 0.6, 0.1)) * 0.5, side = dot(vWp, vec3(vWn.z, 0.0, -vWn.x)), up = clamp(vInfo.y / max(vInfo.z, 20.0), 0.0, 1.0); vec3 eye = normalize(vWp - cameraPosition); float slide = dot(eye, vec3(vWn.z, 0.0, -vWn.x)) * 40.0;
+#if NUM_HEMI_LIGHTS > 0
+lum += dot(hemisphereLights[0].skyColor, vec3(0.3, 0.6, 0.1)) * 0.32;
+#endif
+vec3 deep = vec3(0.045, 0.20, 0.52) * (0.6 + 0.8 * vColor), pale = vec3(0.50, 0.84, 0.98); vec3 pg = mix(pale, deep, smoothstep(0.0, 0.85, up)); float a = fract((side * 0.8 + vWp.y * 0.55 + slide) / 46.0), st = smoothstep(0.0, 0.012, a) * (1.0 - smoothstep(0.17, 0.182, a)) + smoothstep(0.23, 0.242, a) * (1.0 - smoothstep(0.28, 0.292, a)); pg = mix(pg, vec3(0.86, 0.96, 1.0), st * 0.34); pg *= 0.93 + 0.14 * cellH;
+float facing = 0.0;
+#if NUM_DIR_LIGHTS > 0
+facing = klCel(max(dot((vec4(directionalLights[0].direction, 0.0) * viewMatrix).xyz, vWn), 0.0)) * dot(directionalLights[0].color, vec3(0.3, 0.6, 0.1)) * 0.16;
+#endif
+outgoingLight = mix(outgoingLight, pg * (lum + facing) + totalEmissiveRadiance, gMask * 0.86); }
+#include <opaque_fragment>`);
 function facade(style){
   const N = 4, S = 128, W = N * S, K = style === 'front' && !LITE ? 2 : 1, c = canvas(W * K), o = canvas(W), b = canvas(W), e = canvas(W), g = c.getContext('2d'), r = o.getContext('2d'), h = b.getContext('2d'), m = e.getContext('2d'), R = rng(style.length * 977 + style.charCodeAt(0));
   g.scale(K, K);
@@ -117,13 +137,14 @@ function facade(style){
     }
   } else {                                                                  // street-level shopfronts; one row, four kinds
     all('#d8d2c5', WALL, '#a0a0a0');
-    const boards = ['#7c2320', '#1f4d6b', '#d7a02a', '#2f5b3a', '#e9e4d8', '#83302b', '#33393f', '#c8571f'];
+    const boards = ANIME ? ['#d8413a', '#2a78c4', '#d7a02a', '#2f9a5c', '#e9e4d8', '#c23a6a', '#3d4a8c', '#ee7a2c'] : ['#7c2320', '#1f4d6b', '#d7a02a', '#2f5b3a', '#e9e4d8', '#83302b', '#33393f', '#c8571f'];
     for (let f = 0; f < N; f++) for (let k = 0; k < N; k++){
       const x = k * S, y = f * S, t = (k * 3 + f * 5) % 7; shade(x, y, S, S, .06);
       box(x + 4, y + 8, S - 8, 26, boards[(k * 5 + f * 3) % 8], 'rgb(0,120,20)', '#e8e8e8'); { const pale = '#e9e4d8 #d7a02a'.includes(boards[(k * 5 + f * 3) % 8]); g.fillStyle = pale ? '#7a1712' : '#fff3d6'; g.font = `bold ${S * .125 | 0}px 'Segoe UI', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(SIGN[f * N + k], x + S / 2, y + 21.5, S - 18); }
       shade(x + 4, y + 34, S - 8, 8, .5);
-      { const f = g.createLinearGradient(0, y + 8, 0, y + 34); f.addColorStop(0, `rgba(235,228,212,${.04 + R() * .3})`); f.addColorStop(1, 'rgba(235,228,212,0)'); g.fillStyle = f; g.fillRect(x + 4, y + 8, S - 8, 26); for (let q = 0; q < 5; q++){ g.fillStyle = `rgba(48,38,28,${.06 + R() * .14})`; g.fillRect(x + 6 + R() * (S - 14), y + 9, 1 + R() * 2.4, 8 + R() * 17); } }      // sun and rain on the board
-      if (t < 2){ box(x + 8, y + 42, S - 16, S - 46, t ? '#8f9698' : '#a49a86', 'rgb(0,110,150)', '#707070'); for (let l = 46; l < S - 6; l += 5) shade(x + 8, y + l, S - 16, 2, .3); }       // roller shutter
+      if (!ANIME){ const f = g.createLinearGradient(0, y + 8, 0, y + 34); f.addColorStop(0, `rgba(235,228,212,${.04 + R() * .3})`); f.addColorStop(1, 'rgba(235,228,212,0)'); g.fillStyle = f; g.fillRect(x + 4, y + 8, S - 8, 26); for (let q = 0; q < 5; q++){ g.fillStyle = `rgba(48,38,28,${.06 + R() * .14})`; g.fillRect(x + 6 + R() * (S - 14), y + 9, 1 + R() * 2.4, 8 + R() * 17); } }      // sun and rain on the board
+      if (ANIME && t) warmShop(g, m, x + 8, y + 42, S - 16, S - 48, R, glass);
+      else if (t < 2){ box(x + 8, y + 42, S - 16, S - 46, t ? '#8f9698' : '#a49a86', 'rgb(0,110,150)', '#707070'); for (let l = 46; l < S - 6; l += 5) shade(x + 8, y + l, S - 16, 2, .3); }       // roller shutter
       else { glass(x + 8, y + 42, S - 16, S - 48, '#4e4a40', '#1d1a16'); for (let q = 0; q < 14; q++){ g.fillStyle = `hsla(${20 + R() * 40},${12 + R() * 22}%,${40 + R() * 34}%,.34)`; g.fillRect(x + 12 + R() * (S - 34), y + 60 + R() * 48, 5 + R() * 12, 5 + R() * 10); }
         if (t === 2 || t === 5){ const d = t === 2 ? 34 : 15; box(x + 8, y + 42, S - 16, d, '#98968c', 'rgb(0,110,150)', '#8a8a8a'); m.fillStyle = '#000'; m.fillRect(x + 8, y + 42, S - 16, d); for (let l = 45; l < 40 + d; l += 5) shade(x + 8, y + l, S - 16, 2, .3); shade(x + 8, y + 42 + d, S - 16, 5, .6); }      // shutter pulled part of the way down
         if (t > 3) for (let q = 12; q < S - 20;){ const w = 7 + R() * 11, v = 8 + R() * 22; g.fillStyle = `hsl(${R() * 360},${30 + R() * 40}%,${30 + R() * 34}%)`; g.fillRect(x + q, y + S - 7 - v, w, v); m.fillStyle = '#000'; m.fillRect(x + q, y + S - 7 - v, w, v); r.fillStyle = 'rgb(0,190,10)'; r.fillRect(x + q, y + S - 7 - v, w, v); h.fillStyle = '#c8c8c8'; h.fillRect(x + q, y + S - 7 - v, w, v); shade(x + q, y + S - 7 - v, 1.5, v, .35); for (let l = 6; l < v - 2; l += 6) shade(x + q, y + S - 7 - l, w, 1, .28); q += w + (R() < .3 ? 9 : 1); }      // goods stacked inside the door
@@ -133,7 +154,7 @@ function facade(style){
     }
   }
   // fine paint and dirt variation
-  for (let i = 0; i < 5000; i++){ g.fillStyle = R() < .5 ? 'rgba(60,50,38,.05)' : 'rgba(255,255,255,.05)'; g.fillRect(R() * W, R() * W, 1 + R() * 3, 1 + R() * 7); }
+  if (!ANIME) for (let i = 0; i < 5000; i++){ g.fillStyle = R() < .5 ? 'rgba(60,50,38,.05)' : 'rgba(255,255,255,.05)'; g.fillRect(R() * W, R() * W, 1 + R() * 3, 1 + R() * 7); }
   return { map: canvasTex(c), orm: canvasTex(o, false), bump: canvasTex(b, false), mask: canvasTex(e, false), N };
 }
 
@@ -179,7 +200,7 @@ diffuseColor.rgb *= mix(1.0, mix(0.95, ${glassy ? '0.84 + 0.30 * cellH' : '0.70 
 ${glassy ? '' : `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.59, 0.52) * (0.55 + 0.45 * cellH), gMask * cellFade * step(0.72, fract(cellH * 7.3)) * step(fract(cellP.y), 0.7));`}
 float metres = vInfo.y, below = vInfo.z - vInfo.y;
 float streak = kn(vec2(cellP.x * 5.0 + vSeed * 90.0, metres * 0.22)) * 0.6 + kn(vec2(cellP.x * 1.3, metres * 0.11 + vSeed * 31.0)) * 0.4;
-float dirt = smoothstep(0.42, 0.95, streak) * ${glassy ? '0.10' : '0.42'} * (0.45 + 0.55 * exp(-below * 0.25)) * (1.0 - gMask * 0.8);
+float dirt = smoothstep(0.42, 0.95, streak) * ${ANIME ? '0.08' : glassy ? '0.10' : '0.42'} * (0.45 + 0.55 * exp(-below * 0.25)) * (1.0 - gMask * 0.8);
 diffuseColor.rgb *= mix(vec3(1.0), vec3(0.50, 0.46, 0.40), dirt);
 ${style === 'kampung' ? 'diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(map, vMapUv).rgb * (0.82 + 0.18 * fract(vSeed * 41.0)) * mix(1.0, 0.7, dirt), texture2D(emissiveMap, vMapUv).g * (1.0 - gMask));' : TWO[style] ?? ''}
 diffuseColor.rgb *= 0.62 + 0.38 * smoothstep(-0.2, 3.2, metres);`)
@@ -191,6 +212,7 @@ ${deep ? `vec3 rm = vec3(0.0); float see = 0.0; if (gMask * cellFade > 0.01){ se
 vec3 board = ${style === 'front' ? 'totalEmissiveRadiance * diffuseColor.rgb * step(0.73, pane.y) * step(pane.y, 0.94) * step(0.06, pane.x) * step(pane.x, 0.94) * step(0.28, fract(cellH * 17.3)) * 1.35' : 'vec3(0.0)'};      // shop signs with their lights on
 totalEmissiveRadiance *= gMask * on * lamp * inside * (0.30 + 0.70 * fract(cellH * 5.1)); totalEmissiveRadiance += board;
 ${deep ? `totalEmissiveRadiance += rm * see * ambientLightColor * ${glassy ? '0.10' : style === 'front' || style === 'lobby' ? '0.34' : '0.20'};` : ''}`);
+    if (ANIME && glassy) sh.fragmentShader = paintedGlass(sh.fragmentShader);
     if (sunk) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.9, rev);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - rev;');
     // every pane hangs a hair off true, and what it mirrors is the row of buildings across the street, not only sky
     if (deep) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -293,7 +315,7 @@ const TILE = ['#e8d6cc', '#d8b9a8', '#c9a898', '#b8aca4', '#a89f98', '#f0dfd2', 
 // roof codes from tools/banting_local.py: red, brown, dark grey, blue, green, cream, pink, white, concrete, orange, dark red. small: a low town where shop rows and halls have pitched roofs
 const ROOF = [null, '#d2553f', '#8d6e60', '#77797a', '#6f9cc4', '#5f9079', '#e6d9b4', '#e09a98', '#eceeec', '#b9b6ae', '#d98d63', '#a4776a'].map(c => c && lin(c));
 const cell = (i, j) => i * 1048576 + j;       // two whole numbers as one map key
-export function buildCity(s, groundAt, small = false, gone = null, ways = null){      // gone(ring, area): footprints that a model of their own replaces
+export function buildCity(s, groundAt, small = false, gone = null, ways = null, bare = null){      // gone(ring, area): footprints that a model of their own replaces
   const B = s.buildings, list = parseBuildings(B, s.glass), bufs = {}, roofF = new Buf(), roofT = new Buf(), canopy = new Buf(), at = new Map(); for (const k in STYLE) bufs[k] = new Buf();
   // shop rows belong to dense town blocks. Out among the hills and lawns the same small footprint is a bungalow, a quarters block or an office.
   const C = 90, cov = new Map(); if (!small) for (const b of list){ if (b.roofCode === 12) continue; let a = 0; for (let i = 0; i < b.ring.length - 1; i++) a += b.ring[i][0] * b.ring[i + 1][1] - b.ring[i + 1][0] * b.ring[i][1]; if (Math.abs(a) > 1800) continue; const q = cell(Math.floor(b.ring[0][0] / C), Math.floor(b.ring[0][1] / C)); cov.set(q, (cov.get(q) || 0) + 1); }
@@ -320,7 +342,7 @@ export function buildCity(s, groundAt, small = false, gone = null, ways = null){
     if (kb) b.house = true; else if (!small && !b.glass && !b.house && area < 900 && h <= 24 && !town(r[0][0], r[0][1])){ if (area < 420) b.house = true; else b.rural = true; }
     const style = kb ? 'kampung' : b.glass ? (H < .55 ? 'curtain' : H < .85 ? 'ribbon' : 'condo') : h > 24 ? (H < .62 ? 'condo' : 'ribbon') : area < 900 && !b.rural ? 'shop' : 'low', S = STYLE[style];
     const paint = kb ? kb.wall : lin(S.paint[Math.floor(hash1(H * 1e9) * S.paint.length)]), street = h > 5.5 && h < 90 && area > 60 && !b.house && !b.rural, tower = street && h > 24 && !small && (style === 'curtain' || h > 45 || H > .3), fh = tower ? 5.4 : street ? S === STYLE.shop ? 3.5 : 4 : 0;
-    const kin = { ring: r, area, top, base, house: b.house, box, rect, lo, front: tower ? 0 : fh, gable: null, rim: false, kampung: kb }; kept.push(kin); const info = { base, top, h, style, box, rect, area, gable: false }; for (const [x, z] of r) at.set(cell(Math.round(x * 2), Math.round(z * 2)), info);
+    const kin = { ring: r, area, top, base, house: b.house, box, rect, lo, front: tower ? 0 : fh, gable: null, rim: false, kampung: kb }; kept.push(kin); const info = { base, top, h, style, box, rect, area, gable: false }; for (const [x, z] of r) at.set(cell(Math.round(x * 2), Math.round(z * 2)), info); if (bare?.(r)) continue;      // drawn by a model of its own: stays in the map and for feet, without walls or roof
     for (let i = 0; i < r.length - 1; i++){
       const [ax, az] = r[i], [bx, bz] = r[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < .05) continue; const nx = (bz - az) / L * sg, nz = -(bx - ax) / L * sg;
       if (base - lo > .1 && !kb?.raise){ const [pa, pb] = sg > 0 ? [r[i], r[i + 1]] : [r[i + 1], r[i]]; bufs[style].wall(...pa, ...pb, lo - .6, base, nx, nz, .002, .002, .03, .035, paint.map(v => v * .42), H, base, top); }   // plinth, darker stone on sloping sites

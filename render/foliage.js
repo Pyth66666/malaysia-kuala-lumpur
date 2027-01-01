@@ -2,11 +2,13 @@
 // stand in formal rows. Near trees have a branching trunk and leaf-cluster cards; far ones become crossed billboards.
 import * as THREE from 'three';
 import { canvas, LITE, rng, lin } from './util.js';
+import { ANIME } from './anime.js';
 
+const PAINTED = ['#1f6a4a', '#2f8a4c', '#56ad4e', '#8fcb56'];      // anime edition: four flat greens, from shade to sun
 // atlas: [0] leaf cluster, [1] whole crown for billboards, [2] palm frond, [3] solid patch for bark
 function atlas(){
   const S = 512, c = canvas(S * 2), g = c.getContext('2d'), R = rng(9);
-  const leaf = (x, y, r, a, l) => { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = `hsl(${76 + R() * 30},${22 + R() * 13}%,${l * .92}%)`; g.beginPath(); g.ellipse(0, 0, r, r * .46, 0, 0, 7); g.fill(); g.restore(); };
+  const leaf = (x, y, r, a, l) => { g.save(); g.translate(x, y); g.rotate(a); if (ANIME) r *= 1.75; g.fillStyle = ANIME ? PAINTED[Math.max(0, Math.min(3, Math.floor((l - 12) / 8)))] : `hsl(${76 + R() * 30},${22 + R() * 13}%,${l * .92}%)`; g.beginPath(); g.ellipse(0, 0, r, r * (ANIME ? .62 : .46), 0, 0, 7); g.fill(); g.restore(); };
   // cluster: dark leaves first, lit ones on top, ragged outline
   for (let i = 0; i < 1500; i++){ const a = R() * 6.283, q = Math.pow(R(), .62), lob = .72 + .28 * Math.sin(a * 5 + 1) * Math.sin(a * 3), d = q * S * .45 * lob, k = i / 1500; leaf(S / 2 + Math.cos(a) * d, S / 2 + Math.sin(a) * d * .82, 7 + R() * 7, R() * 6.28, 15 + k * 24 + R() * 9 - q * 4); }
   // crown billboard: several lobes over a trunk
