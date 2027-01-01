@@ -1,3 +1,11 @@
+# Update, 2027-01-01: street life in every district (on the laptop only, not committed)
+
+- **What stands on the streets:** `game/streetlife.js`. One `RULES` line per district (circle, street names, spacing, mix of groups); the first rule that fits a street wins, and a sparse `REST` rule fills the remaining city in 400 m tiles. Districts are built when the visitor comes near. Positions and mixes are invented, not surveyed.
+- **Kampung Baru:** `render/kampung.js` chooses the plots and gives them timber houses (stilts, half timber, low).
+- **Night:** stalls and every second electricity pole carry a lamp (light decals and a bulb, not real lights).
+- **Shopfronts:** 16 shops are drawn in one texture and each shop-lot takes one by chance (`shopUv` in `render/buildings.js`). Shop names are invented.
+- **Roads:** `paintMaterial` (worn lines) and `soilMaterial` (open ground) in `render/ground.js`; asphalt repairs are cell 14 of the atlas in `game/grime.js`.
+
 # Update, 2026-12-31: driving, tolls, animals, dirt, Dataran Merdeka (published)
 - Driving: Ride > "Drive a car from here" (`game/transit.js`, traffic side in `render/traffic.js`). At the edge of the map the car is turned back (`back()`).
 - Tolls: `render/plazas.js` (where) and `game/tolls.js` (8 plazas, barriers, open MOTOSIKAL lane). Animals: `game/animals.js`. Dirty and clean streets: `game/grime.js` + `game/kerbside.js` (`dirtMap`).

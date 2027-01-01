@@ -172,7 +172,7 @@ window.onerror = (msg, src, line) => {
 // Ask for everything at once: the list is written by tools/preload.py, the data requests are picked up by loadScene() and getJson()
 window.__early = {};
 if (!new URLSearchParams(location.search).get('city')){
-  for (const m of (/*PRELOAD*/'game/animals game/bigmap game/chunks game/cities game/city game/crowd game/detail game/finder game/grime game/ground game/kerbside game/people game/places game/poles game/route game/sites game/skybar game/street game/tolls game/transit game/weather landmarks/arch landmarks/bsas landmarks/civic landmarks/facade landmarks/famous landmarks/famous_data landmarks/geom landmarks/icons landmarks/istac landmarks/jamek landmarks/jamek_data landmarks/kit landmarks/kl landmarks/klcc landmarks/klccpark landmarks/klccpark_data landmarks/kltower landmarks/merdeka landmarks/merdeka118 landmarks/merdeka_data landmarks/modern landmarks/mosques landmarks/neighbours landmarks/oldtown landmarks/padang landmarks/padang_data landmarks/parts landmarks/petronas landmarks/petronas_data landmarks/precinct118 landmarks/station landmarks/trx landmarks/x106 render/buildings render/foliage render/governor render/ground render/lamps render/look render/names render/plazas render/rails render/sky render/station render/streets render/traffic render/util render/vehicles roads/roads3d'/*END*/).split(' ')){ const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = './' + m + '.js'; document.head.append(l); }
+  for (const m of (/*PRELOAD*/'game/animals game/bigmap game/chunks game/cities game/city game/crowd game/detail game/finder game/grime game/ground game/kerbside game/people game/places game/poles game/route game/sites game/skybar game/street game/streetlife game/tolls game/transit game/weather kaiju/props landmarks/arch landmarks/bsas landmarks/civic landmarks/facade landmarks/famous landmarks/famous_data landmarks/geom landmarks/icons landmarks/istac landmarks/jamek landmarks/jamek_data landmarks/kit landmarks/kl landmarks/klcc landmarks/klccpark landmarks/klccpark_data landmarks/kltower landmarks/merdeka landmarks/merdeka118 landmarks/merdeka_data landmarks/modern landmarks/mosques landmarks/neighbours landmarks/oldtown landmarks/padang landmarks/padang_data landmarks/parts landmarks/petronas landmarks/petronas_data landmarks/precinct118 landmarks/station landmarks/trx landmarks/x106 render/buildings render/foliage render/governor render/ground render/kampung render/lamps render/look render/names render/plazas render/rails render/sky render/station render/streets render/traffic render/util render/vehicles roads/roads3d'/*END*/).split(' ')){ const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = './' + m + '.js'; document.head.append(l); }
   for (const f of ['kl_city.' + (typeof DecompressionStream === 'function' ? 'pk' : 'bin'), 'kl_roads.json', 'kl_places.json', 'kl_rails.json', 'kl_woods.json']){ (__early[f] = fetch('./data/' + f)).catch(() => {}); }
 }
 </script>
@@ -189,7 +189,7 @@ import { buildCity } from './render/buildings.js';
 import { buildNames, buildLabels } from './render/names.js';
 import { mountFinder } from './game/finder.js';
 import { mountBigMap } from './game/bigmap.js';
-import { coverMask, groundMaterial, lawnMaterial, asphaltMaterial, tarmacMaterial, pavingMaterial, waterMaterial, hinterland } from './render/ground.js';
+import { coverMask, groundMaterial, lawnMaterial, asphaltMaterial, tarmacMaterial, pavingMaterial, soilMaterial, paintMaterial, waterMaterial, hinterland } from './render/ground.js';
 import { Foliage } from './render/foliage.js';
 import { Traffic } from './render/traffic.js';
 import { Governor } from './render/governor.js';
@@ -408,7 +408,7 @@ try {
 // --- buildings: facades, shopfronts and roofs rebuilt per footprint (render/buildings.js) ---
 await step('Building the city…');
 let names = null, labels = null;      // real name boards and floating landmark labels (small towns)
-const built = buildCity(s, groundAt, CITY.flat, await Promise.all([DATA.rails, DATA.places]).then(([r, p]) => stationHouses(r, p.places)).catch(() => null));
+const built = buildCity(s, groundAt, CITY.flat, await Promise.all([DATA.rails, DATA.places]).then(([r, p]) => stationHouses(r, p.places)).catch(() => null), roadWays);
 console.info('buildings:', JSON.stringify(built.stats));
 city.add(...built.walls, ...built.roofs); winMats.push(...built.walls.map(m => m.material));
 
@@ -425,7 +425,7 @@ if (roads3d){ weathered(roads3d.structure.material); city.add(roads3d.structure)
 const markGeo = new THREE.BufferGeometry();
 markGeo.setAttribute('position', new THREE.BufferAttribute(marks, 3));
 faceUp(markGeo);
-const markMesh = new THREE.Mesh(markGeo, new THREE.MeshStandardMaterial({color:0xe9e6da, roughness:.8, side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:-3, polygonOffsetUnits:-3}));
+const markMesh = new THREE.Mesh(markGeo, paintMaterial());
 city.add(markMesh);
 
 // --- water & green ---
@@ -478,7 +478,7 @@ city.add(greenMesh);
 
 // sidewalks / parking lots / school yards, and bare ground
 for (const [arr, color] of [[s.paved, 0xffffff], [s.bare, 0xd9b98a], [s.tarmac, 0]]) if (arr && arr.length){
-  const m = new THREE.Mesh(faceUp(flatGeo(conform(arr, GRID, { keep: LAND, groundAt }).pos)), color ? pavingMaterial(color) : tarmacMaterial()); if (color === 0xffffff) m.material.polygonOffsetFactor = m.material.polygonOffsetUnits = 1;      // mapped footways run on across the streets: the asphalt covers them there
+  const m = new THREE.Mesh(faceUp(flatGeo(conform(arr, GRID, { keep: LAND, groundAt }).pos)), color === 0xffffff ? pavingMaterial(color) : color ? soilMaterial() : tarmacMaterial()); if (color === 0xffffff) m.material.polygonOffsetFactor = m.material.polygonOffsetUnits = 1;      // mapped footways run on across the streets: the asphalt covers them there
   m.receiveShadow = true; city.add(m);
 }
 
@@ -1165,6 +1165,12 @@ addEventListener('keydown', e => {
 
 // a landmark's deck, when the eye is above it (below it one walks underneath)
 const onDeck = (x, z, eye) => { const d = LANDMARKS.deckAt?.(x, z); return d && Math.abs(d.k) < 16 && eye > d.y + .4 ? d : null; };
+// flying stays between the street and the clouds, and over the land: never under the ground, never out through the sky
+const SKY_TOP = 1200, AIR_MIN = 1.2, AIR_OUT = 1500;
+function keepInAir(p){
+  p.x = THREE.MathUtils.clamp(p.x, BOUNDS.minX - AIR_OUT, BOUNDS.maxX + AIR_OUT); p.z = THREE.MathUtils.clamp(p.z, BOUNDS.minZ - AIR_OUT, BOUNDS.maxZ + AIR_OUT);
+  const low = groundAt(p.x, p.z) + AIR_MIN; p.y = THREE.MathUtils.clamp(p.y, low, Math.max(SKY_TOP, low + 200));
+}
 function move(dt, g = {mx:0, mz:0, my:0}){
   const sprint = keys.ShiftLeft || keys.ShiftRight || gpSprint || touchSprint;
   const speed = (fly ? baseSpeed : (sprint ? 9.5 : 4.2));  // real human speeds: 4.2 walk / 9.5 run
@@ -1205,6 +1211,7 @@ function move(dt, g = {mx:0, mz:0, my:0}){
       cam.position.z += moveZ;
     }
   }
+  if (fly) keepInAir(cam.position);
   if (!fly){
     // gravity + ground: stand on street (0.15) or land on building roofs
     vy -= GRAVITY * dt;

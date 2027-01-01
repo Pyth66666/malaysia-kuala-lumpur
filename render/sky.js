@@ -25,7 +25,7 @@ export const copySky = a => Object.fromEntries(Object.entries(a).map(([n, v]) =>
 // The sky of a time of day under a weather.
 export function skyFor(time, weather){ const T = SKIES[time] ?? SKIES.day, o = copySky(T); if (weather === 'rain'){ mixSky(T, SKIES.rain, time === 'day' ? 1 : .86, o); o.dir.copy(T.dir); o.wet = 1; o.over = 1; o.street = T.street; } else if (weather === 'wind'){ mixSky(T, SKIES.wind, time === 'day' ? 1 : .35, o); o.dir.copy(T.dir); for (const n of ['wind', 'drift', 'cover']) o[n] = SKIES.wind[n]; o.cars = T.cars; } return o; }
 export const DAY = copySky(SKIES.day);      // the sky of the moment: skyFor() is worked into it, and everything reads it here
-export const NIGHT = { bg: new THREE.Color(0x231f33), fogC: new THREE.Color(0x352b38), fogNear: 260, fogFar: 4600, sunI: 0.0, ambI: 0.36, hemiI: 0.52, expo: 1.08 };
+export const NIGHT = { bg: new THREE.Color(0x231f33), fogC: new THREE.Color(0x352b38), fogNear: 260, fogFar: 4600, sunI: 0.0, ambI: 0.40, hemiI: 0.72, expo: 1.2 };
 
 export const SKY_FRAGMENT = `
     varying vec3 vDir;

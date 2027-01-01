@@ -12,7 +12,7 @@ const KIND = {
 const TURN = { atm: -PI / 2, satay: PI / 2, balang: PI / 2, tokong: -PI / 2, telefon: -PI / 2, tong: PI / 2 };      // which way a model faces when it is made
 const rnd = s => { let a = s >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
 
-async function models(){
+export async function models(){
   const T = async (f, col) => { const t = await new THREE.TextureLoader().loadAsync(new URL(f + '.webp', H).href); t.flipY = false; if (col) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
   const [b, map, nor, orm] = await Promise.all([fetch(new URL('street.bin', H)).then(r => { if (!r.ok) throw Error('street.bin ' + r.status); return r.arrayBuffer(); }), T(LITE ? 'street_col_s' : 'street_col', true), LITE ? null : T('street_nor'), LITE ? null : T('street_orm')]);
   const n = new DataView(b).getUint32(0, true), list = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n, mat = new THREE.MeshStandardMaterial({ map, normalMap: nor, roughnessMap: orm, metalnessMap: orm, roughness: orm ? 1 : .8, metalness: orm ? 1 : 0, envMapIntensity: 1 }); mat.name = 'street_things';

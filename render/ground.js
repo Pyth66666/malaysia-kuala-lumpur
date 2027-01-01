@@ -2,6 +2,7 @@
 // and buildings, tropical grass everywhere else. Beyond the mapped area the land continues as hazy suburb and forest.
 import * as THREE from 'three';
 import { canvas, canvasTex, LITE, rng, scan, NOISE } from './util.js';
+import { inKampung } from './kampung.js';
 
 const VARY = sh => {
   if (LITE) sh.fragmentShader = '#define LITE\n' + sh.fragmentShader;
@@ -17,8 +18,8 @@ export function coverMask(ways, buildings, box, water = [], tarmac = [], woods =
   const rg = new Uint8Array(S * H * 2); { const d = g.getImageData(0, 0, S, H).data; for (let i = 0, n = S * H; i < n; i++) rg[i * 2 + 1] = d[i * 4]; }
   g.fillStyle = '#fff'; g.fillRect(0, 0, S, H); g.strokeStyle = g.fillStyle = '#000'; g.lineJoin = g.lineCap = 'round';
   const foot = { footway: 1, path: 1, steps: 1, cycleway: 1, track: 1, pedestrian: 1 };
-  for (const w of ways){ if (w.t) continue; g.lineWidth = ((w.w || 5) + (foot[w.h] ? 1 : w.h === 'service' ? 5 : 8.5)) * k; g.beginPath(); for (let i = 0; i < w.p.length; i += 2) g.lineTo(X(w.p[i]), Z(w.p[i + 1])); g.stroke(); }
-  for (const b of buildings){ g.lineWidth = (b.area > 900 ? 11 : 6) * k; g.beginPath(); for (const [x, z] of b.ring) g.lineTo(X(x), Z(z)); g.closePath(); g.fill(); g.stroke(); }
+  for (const w of ways){ if (w.t) continue; g.lineWidth = ((w.w || 5) + (foot[w.h] ? 1 : inKampung(w.p[0], w.p[1]) ? 1.5 : w.h === 'service' ? 5 : 8.5)) * k; g.beginPath(); for (let i = 0; i < w.p.length; i += 2) g.lineTo(X(w.p[i]), Z(w.p[i + 1])); g.stroke(); }
+  for (const b of buildings){ if (b.kampung) continue; g.lineWidth = (b.area > 900 ? 11 : 6) * k; g.beginPath(); for (const [x, z] of b.ring) g.lineTo(X(x), Z(z)); g.closePath(); g.fill(); g.stroke(); }
   g.lineWidth = 5 * k; for (let i = 0; i < water.length; i += 9){ g.beginPath(); for (let v = 0; v < 9; v += 3) g.lineTo(X(water[i + v]), Z(water[i + v + 2])); g.closePath(); g.fill(); g.stroke(); }      // nothing grows in the lakes and rivers
   for (let i = 0; i < tarmac.length; i += 9){ g.beginPath(); for (let v = 0; v < 9; v += 3) g.lineTo(X(tarmac[i + v]), Z(tarmac[i + v + 2])); g.closePath(); g.fill(); }
   const s = canvas(S / 4, H / 4), q = s.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(c, 0, 0, S / 4, H / 4); g.globalAlpha = .55; g.imageSmoothingEnabled = true; g.drawImage(s, 0, 0, S, H); g.globalAlpha = 1;       // soften the edges a little
@@ -53,6 +54,7 @@ vec3 pave = texture2D(map, wp / 5.2).rgb; pave = mix(vec3(dot(pave, vec3(0.333))
 pave *= 1.0 - 0.28 * smoothstep(0.6, 0.85, kn(wp / 4.6 + 31.0));
 #endif
 vec3 lawn = mix(texture2D(tLawn, wp / 4.3).rgb, texture2D(tLawn, wp.yx / 17.0).rgb, 0.45) * mix(vec3(0.74, 0.72, 0.66), vec3(1.10, 0.98, 0.98), n1 * 0.6 + n2 * 0.4);
+{ float bare = smoothstep(0.50, 0.74, kn(wp / 5.3 + 3.0) * 0.62 + n1 * 0.22 + n3 * 0.22) * 0.72; lawn = mix(lawn, vec3(0.235, 0.165, 0.105) * (0.62 + 0.5 * n3 + 0.35 * dot(texture2D(map, wp / 2.7).rgb, vec3(0.333))), bare); }      // earth where people walk and park
 float jungle = smoothstep(0.72, 0.95, tm.g);
 if (jungle > 0.0){ vec3 litter = mix(vec3(0.085, 0.052, 0.024), vec3(0.17, 0.115, 0.05), n3 * 0.6 + 0.4 * kn(wp / 0.31)) * (0.6 + 0.7 * n2); float fine = 1.0 - smoothstep(12.0, 45.0, length(vViewPosition)), lf = kn(wp / 0.085 + 7.0), lg = kn(wp.yx / 0.16); litter *= 1.0 + fine * (0.75 * smoothstep(0.55, 0.9, lf) - 0.32 * (1.0 - smoothstep(0.2, 0.5, lg))); litter = mix(litter, lawn * 0.42, smoothstep(0.52, 0.75, n2 * 0.6 + n1 * 0.4)); lawn = mix(lawn, litter, jungle); pave = mix(pave, litter, jungle); }
 diffuseColor.rgb *= mix(pave, lawn, green);${CROWNS(mask.village)}`); GRAIN(sh, 5.2, .8, .5, 'green');
@@ -76,6 +78,23 @@ export function asphaltMaterial(){
   float a = kn(wp / 23.0), b = kn(wp / 5.3), c = kn(wp / 1.1 + 9.0); diffuseColor.rgb *= mix(0.80 + 0.26 * a + 0.12 * (b - 0.5), 0.66 + 0.42 * a + 0.20 * (b - 0.5), path) * (1.0 - 0.13 * smoothstep(0.76, 0.88, b) - 0.05 * smoothstep(0.7, 0.9, c)); }`);
     if (!LITE) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor - (dot(texture2D(map, vMapUv).rgb, vec3(.333)) / max(.02, dot(texture2D(map, vMapUv, 6.0).rgb, vec3(.333))) - .8) * .22 - .10 * smoothstep(.55, .8, kn(vWP.xz / 5.3)), .58, 1.0);'); };
   m.customProgramCacheKey = () => 'kl-asphalt'; return m;
+}
+// road paint: rubbed thin where tyres cross it, chipped, grey with dust
+export function paintMaterial(color = 0xe9e6da){
+  const m = new THREE.MeshStandardMaterial({ color, roughness: .8, side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); m.name = 'road_paint';
+  m.onBeforeCompile = sh => { VARY(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+vec2 wp = vWP.xz; float near = 1.0 - smoothstep(18.0, 60.0, length(vViewPosition)), old = kn(wp / 27.0) * 0.6 + kn(wp / 5.0 + 4.0) * 0.4, chip = kn(wp / 0.33) * 0.35 + kn(wp / 0.045) * 0.35 + kn(wp / 0.018 + 7.0) * 0.3;
+diffuseColor.rgb *= 0.78 + 0.22 * kn(wp / 1.7); diffuseColor.a = mix(0.92 - 0.45 * smoothstep(0.45, 0.85, old), 1.0 - 0.85 * smoothstep(0.80 - 0.55 * old, 0.98 - 0.45 * old, chip), near);`); };
+  m.customProgramCacheKey = () => 'kl-paint'; return m;
+}
+// open ground: earth packed by feet and lorries, gravel, tufts of grass along the edges of the puddles
+export function soilMaterial(){
+  const m = new THREE.MeshStandardMaterial({ map: scan('lawn_col'), roughness: .98, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.name = 'soil'; m.userData.noUv = true;
+  m.onBeforeCompile = sh => { VARY(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+vec2 wp = vWP.xz; float a = kn(wp / 17.0), b = kn(wp / 4.1 + 5.0), c = kn(wp / 0.9), near = 1.0 - smoothstep(14.0, 45.0, length(vViewPosition)), st = kn(wp / 0.07) * near;
+vec3 soil = mix(vec3(0.215, 0.150, 0.095), vec3(0.36, 0.275, 0.185), clamp(a * 0.7 + b * 0.3, 0.0, 1.0)) * (0.80 + 0.26 * c + 0.30 * (smoothstep(0.6, 0.9, st) - 0.25 * near)); soil *= 1.0 - 0.38 * smoothstep(0.66, 0.84, b);
+diffuseColor.rgb = mix(soil, texture2D(map, wp / 3.6).rgb * 0.95, smoothstep(0.56, 0.72, kn(wp / 7.3 + 21.0) * 0.7 + c * 0.3));`); };
+  m.customProgramCacheKey = () => 'kl-soil'; return m;
 }
 export function pavingMaterial(color = 0xffffff){
   const m = new THREE.MeshStandardMaterial({ map: scan('concrete_pavement_col'), color, roughness: .94, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.name = 'paving'; m.userData.noUv = true;
