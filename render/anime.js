@@ -13,7 +13,7 @@ if (ANIME){
   const bands = s => s.replace('vec3 irradiance = dotNL * directLight.color;', 'vec3 irradiance = klCel(dotNL) * directLight.color;');
   C.lights_physical_pars_fragment = bands(C.lights_physical_pars_fragment); C.lights_lambert_pars_fragment = bands(C.lights_lambert_pars_fragment);
   // the edge of a shadow is a line too, only a little soft
-  C.lights_fragment_begin = C.lights_fragment_begin.replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\( directionalShadowMap[^;]*?\)) : 1\.0;/, 'directLight.color *= (directLight.visible && receiveShadow) ? smoothstep(.22, .78, $1) : 1.0;');
+  C.lights_fragment_begin = C.lights_fragment_begin.replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\( directionalShadowMap[^;]*?\)) : 1\.0;/, 'directLight.color *= (directLight.visible && receiveShadow) ? smoothstep(.12, .62, $1) : 1.0;');
   // photographs of stone and tar become paint: the grain is smoothed and only its large shapes stay
   C.map_fragment = C.map_fragment.replace('texture2D( map, vMapUv )', 'mix(texture2D(map, vMapUv, 2.2), texture2D(map, vMapUv, .3), KL_GRAIN)'); C.common += '\n#ifndef KL_GRAIN\n#define KL_GRAIN .45\n#endif\n';
 }
