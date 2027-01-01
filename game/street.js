@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries as merge } from 'three/addons/utils/BufferGeometryUtils.js';
 import { faceUp, Grow } from '../render/util.js';
+import { InstCull } from './chunks.js';
 
 const GREEN = 12, AMBER = 2.5, ALLRED = 1.5, CYCLE = 2 * (GREEN + AMBER + ALLRED);     // two axes share one cycle
 // phase of axis a (0/1) at time t for a junction with offset off: 'g' | 'y' | 'r'
@@ -72,8 +73,9 @@ export class Street {
       nc++; const wx = -r.dz, wz = r.dx, n = Math.max(3, Math.floor(r.w / 0.9));
       for (let k = 0; k < n; k++){ const s = (k - (n - 1) / 2) * (r.w / n) * 0.98; const x = p.x + wx * s, z = p.z + wz * s; stripes.push([x, z, gnd(x, z) + (r.n.y || 0) + 0.13, Math.atan2(r.dx, r.dz)]); }
     }
+    this.far = [pole, box];
     const zeb = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.5, 3.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd8d8d2, roughness: .8, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), Math.max(1, stripes.length));
-    stripes.forEach(([x, z, y, a], i) => { Q.setFromAxisAngle(Y, a); zeb.setMatrixAt(i, M.compose(P.set(x, y, z), Q, S)); }); zeb.count = stripes.length; zeb.frustumCulled = false; this.group.add(zeb); this.nCross = nc;
+    stripes.forEach(([x, z, y, a], i) => { Q.setFromAxisAngle(Y, a); zeb.setMatrixAt(i, M.compose(P.set(x, y, z), Q, S)); }); zeb.count = stripes.length; zeb.frustumCulled = false; this.group.add(zeb); this.far.push(zeb); this.far = this.far.map(m => new InstCull(m, 620)); this.nCross = nc;
 
     // ---------- bus stops: shelter roof + posts + a blue sign
     const bs = []; for (const p of bus){ const r = this.roadAt(p.x, p.z); if (!r) continue; const lx = r.dz, lz = -r.dx, off = r.w / 2 + 2.2; const x = p.x + (Math.hypot(p.x - r.n.x, p.z - r.n.z) < off ? lx * off : 0), z = p.z + (Math.hypot(p.x - r.n.x, p.z - r.n.z) < off ? lz * off : 0); bs.push([x, z, gnd(x, z) + (r.n.y || 0), Math.atan2(r.dx, r.dz)]); }
@@ -125,5 +127,5 @@ export class Street {
       grp.userData.noDrape = true; this.group.add(grp); this.signSet.set(key, { mesh: grp.children[1], grp });
     }
   }
-  update(t, px, pz){ this.updateLamps(t); this.updateSigns(px, pz); }
+  update(t, px, pz){ for (const c of this.far ?? []) c.update(px, pz); this.updateLamps(t); this.updateSigns(px, pz); }
 }

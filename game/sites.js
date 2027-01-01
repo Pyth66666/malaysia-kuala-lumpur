@@ -70,7 +70,7 @@ export class Sites {
         const canopy = [0xd32f2f, 0x2e7d32, 0xf2c200, 0x1565c0][n % 4]; M.box(x + ox * 0.5, y + 2.45, z + oz * 0.5, 3.0, 0.12, 1.5, canopy, ry); for (const q of [-1.3, 1.3]) M.cyl(x - ox * 0.2 + d[0] * q, y + 1.2, z - oz * 0.2 + d[1] * q, 0.05, 2.4, 0x8a8f94, 5);
         M.cyl(x + d[0] * 1.5, y + 0.35, z + d[1] * 1.5, 0.18, 0.7, 0x6a8f3a, 8); M.box(x, y + 1.25, z, 0.5, 0.32, 0.45, 0xd8d8d4, ry);
         // plastic tables + red/blue chairs on the street side
-        for (let k = 0; k < 2; k++){ const tx = x - ox * 2.3 + d[0] * (k * 2.2 - 1.1), tz = z - oz * 2.3 + d[1] * (k * 2.2 - 1.1); M.cyl(tx, y + 0.72, tz, 0.5, 0.05, 0xeeeeee, 10); M.cyl(tx, y + 0.36, tz, 0.06, 0.72, 0x888888, 5);
+        for (let k = 0; k < 2; k++){ const tx = x - ox * 2.3 + d[0] * (k * 2.2 - 1.1), tz = z - oz * 2.3 + d[1] * (k * 2.2 - 1.1); if (this.g.life){ (this.alorTables ??= []).push([tx, tz]); continue; } M.cyl(tx, y + 0.72, tz, 0.5, 0.05, 0xeeeeee, 10); M.cyl(tx, y + 0.36, tz, 0.06, 0.72, 0x888888, 5);
           for (const [qa, qb] of [[0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]]){ const cx2 = tx + d[0] * qa + ox * qb, cz2 = tz + d[1] * qa + oz * qb, cc = (k + n) % 2 ? 0xd32f2f : 0x2f6fe0; M.box(cx2, y + 0.44, cz2, 0.4, 0.05, 0.4, cc, ry); M.box(cx2 - d[0] * qa * 0.25 / 0.7, y + 0.7, cz2 - d[1] * qa * 0.25 / 0.7, 0.4, 0.4, 0.05, cc, ry); M.cyl(cx2, y + 0.22, cz2, 0.04, 0.44, 0x666666, 4); } }
         if (n % 2 === 0) lanterns.push([x + ox * 0.5, y + 2.7, z + oz * 0.5]);
       }

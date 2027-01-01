@@ -1,0 +1,57 @@
+{
+ "size": [
+  1366,
+  768
+ ],
+ "shown": 7857,
+ "whole": 12127,
+ "heap": 540,
+ "errors": [],
+ "rows": [
+  {
+   "name": "banting",
+   "ms": 16.6,
+   "worst": 17.1,
+   "calls": 549,
+   "tris": 1038010,
+   "geo": 641,
+   "tex": 101,
+   "ratio": 1,
+   "at": [
+    208,
+    1.7,
+    3
+   ]
+  },
+  {
+   "name": "banting-clinic",
+   "ms": 16.7,
+   "worst": 17,
+   "calls": 556,
+   "tris": 796801,
+   "geo": 815,
+   "tex": 117,
+   "ratio": 1,
+   "at": [
+    -17,
+    1.7,
+    291
+   ]
+  },
+  {
+   "name": "banting-mosque",
+   "ms": 16.7,
+   "worst": 17.5,
+   "calls": 339,
+   "tris": 730648,
+   "geo": 903,
+   "tex": 113,
+   "ratio": 1,
+   "at": [
+    -1072,
+    2,
+    292
+   ]
+  }
+ ]
+}

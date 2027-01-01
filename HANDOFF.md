@@ -1,3 +1,15 @@
+# Update, 2027-01-01: graphics overhaul, phases 1 and 2 (branch grafik-realistik, not published)
+
+See GRAPHICS_CHANGELOG.md and PERFORMANCE_REPORT.md. Next: the HDR colour pipeline.
+
+# Update, 2027-01-01: street life in every district (on the laptop only, not committed)
+
+- **What stands on the streets:** `game/streetlife.js`. One `RULES` line per district (circle, street names, spacing, mix of groups); the first rule that fits a street wins, and a sparse `REST` rule fills the remaining city in 400 m tiles. Districts are built when the visitor comes near. Positions and mixes are invented, not surveyed.
+- **Kampung Baru:** `render/kampung.js` chooses the plots and gives them timber houses (stilts, half timber, low).
+- **Night:** stalls and every second electricity pole carry a lamp (light decals and a bulb, not real lights).
+- **Shopfronts:** 16 shops are drawn in one texture and each shop-lot takes one by chance (`shopUv` in `render/buildings.js`). Shop names are invented.
+- **Roads:** `paintMaterial` (worn lines) and `soilMaterial` (open ground) in `render/ground.js`; asphalt repairs are cell 14 of the atlas in `game/grime.js`.
+
 # Update, 2026-12-31: driving, tolls, animals, dirt, Dataran Merdeka (published)
 - Driving: Ride > "Drive a car from here" (`game/transit.js`, traffic side in `render/traffic.js`). At the edge of the map the car is turned back (`back()`).
 - Tolls: `render/plazas.js` (where) and `game/tolls.js` (8 plazas, barriers, open MOTOSIKAL lane). Animals: `game/animals.js`. Dirty and clean streets: `game/grime.js` + `game/kerbside.js` (`dirtMap`).
@@ -8,6 +20,7 @@
 
 # Update, 2026-12-27: light effects and things in the streets
 
+- **`render/tone.js`**: with `HDR` (computers, not the kaiju game) everything is drawn as linear light and toned once in `render/look.js`. A ShaderMaterial that writes a screen colour must `#include <kl_out>`, have `uExpo: EXPO` among its uniforms and write `klOut(colour)`; pale see-through things use `klThin(alpha)`. Compile ahead only through `renderer.compile/compileAsync` (Look points them at the HDR target).
 - **`render/look.js`** draws the frame on computers: contact shadows (AO), volumetric sunlight, bloom, then the picture. Phones do not use it (`LITE`), Quality Low switches the extra passes off, and `render/governor.js` drops them by itself (`look.rest`) on a slow computer. Glow is carried in alpha by a patch of `opaque_fragment`, so an opaque material must not write its own alpha.
 - **Normal and roughness maps** now also shape pavements, grass and tarmac (`GRAIN` in `render/ground.js`). ACES and soft shadows were there before.
 - **`kaiju/props.js`** puts stalls, tables, bins, bus shelters and road works round the start of the game. Each is a solid. Beyond about 16 m a plain low shape is drawn, and nothing behind the camera: without that they cost 25 ms a frame. Gegar flattens them (`stomp`) and phase two knocks some over (`mess`). The explorer never loads it.

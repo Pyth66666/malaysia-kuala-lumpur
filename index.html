@@ -6,6 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#17191c">
+<link rel="icon" href="data:,">
 <title>Kuala Lumpur 3D — City Explorer</title>
 <script>/* name the chosen city before anything loads */ if (/[?&]city=banting\b/.test(location.search)) document.title = 'Banting 3D — City Explorer';</script>
 <style>
@@ -16,8 +17,9 @@
   .uiPanel{color:#fff;background:rgba(20,21,24,.82);padding:10px 12px;border-radius:10px;
        font-size:13px;backdrop-filter:blur(4px);border:1px solid rgba(255,255,255,.4)}
   #mode{position:fixed;bottom:12px;left:12px}
-  #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#ffc233;
-           font-size:20px;background:#17191c;transition:opacity .6s;z-index:10;pointer-events:none}
+  #loading{position:fixed;inset:0;display:flex;flex-direction:column;gap:16px;align-items:center;justify-content:center;color:#ffc233;
+           font-size:20px;background:#17191c;transition:opacity .6s;z-index:10}
+  #loading i{display:block;width:min(260px,60vw);height:4px;border-radius:2px;background:#33363b;overflow:hidden} #loading i::after{content:'';display:block;height:100%;width:calc(var(--p,0)*100%);background:#ffc233;transition:width .35s}
   #topBtns #btnMode{padding:3px;display:flex;gap:2px;align-items:stretch}      /* both modes shown, the one in use lit */
   #btnMode span{padding:5px 9px;border-radius:6px;display:flex;align-items:center;color:#b8b5ae}
   body.flymode #btnMode .mFly, body:not(.flymode) #btnMode .mWalk{background:#ffc233;color:#1b1500;font-weight:700}
@@ -119,7 +121,13 @@
   body.touch #skyPick{top:calc(62px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));width:min(316px,calc(100vw - 16px))}
   body.touch #mode{top:calc(176px + env(safe-area-inset-top));padding:6px 10px 7px;max-width:150px} body.touch #mode b{font-size:13px} body.touch #mode small{font-size:11px}
   @media (max-width:420px){ body.touch #btnMode span{font-size:0;gap:0;padding:0 8px} body.touch #topBtns button{padding:0 9px;min-width:42px} }
-  body.kaiju #skyPick{display:none!important}
+  #gfxPick{position:fixed;top:62px;right:12px;width:316px;box-sizing:border-box;padding:14px;z-index:8;max-height:calc(100dvh - 84px);overflow:auto;font:500 13px system-ui,sans-serif;color:var(--text)}
+  .gfxPre{display:grid;grid-template-columns:repeat(5,1fr);gap:4px} #gfxPick button{min-height:40px;border:0;border-radius:8px;background:var(--ink2);color:var(--text);font:600 12px system-ui,sans-serif;cursor:pointer;padding:0 4px;transition:background .16s} #gfxPick button:hover{background:#3b3e44} #gfxPick button[aria-pressed=true]{background:var(--mark);color:var(--on)}
+  .gfxNote{margin:9px 0 0;color:var(--soft);font-size:12px;line-height:1.4} #gfxPick summary{margin-top:10px;min-height:40px;display:flex;align-items:center;cursor:pointer;font-weight:600;color:var(--text)} #gfxPick summary::after{content:'';margin-left:auto;width:7px;height:7px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg)} #gfxPick details[open] summary::after{transform:rotate(-135deg)} #gfxPick summary:focus-visible,#gfxPick select:focus-visible{outline:2px solid var(--mark);outline-offset:1px}
+  .gfxRow{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 10px;min-height:40px} .gfxRow input[type=range]{grid-column:1/-1;width:100%;margin:0 0 8px;height:22px} .gfxRow input[type=checkbox]{width:20px;height:20px;margin:0} .gfxRow output{color:var(--soft);font-variant-numeric:tabular-nums} .gfxRow select{font:600 12px system-ui,sans-serif;color:var(--text);background:var(--ink2);border:0;border-radius:8px;min-height:34px;padding:0 8px} .gfxEnd{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+  #gfxInfo{position:fixed;left:12px;top:64px;z-index:6;white-space:pre;pointer-events:none;background:var(--ink);color:var(--text);border-radius:8px;padding:8px 11px;font:500 11.5px/1.5 ui-monospace,Consolas,monospace} body.touch #gfxInfo{top:auto;bottom:210px;font-size:10px}
+  body.touch #gfxPick{top:calc(62px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));width:min(316px,calc(100vw - 16px))}
+  body.kaiju #skyPick,body.kaiju #gfxPick,body.kaiju #btnGfx{display:none!important}
   @media (prefers-reduced-motion:reduce){ #topBtns button,#skyPick *{transition:none!important} }
 body.riding #jumpBtn, body.riding #sprintBtn{display:none !important}
 </style>
@@ -134,6 +142,7 @@ body.riding #jumpBtn, body.riding #sprintBtn{display:none !important}
   <button id="btnDay" aria-label="Time and weather"><span>Afternoon</span></button>
   <button id="btnMode" aria-label="Flying. Press to walk"><span class="mWalk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4.2h.01M9 21l2.200-6L9.5 12l.8-4.5L7 9.5V13M10.3 7.5 13.5 8l1.500 3 2.5 1M11.2 15l3 2.5 1 3.5"/></svg>Walk</span><span class="mFly"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3.5 3 10.500l6.500 3.5 3.5 6.5zM9.5 14l4-4"/></svg>Fly</span></button>
   <button id="btnMap" aria-label="Open the map" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3.5 6.2V20L9 17.8 15 20l5.500-2.2V4L15 6.2zM9 4v13.8M15 6.2V20"/></svg><span>Map</span></button>
+  <button id="btnGfx" aria-label="Graphics settings" aria-expanded="false" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
   <button id="btnHelp" aria-label="Show the controls" aria-expanded="false" aria-controls="hud">?</button>
 </div>
 <div id="cityPick" class="uiPanel" role="dialog" aria-label="Choose a city" style="display:none">
@@ -154,7 +163,7 @@ body.riding #jumpBtn, body.riding #sprintBtn{display:none !important}
 <div id="zoomOut" class="padBtn" role="button" aria-label="Zoom out">−</div>
 <div id="crosshair" aria-hidden="true"></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<div id="loading" role="status" aria-live="polite">Loading the city…</div>
+<div id="loading" role="status" aria-live="polite"><span>Loading the city…</span><i></i></div>
 <script>
 window.onerror = (msg, src, line) => {
   const el = document.getElementById('loading');
@@ -172,7 +181,7 @@ window.onerror = (msg, src, line) => {
 // Ask for everything at once: the list is written by tools/preload.py, the data requests are picked up by loadScene() and getJson()
 window.__early = {};
 if (!new URLSearchParams(location.search).get('city')){
-  for (const m of (/*PRELOAD*/'game/animals game/bigmap game/chunks game/cities game/city game/crowd game/detail game/finder game/grime game/ground game/kerbside game/people game/places game/poles game/route game/sites game/skybar game/street game/tolls game/transit game/weather landmarks/arch landmarks/bsas landmarks/civic landmarks/facade landmarks/famous landmarks/famous_data landmarks/geom landmarks/icons landmarks/istac landmarks/jamek landmarks/jamek_data landmarks/kit landmarks/kl landmarks/klcc landmarks/klccpark landmarks/klccpark_data landmarks/kltower landmarks/merdeka landmarks/merdeka118 landmarks/merdeka_data landmarks/modern landmarks/mosques landmarks/neighbours landmarks/oldtown landmarks/padang landmarks/padang_data landmarks/parts landmarks/petronas landmarks/petronas_data landmarks/precinct118 landmarks/station landmarks/trx landmarks/x106 render/buildings render/foliage render/governor render/ground render/lamps render/look render/names render/plazas render/rails render/sky render/station render/streets render/traffic render/util render/vehicles roads/roads3d'/*END*/).split(' ')){ const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = './' + m + '.js'; document.head.append(l); }
+  for (const m of (/*PRELOAD*/'game/animals game/bigmap game/chunks game/cities game/city game/crowd game/detail game/finder game/graphicspanel game/grime game/ground game/kerbside game/people game/places game/poles game/route game/sites game/skybar game/solid game/street game/streetlife game/tolls game/transit game/walk game/weather kaiju/props landmarks/arch landmarks/bsas landmarks/civic landmarks/facade landmarks/famous landmarks/famous_data landmarks/geom landmarks/icons landmarks/istac landmarks/jamek landmarks/jamek_data landmarks/kit landmarks/kl landmarks/klcc landmarks/klccpark landmarks/klccpark_data landmarks/kltower landmarks/merdeka landmarks/merdeka118 landmarks/merdeka_data landmarks/modern landmarks/mosques landmarks/neighbours landmarks/oldtown landmarks/padang landmarks/padang_data landmarks/parts landmarks/petronas landmarks/petronas_data landmarks/precinct118 landmarks/station landmarks/trx landmarks/x106 render/buildings render/fine render/foliage render/governor render/ground render/kampung render/lamps render/look render/names render/plazas render/rails render/river render/settings render/sky render/station render/streets render/tone render/traffic render/util render/vehicles roads/roads3d'/*END*/).split(' ')){ const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = './' + m + '.js'; document.head.append(l); }
   for (const f of ['kl_city.' + (typeof DecompressionStream === 'function' ? 'pk' : 'bin'), 'kl_roads.json', 'kl_places.json', 'kl_rails.json', 'kl_woods.json']){ (__early[f] = fetch('./data/' + f)).catch(() => {}); }
 }
 </script>
@@ -189,12 +198,17 @@ import { buildCity } from './render/buildings.js';
 import { buildNames, buildLabels } from './render/names.js';
 import { mountFinder } from './game/finder.js';
 import { mountBigMap } from './game/bigmap.js';
-import { coverMask, groundMaterial, lawnMaterial, asphaltMaterial, tarmacMaterial, pavingMaterial, waterMaterial, hinterland } from './render/ground.js';
+import { coverMask, groundMaterial, lawnMaterial, asphaltMaterial, tarmacMaterial, pavingMaterial, soilMaterial, paintMaterial, waterMaterial, hinterland } from './render/ground.js';
 import { Foliage } from './render/foliage.js';
 import { Traffic } from './render/traffic.js';
 import { Governor } from './render/governor.js';
+import { Graphics } from './render/settings.js';
+import { fineSteps, fineUpdate } from './render/fine.js';
+import { EXPO } from './render/tone.js';
 import { Look } from './render/look.js';
 import { buildRails, stationHouses } from './render/rails.js';
+import { makeRivers } from './render/river.js';
+import { makeWalker } from './game/walk.js';
 const LANDMARKS = await import(`./landmarks/${CITY.id}.js`);   // only the chosen city's models are downloaded
 const landmarkRigs = [];   // detailed landmark models: {setNight(on), update(t)}
 
@@ -225,9 +239,9 @@ Object.assign(sun.shadow.camera, {left:-SHADOW_HALF, right:SHADOW_HALF, top:SHAD
 sun.shadow.camera.updateProjectionMatrix();
 // snap shadow camera to texel grid to avoid shimmer while following the player
 // (whole texels as the sun sees them: along its own right and up)
-const SHADOW_TEXEL = 2 * SHADOW_HALF / sun.shadow.mapSize.x, sunA = new THREE.Vector3(), sunB = new THREE.Vector3(), sunD = new THREE.Vector3(), sunT = new THREE.Vector3();
+const sunA = new THREE.Vector3(), sunB = new THREE.Vector3(), sunD = new THREE.Vector3(), sunT = new THREE.Vector3();
 function updateSunFollow(){
-  sunD.copy(window.__kl?.sunOff ?? DAY.dir).normalize(); sunA.set(sunD.z, 0, -sunD.x).normalize(); sunB.crossVectors(sunD, sunA); const snap = v => Math.round(v / SHADOW_TEXEL) * SHADOW_TEXEL;      // sunOff: another place for the sun (kaiju/war.js)
+  sunD.copy(window.__kl?.sunOff ?? DAY.dir).normalize(); sunA.set(sunD.z, 0, -sunD.x).normalize(); sunB.crossVectors(sunD, sunA); const texel = 2 * SHADOW_HALF / sun.shadow.mapSize.x, snap = v => Math.round(v / texel) * texel;      // sunOff: another place for the sun (kaiju/war.js)
   sunT.set(cam.position.x, 0, cam.position.z); const a = snap(sunT.dot(sunA)), b = snap(sunT.dot(sunB)), d = sunT.dot(sunD);
   sun.target.position.copy(sunA).multiplyScalar(a).addScaledVector(sunB, b).addScaledVector(sunD, d); sun.position.copy(sun.target.position).addScaledVector(sunD, 1250);
   sun.target.updateMatrixWorld();
@@ -275,12 +289,12 @@ const winMats = [];   // facades whose windows light up at night
 const get = f => window.__early[f] ?? fetch('./data/' + f), getJson = f => get(f + '.json').then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); });
 const DATA = Object.fromEntries(['roads', 'places', 'rails', 'woods'].map(k => [k, getJson(CITY.id + '_' + k)]));
 for (const p of Object.values(DATA)) p.catch(() => {});      // handled where they are used
-const step = t => new Promise(r => { document.getElementById('loading').textContent = t; setTimeout(r, 0); });      // let the page draw its progress
+const say = (t, p) => { const e = document.getElementById('loading'), q = e.querySelector('span'); if (q){ q.textContent = t; if (p !== undefined) e.style.setProperty('--p', p); } }, step = (t, p) => new Promise(r => { say(t, p); setTimeout(r, 0); });      // let the page draw its progress
 // data/<city>_city.bin (tools/pack_city.py): outlines, land areas and terrain, unpacked to the triangle lists the page works with
 async function loadScene(){
   const small = typeof DecompressionStream === 'function', res = await get(`${CITY.id}_city.${small ? 'pk' : 'bin'}`); if (!res.ok) throw new Error('city data not found');      // .pk: tools/squeeze_city.py
   const reader = res.body.getReader(), parts = [], total = +res.headers.get('content-length') || (small ? CITY.packed : CITY.bytes); let got = 0;
-  for (;;){ const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.byteLength; document.getElementById('loading').textContent = `Loading ${CITY.name}… ${Math.min(99, Math.round(got / total * 100))}%`; }
+  for (;;){ const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.byteLength; say(`Loading ${CITY.name}…`, .25 * Math.min(1, got / total)); }
   const buf = small ? new Uint8Array(await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()) : new Uint8Array(got); if (!small){ let p = 0; for (const c of parts){ buf.set(c, p); p += c.byteLength; } }
   const hl = new DataView(buf.buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + hl))), T = { uint8: Uint8Array, uint16: Uint16Array, uint32: Uint32Array, int16: Int16Array, int32: Int32Array };
   const planes = ([t, at, n, zz, pairs]) => {                 // byte planes -> numbers
@@ -406,9 +420,9 @@ try {
 } catch (e){ console.warn('roads3d unavailable, using flat roads', e); }
 
 // --- buildings: facades, shopfronts and roofs rebuilt per footprint (render/buildings.js) ---
-await step('Building the city…');
+await step('Building the city…', .28);
 let names = null, labels = null;      // real name boards and floating landmark labels (small towns)
-const built = buildCity(s, groundAt, CITY.flat, await Promise.all([DATA.rails, DATA.places]).then(([r, p]) => stationHouses(r, p.places)).catch(() => null));
+const built = buildCity(s, groundAt, CITY.flat, await Promise.all([DATA.rails, DATA.places]).then(([r, p]) => stationHouses(r, p.places)).catch(() => null), roadWays);
 console.info('buildings:', JSON.stringify(built.stats));
 city.add(...built.walls, ...built.roofs); winMats.push(...built.walls.map(m => m.material));
 
@@ -425,21 +439,22 @@ if (roads3d){ weathered(roads3d.structure.material); city.add(roads3d.structure)
 const markGeo = new THREE.BufferGeometry();
 markGeo.setAttribute('position', new THREE.BufferAttribute(marks, 3));
 faceUp(markGeo);
-const markMesh = new THREE.Mesh(markGeo, new THREE.MeshStandardMaterial({color:0xe9e6da, roughness:.8, side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:-3, polygonOffsetUnits:-3}));
+const markMesh = new THREE.Mesh(markGeo, paintMaterial());
 city.add(markMesh);
 
 // --- water & green ---
 // Rivers and lakes: cut along the terrain grid so they follow the valley, above the lawns (parks contain lakes) and below the roads.
 const notOwn = w => !LANDMARKS.ownShore ? w : Float32Array.from((() => { const o = []; for (let i = 0; i < w.length; i += 9) if (!LANDMARKS.ownShore((w[i] + w[i+3] + w[i+6]) / 3, (w[i+2] + w[i+5] + w[i+8]) / 3)) for (let k = 0; k < 9; k++) o.push(w[i + k]); return o; })());      // a landmark can bring its own lawn and lake
-const waterPos = conform(notOwn(s.water), GRID, { keep: LAND }).pos; for (let i = 1; i < waterPos.length; i += 3) waterPos[i] = 0.09;
+const PLAYING = new URLSearchParams(location.search).has('play'), rivers = CITY.id === 'kl' && LAND && !PLAYING ? makeRivers({ water: notOwn(s.water), groundAt, grid: GRID, land: LAND, ways: roadWays, box: LAND }) : null; if (rivers) console.info('rivers:', JSON.stringify(rivers.stats));      // the kaiju game keeps its river at street level
+const waterPos = rivers?.water ?? conform(notOwn(s.water), GRID, { keep: LAND }).pos; if (!rivers) for (let i = 1; i < waterPos.length; i += 3) waterPos[i] = 0.09;
 const waterGeo = new THREE.BufferGeometry();
 waterGeo.setAttribute('position', new THREE.BufferAttribute(waterPos, 3));
 faceUp(waterGeo);
 const waterMesh = new THREE.Mesh(waterGeo, waterMaterial()); if (CITY.water) waterMesh.material.color.set(CITY.water);
-waterMesh.receiveShadow = true;
-city.add(waterMesh);
+waterMesh.receiveShadow = true; waterMesh.userData.noDrape = !!rivers;
+city.add(waterMesh); if (rivers) city.add(...rivers.meshes);
 // embankment: boundary edges of the original water polygons (edges used by one triangle only)
-{
+let bund = null; if (!rivers){
   const W = s.water, edges = new Map(), key = (x, z) => Math.round(x * 10) + ',' + Math.round(z * 10);
   for (let i = 0; i < W.length; i += 9){
     const v = [[W[i], W[i+2]], [W[i+3], W[i+5]], [W[i+6], W[i+8]]];
@@ -463,7 +478,7 @@ city.add(waterMesh);
       const x0 = wall[i], z0 = wall[i + 2], x1 = wall[i + 3], z1 = wall[i + 5], L = Math.hypot(x1 - x0, z1 - z0) || 1; if (L < .3) continue; const nx = (z1 - z0) / L, nz = -(x1 - x0) / L, ex = (x1 - x0) / L * .6, ez = (z1 - z0) / L * .6, p = (t, o, y) => t ? [x1 + ex + nx * o, y, z1 + ez + nz * o] : [x0 - ex + nx * o, y, z0 - ez + nz * o];
       const prof = [[-4.6, -.1], [-1, 1.3], [1.4, 1.3], [3.2, -.3]]; for (let k = 0; k < 3; k++) quad(p(0, ...prof[k]), p(1, ...prof[k]), p(1, ...prof[k + 1]), p(0, ...prof[k + 1]));
     }
-    const m = new THREE.Mesh(faceUp(flatGeo(new Float32Array(P))), CITY.shore ? new THREE.MeshStandardMaterial({ color: CITY.shore, roughness: .95 }) : lawnMaterial()); m.name = 'RiverBund'; m.castShadow = m.receiveShadow = true; city.add(m);
+    bund = new Float32Array(P); const m = new THREE.Mesh(faceUp(flatGeo(bund.slice())), CITY.shore ? new THREE.MeshStandardMaterial({ color: CITY.shore, roughness: .95 }) : lawnMaterial()); m.name = 'RiverBund'; m.castShadow = m.receiveShadow = true; city.add(m);
   } else if (wall.length){
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wall, 3)); flatNormals(g);
     const bank = new THREE.Mesh(g, new THREE.MeshStandardMaterial({color: 0x9a968c, roughness: 0.95, side: THREE.DoubleSide}));
@@ -478,7 +493,7 @@ city.add(greenMesh);
 
 // sidewalks / parking lots / school yards, and bare ground
 for (const [arr, color] of [[s.paved, 0xffffff], [s.bare, 0xd9b98a], [s.tarmac, 0]]) if (arr && arr.length){
-  const m = new THREE.Mesh(faceUp(flatGeo(conform(arr, GRID, { keep: LAND, groundAt }).pos)), color ? pavingMaterial(color) : tarmacMaterial()); if (color === 0xffffff) m.material.polygonOffsetFactor = m.material.polygonOffsetUnits = 1;      // mapped footways run on across the streets: the asphalt covers them there
+  const m = new THREE.Mesh(faceUp(flatGeo(conform(arr, GRID, { keep: LAND, groundAt }).pos)), color === 0xffffff ? pavingMaterial(color) : color ? soilMaterial() : tarmacMaterial()); if (color === 0xffffff) m.material.polygonOffsetFactor = m.material.polygonOffsetUnits = 1;      // mapped footways run on across the streets: the asphalt covers them there
   m.receiveShadow = true; city.add(m);
 }
 
@@ -667,9 +682,9 @@ const streetLights = [];
   city.add(poleInst, headInst, poolInst);
   // the light of a lamp hanging in the damp air: a soft cone, at the same places as the pools
   if (!LITE){
-    const cone = new THREE.InstancedMesh(new THREE.CylinderGeometry(.35, 5.2, 9, 20, 1, true).translate(2.75, 4.65, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    const cone = new THREE.InstancedMesh(new THREE.CylinderGeometry(.35, 5.2, 9, 20, 1, true).translate(2.75, 4.65, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uExpo: EXPO },
       vertexShader: 'varying vec3 vN, vV; varying float vH, vD; void main(){ mat4 m = modelViewMatrix * instanceMatrix; vec4 p = m * vec4(position, 1.0); vN = normalize(mat3(m) * normal); vV = -p.xyz; vD = length(p.xyz); vH = uv.y; gl_Position = projectionMatrix * p; }',
-      fragmentShader: 'varying vec3 vN, vV; varying float vH, vD; void main(){ float e = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(vec3(1.0, .80, .52) * (e * e * (.015 + .20 * pow(vH, 2.2)) * smoothstep(2.0, 9.0, vD) * (1.0 - smoothstep(180.0, 400.0, vD))), 1.0); }' }), LAMP);
+      fragmentShader: '#include <kl_out>\nvarying vec3 vN, vV; varying float vH, vD; void main(){ float e = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(klOut(vec3(1.0, .80, .52) * (e * e * (.015 + .20 * pow(vH, 2.2)) * smoothstep(2.0, 9.0, vD) * (1.0 - smoothstep(180.0, 400.0, vD)))), 1.0); }' }), LAMP);
     cone.instanceMatrix = poolInst.instanceMatrix; Object.defineProperty(cone, 'count', { get: () => poolInst.count, set(){} }); cone.frustumCulled = false; cone.name = 'Lamp light'; poolInst.add(cone);
   }
   setLamps(lampPts.map(l => [l.x + Math.cos(l.rot) * 2.75, l.z - Math.sin(l.rot) * 2.75, l.y + groundAt(l.x, l.z)]).concat((LANDMARKS.lamps ?? []).map(([x, z]) => [x, z, 4.6 + groundAt(x, z)])), BOUNDS);
@@ -698,7 +713,7 @@ scene.add(city);
 const skyGeo = new THREE.SphereGeometry(9000, 32, 24);
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: {
+  uniforms: { uExpo: EXPO,
     uNight: {value: 0}, uDusk: {value: 0}, uStorm: {value: 0}, uTime: {value: 0}, uWar: {value: 0}, uSick: {value: 0}, uLinear: {value: 0}, uCover: {value: DAY.cover}, uHalo: {value: DAY.halo}, uFlash: {value: 0}, uDrift: {value: new THREE.Vector2()}, cloudA: {value: DAY.cloudA.clone()}, cloudB: {value: DAY.cloudB.clone()}, glowC: {value: DAY.glow.clone()},
     dayTop: {value: DAY.top.clone()},
     dayHorizon: {value: DAY.hor.clone()},
@@ -901,7 +916,7 @@ let touchRise = false;
   jb.addEventListener('pointerdown', e => {
     e.preventDefault();
     if (window.__kl?.actor) window.__kl.actor.tap = touchRise = true;
-    else if (!fly){ if (onGround){ vy = 7.5; onGround = false; } }
+    else if (!fly) walker?.jump();
     else touchRise = true;
   });
   jb.addEventListener('pointerup', () => touchRise = false);
@@ -928,7 +943,7 @@ document.getElementById('btnTP').onclick = () => {
   const tp = document.getElementById('teleport');
   tp.style.display = tp.style.display === 'none' ? 'block' : 'none'; closePanels(); if (tp.style.display !== 'none') finder.refresh();
 };
-function closePanels(){ for (const [n, b] of [['skyPick', 'btnDay'], ['rideList', 'btnRide']]){ const e = document.getElementById(n); if (e){ e.style.display = 'none'; document.getElementById(b)?.setAttribute('aria-expanded', 'false'); } } }      // one panel at a time
+function closePanels(){ for (const [n, b] of [['skyPick', 'btnDay'], ['rideList', 'btnRide'], ['gfxPick', 'btnGfx']]){ const e = document.getElementById(n); if (e){ e.style.display = 'none'; document.getElementById(b)?.setAttribute('aria-expanded', 'false'); } } }      // one panel at a time
 function toggleHelp(){ const off = document.getElementById('hud').classList.toggle('min'); document.getElementById('btnHelp').setAttribute('aria-expanded', !off); }
 document.getElementById('btnHelp').onclick = e => { e.currentTarget.blur(); toggleHelp(); };
 document.getElementById('btnMode').onclick = () => toggleMode();
@@ -977,18 +992,17 @@ function setFly(on){
   document.body.classList.toggle('flymode', fly);   // shows the DOWN button on phones
   if (!fly){
     // enter walk mode: gravity takes over from current height
-    vy = 0; onGround = false;
+    walker?.drop();
     // if toggled while inside a building volume, hop up so collision doesn't trap us
     const bh = buildingHeightAt(cam.position.x, cam.position.z), G = groundAt(cam.position.x, cam.position.z);
     if (bh > 2.2 && cam.position.y < G + bh + EYE){
       cam.position.y = G + bh + EYE + 0.1;
-      onGround = true;
     }
   }
   updateModeEl();
 }
 const keys = {};
-addEventListener('keydown', e => {
+addEventListener('keydown', e => { if (!opened) return;
   keys[e.code] = true;
   if (e.code === 'KeyF') toggleMode();
   if (e.code === 'KeyN') setNight(!night);
@@ -997,7 +1011,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => keys[e.code] = false);
 // don't let a focused UI button swallow Space/Enter for the canvas; clear keys on focus loss
-addEventListener('keydown', e => {
+addEventListener('keydown', e => { if (!opened) return;
   if ((e.code === 'Space' || e.code === 'Enter') && e.target instanceof HTMLButtonElement){
     e.preventDefault();
   }
@@ -1010,28 +1024,16 @@ const _dir = new THREE.Vector3();
 // ================= teleport menu =================
 // All positions measured from OSM (metres from KLCC, x east, z south). `look` = what to face.
 const lookYaw = (px, pz, tx, tz) => Math.atan2(-(tx - px), -(tz - pz));   // fwd = (-sin yaw, -cos yaw)
-const spot = (name, x, y, z, tx, tz, walk = true) => ({name, pos: [x, y, z], yaw: lookYaw(x, z, tx, tz), walk});
-const teleportSpots = CITY.spots.map(p => ({ ...spot(p.name, p.x, p.y, p.z, p.tx, p.tz, p.walk), deck: p.deck }));
-function safeSpawn(x, z){
-  // if spawn is inside a building collision cell, search outward for a free spot
-  if (buildingHeightAt(x, z) < 2.2) return [x, z];
-  for (let r = 8; r <= 120; r += 8){
-    for (let a = 0; a < 12; a++){
-      const ang = a / 12 * Math.PI * 2;
-      const px = x + Math.cos(ang) * r, pz = z + Math.sin(ang) * r;
-      if (buildingHeightAt(px, pz) < 2.2) return [px, pz];
-    }
-  }
-  return [x, z];
-}
+const spot = (name, x, y, z, tx, tz, walk = true) => ({name, pos: [x, y, z], yaw: lookYaw(x, z, tx, tz), walk, to: [tx, tz]});
+const teleportSpots = CITY.spots.map(p => ({ ...spot(p.name, p.x, p.y, p.z, p.tx, p.tz, p.walk), deck: p.deck, up: p.up, trust: true }));
+let arrived = null;      // the last teleport: looked at again when a landmark is built around it
 function teleportTo(spot){
-  const [sx, sz] = safeSpawn(spot.pos[0], spot.pos[2]);
+  const to = spot.to, [sx, sz] = walker && spot.walk ? walker.spawn(spot.pos[0], spot.pos[2], to, spot.trust) : [spot.pos[0], spot.pos[2]]; arrived = walker && spot.walk ? { spot, at: performance.now() } : null;
   const G = groundAt(sx, sz);
   cam.position.set(sx, spot.pos[1] + G, sz);
-  yaw = spot.yaw; pitch = 0;
-  vy = 0; onGround = true; groundY = G;
+  yaw = to ? lookYaw(sx, sz, ...to) : spot.yaw; pitch = spot.up || 0;      // `up`: a tower is looked up at
   if (fly === spot.walk) setFly(!spot.walk);
-  if (!fly) cam.position.y = (spot.deck && LANDMARKS.deckAt?.(sx, sz)?.y || G) + EYE;
+  if (!fly){ const d = spot.deck && LANDMARKS.deckAt?.(sx, sz)?.y; if (walker) walker.place(sx, sz, d || undefined); else cam.position.y = (d || G) + EYE; }
   window.__kl.actor?.place(sx, sz, yaw);
   toast('Teleport: ' + spot.name);
   applyLook();
@@ -1054,8 +1056,8 @@ const finder = mountFinder({
   }
   btn.onclick = () => { show(panel.style.display === 'none'); btn.blur(); };
 }
-addEventListener('keydown', e => {
-  if (e.code === 'Escape') document.getElementById('cityPick').style.display = 'none';
+addEventListener('keydown', e => { if (!opened) return;
+  if (e.code === 'Escape') for (const k of ['cityPick', 'teleport']) document.getElementById(k).style.display = 'none';
   if (e.code === 'KeyT'){
     const tp = document.getElementById('teleport');
     tp.style.display = tp.style.display === 'none' ? 'block' : 'none'; closePanels(); if (tp.style.display !== 'none') finder.refresh();
@@ -1074,7 +1076,6 @@ addEventListener('keydown', e => {
 const GRAVITY = 9.81 * 2.2;   // slightly heavy = arcade feel
 const PLAYER_R = 0.45;        // body radius
 const EYE = 1.7;
-let vy = 0, onGround = true, groundY = 0;
 // collision grid: rasterize building FOOTPRINTS (roof triangles filled into cells)
 // so walls of any length block along their full span and interiors are solid
 const CGRID = 3;  // 3 m cells
@@ -1159,12 +1160,23 @@ if (TERRAIN){
   for (const c of [...city.children]) drape(c);
   settle = drape;
 }
-addEventListener('keydown', e => {
-  if (e.code === 'Space' && !fly && onGround){ vy = 7.5; onGround = false; }  // jump
+addEventListener('keydown', e => { if (!opened) return;
+  if (e.code === 'Space' && !e.repeat && !fly && !window.__kl.actor) walker?.jump();
 });
 
+// ---- the body on foot (game/walk.js, game/solid.js). The kaiju game brings bodies of its own.
 // a landmark's deck, when the eye is above it (below it one walks underneath)
 const onDeck = (x, z, eye) => { const d = LANDMARKS.deckAt?.(x, z); return d && Math.abs(d.k) < 16 && eye > d.y + .4 ? d : null; };
+// flying stays between the street and the clouds, and over the land: never under the ground, never out through the sky
+const SKY_TOP = 1200, AIR_MIN = 1.2, AIR_OUT = 1500;
+function keepInAir(p){
+  p.x = THREE.MathUtils.clamp(p.x, BOUNDS.minX - AIR_OUT, BOUNDS.maxX + AIR_OUT); p.z = THREE.MathUtils.clamp(p.z, BOUNDS.minZ - AIR_OUT, BOUNDS.maxZ + AIR_OUT);
+  const low = groundAt(p.x, p.z) + AIR_MIN; p.y = THREE.MathUtils.clamp(p.y, low, Math.max(SKY_TOP, low + 200));
+}
+const overWater = rivers ? rivers.at : s.water && !PLAYING ? (() => { const W = s.water.slice(), C = 32, G = new Map(); for (let t = 0; t < W.length; t += 9) for (let a = Math.floor(Math.min(W[t], W[t + 3], W[t + 6]) / C); a <= Math.floor(Math.max(W[t], W[t + 3], W[t + 6]) / C); a++) for (let b = Math.floor(Math.min(W[t + 2], W[t + 5], W[t + 8]) / C); b <= Math.floor(Math.max(W[t + 2], W[t + 5], W[t + 8]) / C); b++){ const k = a * 65536 + b, l = G.get(k); l ? l.push(t) : G.set(k, [t]); }
+  return (x, z) => { for (const i of G.get(Math.floor(x / C) * 65536 + Math.floor(z / C)) ?? []){ const e = (a, b) => (W[b] - W[a]) * (z - W[a + 2]) - (W[b + 2] - W[a + 2]) * (x - W[a]), p = e(i, i + 3), q = e(i + 3, i + 6), r = e(i + 6, i); if (p >= 0 && q >= 0 && r >= 0 || p <= 0 && q <= 0 && r <= 0){ const y = groundAt(x, z) + .09; return { y, bed: y - 2.2 }; } } return null; }; })() : null;
+const walker = PLAYING ? null : makeWalker({ kl: { onDeck, onRoad, foliage, traffic, lamps: streetLights[0] }, cam, eye: EYE, gravity: GRAVITY, groundAt, buildings: built.list, water: rivers ?? (overWater && { at: (x, z) => LANDMARKS.ownShore?.(x, z) ? null : overWater(x, z), walls: [], floors: bund ? Array.from(bund, (v, i) => i % 3 === 1 ? v + groundAt(bund[i - 1], bund[i + 1]) : v) : [] }), structure: roads3d?.structure.geometry.getAttribute('position').array, roads: s.roads, zones: LANDMARKS.zones ?? [], toast,
+  deck: LANDMARKS.deckAt && ((x, z, nx, nz, eye) => { const d = onDeck(nx, nz, eye); return d ? Math.abs(d.k) > (d.walk ?? 1e9) : onDeck(x, z, eye)?.y > 2; }) });      // the parapet, and the end of a high deck
 function move(dt, g = {mx:0, mz:0, my:0}){
   const sprint = keys.ShiftLeft || keys.ShiftRight || gpSprint || touchSprint;
   const speed = (fly ? baseSpeed : (sprint ? 9.5 : 4.2));  // real human speeds: 4.2 walk / 9.5 run
@@ -1180,45 +1192,11 @@ function move(dt, g = {mx:0, mz:0, my:0}){
   if (fly) _dir.y += (keys.Space?1:0) - (keys.KeyC?1:0) + g.my;
   if (_dir.lengthSq() > 0){
     _dir.normalize().multiplyScalar(speed*dt);
-    // collision: try X and Z separately (slide along walls)
-    if (fly){
-      cam.position.add(_dir);
-    } else {
-      const nx = cam.position.x + _dir.x, nz = cam.position.z + _dir.z;
-      // wall check: sample at player radius around next position
-      const blockedAt = (px, pz) => {
-        const d = onDeck(px, pz, cam.position.y); if (d ? Math.abs(d.k) > d.walk : onDeck(cam.position.x, cam.position.z, cam.position.y)?.y > 2) return true;      // the parapet, and the end of a high deck
-        // check 4 sample points around the circle
-        for (const [ox, oz] of [[PLAYER_R,0],[-PLAYER_R,0],[0,PLAYER_R],[0,-PLAYER_R]]){
-          if (buildingHeightAt(px+ox, pz+oz) > 2.2) return true;  // inside a building wall zone
-        }
-        return false;
-      };
-      let moveX = _dir.x, moveZ = _dir.z;
-      if (blockedAt(cam.position.x + moveX, cam.position.z)){
-        moveX = 0;   // blocked horizontally → slide
-      }
-      if (blockedAt(cam.position.x + moveX, cam.position.z + moveZ)){
-        moveZ = 0;
-      }
-      cam.position.x += moveX;
-      cam.position.z += moveZ;
-    }
+    if (fly) cam.position.add(_dir);
   }
-  if (!fly){
-    // gravity + ground: stand on street (0.15) or land on building roofs
-    vy -= GRAVITY * dt;
-    cam.position.y += vy * dt;
-    const bh = buildingHeightAt(cam.position.x, cam.position.z), G = groundAt(cam.position.x, cam.position.z);
-    // eye level above the terrain on the street, or above the roof if we are on top of a building
-    const deck = onDeck(cam.position.x, cam.position.z, cam.position.y);
-    const floorY = deck ? deck.y + EYE : G + ((bh > 2.2 && cam.position.y >= G + bh + EYE - 0.5) ? bh + EYE : EYE);
-    if (cam.position.y <= floorY && vy <= 0){
-      cam.position.y = floorY;
-      vy = 0; onGround = true;
-    } else {
-      onGround = false;
-    }
+  if (fly) keepInAir(cam.position);
+  if (!fly && walker){
+    walker.step(dt, _dir.x, _dir.z, yaw, sprint);
     cam.position.x = THREE.MathUtils.clamp(cam.position.x, BOUNDS.minX, BOUNDS.maxX);
     cam.position.z = THREE.MathUtils.clamp(cam.position.z, BOUNDS.minZ, BOUNDS.maxZ);
   }
@@ -1353,21 +1331,26 @@ const bigMap = window.__map = mountBigMap({
 let _drawCallReported = false, _last = 0;
 let _fps = 0, _fpsFrames = 0, _fpsT = performance.now();
 // dev/verification hooks
-const governor = new Governor({ renderer, sun, look, maxRatio: renderer.getPixelRatio() });
+const governor = new Governor({ renderer, sun, look, maxRatio: renderer.getPixelRatio() }), gfx = new Graphics({ renderer, look, sun, governor, playing: PLAYING, setFov: v => { zoomFov.base = v; setZoom(v); } });
 s.buildings = s.glass = s.roads = s.roads_c = s.green = s.water = s.paved = s.bare = s.tarmac = null; roads3d = null;      // all built: free the raw data
 // ================= opening and the landmark queue =================
 let opened = false;
 async function openCity(){
-  if (opened) return; await step('Almost there…');
+  if (opened) return; await step('Almost there…', .92);
   const near = landmarksLater.findIndex(l => Math.hypot(l.x - cam.position.x, l.z - cam.position.z) < 700); if (near >= 0) addLandmark(near);      // the one the visitor starts beside
   await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 12000))]).catch(() => {});      // shaders are compiled side by side, off the main thread
-  if (opened) return; opened = true; renderer.setAnimationLoop(frame); const el = document.getElementById('loading'); el.style.opacity = 0; setTimeout(() => { el.style.display = 'none'; }, 700); landmarkQueue(); sliced(treeJob).then(t => foliage.setFixed(t));
+  if (opened) return; opened = true; for (const k in keys) keys[k] = false; say('Welcome to ' + CITY.name, 1); renderer.setAnimationLoop(frame); const el = document.getElementById('loading'); el.style.opacity = 0; setTimeout(() => { el.style.display = 'none'; }, 700); landmarkQueue(); for (const g of landmarks.groups.concat(landmarks.rigs.map(r => r.group).filter(Boolean), rails?.group ?? [], built.roofs.filter(m => /canopy/.test(m.name + m.material?.name)))){ solidify(g); if (!built.roofs.includes(g) && g !== rails?.group) orderParts(g); } sliced(treeJob).then(t => foliage.setFixed(t));
 }
 function addLandmark(i){
   return placeLandmark(finish(landmarksLater.splice(i, 1)[0].make()));
 }
+// walls and floors of a model, worked out a little at a time. Water, light, glass haze and leaves are left out
+const fineAt = new THREE.Vector3(1e9, 0, 0); let solidJobs = Promise.resolve(); const AIRY = o => o.visible === false || /water|glow|light|leaf|leaves|frond|bush|tree|palm|sign|text/i.test(o.name + ' ' + [o.material].flat().map(m => m?.name ?? '').join(' ')) || [o.material].flat().some(m => m?.isShaderMaterial || m?.alphaTest > 0 || m?.transparent && m.opacity < .5);
+function solidify(g){ if (walker) solidJobs = solidJobs.then(() => sliced(walker.S.model(g, AIRY))).then(() => { if (arrived && !fly && performance.now() - arrived.at < 30000){ const p = cam.position, s0 = arrived.spot; if (Math.hypot(p.x - s0.pos[0], p.z - s0.pos[2]) < 200 && /wall|roof|building/.test(walker.fair(p.x, p.z, false))){ const keep = arrived.at; teleportTo({ ...s0, trust: false }); if (arrived) arrived.at = keep - 1000; } } }).catch(e => console.warn('[solid]', e)); }
+// after its walls are known, the parts of a model are put in order of size (render/fine.js)
+function orderParts(g){ solidJobs = solidJobs.then(() => sliced(fineSteps(g))).catch(e => console.warn('[fine]', e)); }
 function placeLandmark(m){
-  for (const g of m.groups){ city.add(g); settle(g); g.updateMatrixWorld(true); }
+  for (const g of m.groups){ city.add(g); settle(g); g.updateMatrixWorld(true); solidify(g); orderParts(g); }
   if (m.rig) landmarkRigs.push(m.rig); m.setNight?.(night); return m.groups;
 }
 // One model at a time, nearest first, with room between them for touches. Phones build a model only when it is near enough to be seen.
@@ -1383,8 +1366,8 @@ async function landmarkQueue(all = false){
   }
 }
 window.__kl = {
-  open: openCity, isOpen: () => opened, landmarksLeft: () => landmarksLater.length, landmarkQueue,
-  noTrees: LANDMARKS.noTrees, nameTaken: (x, z) => !!names?.taken(x, z), finder, data: DATA, governor, city_id: CITY.id,
+  open: openCity, progress: step, isOpen: () => opened, landmarksLeft: () => landmarksLater.length, landmarkQueue,
+  noTrees: LANDMARKS.noTrees, nameTaken: (x, z) => !!names?.taken(x, z), finder, data: DATA, governor, gfx, city_id: CITY.id,
   THREE, scene, city, camera: cam, renderer,
   setView(x, y, z, yawV, pitchV){
     cam.position.set(x, y, z);
@@ -1398,14 +1381,15 @@ window.__kl = {
   },
   setFly, setNight, daylight, onRoad, setEnv: n => { skyName = n; if (!night) scene.environment = dayEnv(); }, winLit: winMats, streetLamps: k => streetLights.forEach(l => { l.headOn.emissiveIntensity = 3 * k; l.poolInst.visible = k > .5; lampPower(k); }), teleportTo, toast, sun, ambient, hemi, skyMat,
   groundAt, grid: GRID, buildingHeightAt, bounds: BOUNDS, cameraObj: cam, three: camera,
-  traffic, rails, playing: new URLSearchParams(location.search).has('play'), actor: null, buildings: built.list, solids: LANDMARKS.solids, blips: mapBlips,      // actor: a player with its own way of moving (kaiju/play.js)
+  traffic, rails, playing: PLAYING, actor: null, buildings: built.list, solids: LANDMARKS.solids, blips: mapBlips,      // actor: a player with its own way of moving (kaiju/play.js)
+  walker, rivers, solidReady: () => solidJobs, onDeck, spots: teleportSpots, goTo: i => teleportTo(teleportSpots[i]), isFly: () => fly,
   input: { keys, dragging: () => canvasPtrs.size > 0, held: () => touchRise, run: () => !!(keys.ShiftLeft || keys.ShiftRight || gpSprint || touchSprint) },
   meshes: { ground, roadMesh, greenMesh }, wet: waterPos, look,
   buildingInfo: built.infoAt, cityMeshes: [...built.walls, ...built.roofs], foliage, cover, DAY, NIGHT, lamps: streetLights[0]
 };
 // ================= streets, people, signs and routes (game/*.js) =================
 const playFile = new URLSearchParams(location.search).get('play') === 'cat' ? './kaiju/play.js' : '', play = playFile && import(playFile);      // ?play=cat: the cat of the kaiju game (kaiju/)
-step('Laying the streets…').then(async () => { if (play) (await play).prepare(window.__kl); return import('./game/city.js'); }).then(async ({ City }) => { await (window.__life = new City(window.__kl)).init(); }).then(async () => { if (play) (await play).start(window.__kl); }).catch(e => { console.error('[city] failed to load', e); openCity(); });
+step('Laying the streets…', .5).then(async () => { if (play) (await play).prepare(window.__kl); return import('./game/city.js'); }).then(async ({ City }) => { await (window.__life = new City(window.__kl)).init(); }).then(async () => { if (play) (await play).start(window.__kl); }).catch(e => { console.error('[city] failed to load', e); openCity(); });
 function frame(){
   const dt = Math.min(clock.getDelta(), 0.1);
   const t = clock.elapsedTime;
@@ -1428,7 +1412,7 @@ function frame(){
   updateTrains(go); window.__kl.actor?.after?.(dt);      // after: who rides along moves with the vehicle
   updateSunFollow();
   updateSkyFollow(); if (look){ look.night = night; look.plain = !!window.__kl.actor; look.wet = window.__life?.weather?.uWet?.value ?? 0; look.base = groundAt(cam.position.x, cam.position.z); }
-  drawMinimap();
+  drawMinimap(); { const p = cam.position; fineUpdate(camera, renderer.domElement.height, Math.abs(p.x - fineAt.x) + Math.abs(p.z - fineAt.z) > 60); fineAt.copy(p); }
   if (window.__kl.draw) window.__kl.draw(renderer, scene, camera); else if (look) look.draw(scene, camera); else renderer.render(scene, camera);      // draw: another way to show the frame (cat vision)
   if (!_drawCallReported){ _drawCallReported = true; console.log('[kl3d] draw calls/frame:', renderer.info.render.calls); }
 }

@@ -105,6 +105,8 @@ export function buildRoads3D(R){
           // inner parapet face, parapet cap
           wall([e0[0], h0 + 0.1, e0[1]], [e1[0], h1 + 0.1, e1[1]], [e1[0], top1, e1[1]], [e0[0], top0, e0[1]], C_PARAPET);
           wall([e0[0], top0, e0[1]], [e1[0], top1, e1[1]], [o1[0], top1, o1[1]], [o0[0], top0, o0[1]], C_PARAPET);
+          // the ends are closed: nobody looks into a hollow wall
+          for (const [t, end] of [[a, a > 0 || i === 0 || Math.max(H(i - 1), h0) < .6], [b, b < 1 || i === n - 2 || Math.max(h1, H(i + 2)) < .6]]) if (end){ const q = (p, r) => mix(p, r, t); quad(q([e0[0], b0, e0[1]], [e1[0], b1, e1[1]]), q([o0[0], b0, o0[1]], [o1[0], b1, o1[1]]), q([o0[0], top0, o0[1]], [o1[0], top1, o1[1]]), q([e0[0], top0, e0[1]], [e1[0], top1, e1[1]]), C_PARAPET); }
         }
       }
       if (!embank){

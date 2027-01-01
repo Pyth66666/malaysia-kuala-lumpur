@@ -64,7 +64,7 @@ if (a.b > 0.02){ // playground: blue rubber with islands of sand colour
   float isle = smoothstep(0.55, 0.57, kn(wp / 9.0 + 3.7)); vec3 c = mix(vec3(0.030, 0.215, 0.46), vec3(0.56, 0.42, 0.24), isle); c = mix(c, vec3(0.05, 0.36, 0.33), smoothstep(0.66, 0.68, kn(wp / 7.0 + 31.0)) * (1.0 - isle)); float k = cut(a.b, w); col = mix(col, c * (0.9 + 0.2 * h2(floor(wp * 40.0)) * (1.0 - smoothstep(0.01, 0.05, px))), k); pkR = mix(pkR, 0.88, k); }
 if (a.g > 0.02){ // running track
   float k = cut(a.g, w), rim = cut(a.g + 0.32, w) - cut(a.g - 0.30, w); vec3 c = vec3(0.36, 0.070, 0.040) * (0.86 + 0.2 * n2 + 0.12 * h2(floor(wp * 55.0)) * (1.0 - smoothstep(0.01, 0.04, px))); col = mix(col, c, k); col = mix(col, vec3(0.62, 0.58, 0.51), clamp(rim, 0.0, 1.0) * 0.55); pkR = mix(pkR, 0.9, k); }
-diffuseColor.rgb = col;`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = pkR;'); };
+diffuseColor.rgb = col; wetK = mix(0.05, 0.8, clamp(max(max(a.r, a.g * 0.5), max(b.r, b.g)) * 2.0, 0.0, 1.0));`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = pkR;'); };
   m.customProgramCacheKey = () => 'kl-park' + S; return m;
 }
 const poly = (rings, y) => { const s = new THREE.Shape(pts(rings[0]).slice(0, -1).map(p => new THREE.Vector2(p[0], -p[1]))); for (const h of rings.slice(1)) s.holes.push(new THREE.Path(pts(h).slice(0, -1).map(p => new THREE.Vector2(p[0], -p[1])))); return new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2).translate(0, y, 0).toNonIndexed(); };

@@ -25,7 +25,7 @@ export const copySky = a => Object.fromEntries(Object.entries(a).map(([n, v]) =>
 // The sky of a time of day under a weather.
 export function skyFor(time, weather){ const T = SKIES[time] ?? SKIES.day, o = copySky(T); if (weather === 'rain'){ mixSky(T, SKIES.rain, time === 'day' ? 1 : .86, o); o.dir.copy(T.dir); o.wet = 1; o.over = 1; o.street = T.street; } else if (weather === 'wind'){ mixSky(T, SKIES.wind, time === 'day' ? 1 : .35, o); o.dir.copy(T.dir); for (const n of ['wind', 'drift', 'cover']) o[n] = SKIES.wind[n]; o.cars = T.cars; } return o; }
 export const DAY = copySky(SKIES.day);      // the sky of the moment: skyFor() is worked into it, and everything reads it here
-export const NIGHT = { bg: new THREE.Color(0x231f33), fogC: new THREE.Color(0x352b38), fogNear: 260, fogFar: 4600, sunI: 0.0, ambI: 0.36, hemiI: 0.52, expo: 1.08 };
+export const NIGHT = { bg: new THREE.Color(0x231f33), fogC: new THREE.Color(0x352b38), fogNear: 260, fogFar: 4600, sunI: 0.0, ambI: 0.40, hemiI: 0.72, expo: 1.2 };
 
 export const SKY_FRAGMENT = `
     varying vec3 vDir;
@@ -34,6 +34,7 @@ export const SKY_FRAGMENT = `
     uniform vec3 dayTop, dayHorizon, nightTop, nightHorizon, sunDir, moonDir;
     float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719))) * 43758.5453); }
     ${NOISE}
+    #include <kl_out>
     #ifdef LITE
     float fbm(vec2 p){ return kn(p) * 0.50 + kn(p * 2.3 + 7.1) * 0.30 + kn(p * 6.1 + 3.7) * 0.20; }
     #else
@@ -56,7 +57,8 @@ export const SKY_FRAGMENT = `
         #else
         float lit = clamp(0.62 + (n - fbm(cp + sunDir.xz * 0.16)) * 3.2, 0.0, 1.0);
         #endif
-        vec3 cl = mix(disp(cloudA), disp(cloudB), lit); cl = mix(cl, disp(dayHorizon), 0.45 * pow(1.0 - h, 6.0)); cl += disp(glowC) * uHalo * pow(sunAmt, 5.0) * (1.0 - lit) * 0.7;      // thin edges near the sun glow cl = mix(cl, mix(vec3(0.52, 0.40, 0.50), vec3(1.0, 0.70, 0.50), lit), uDusk); cl = mix(cl, mix(vec3(0.17, 0.09, 0.09), vec3(0.98, 0.44, 0.17), lit * lit), uWar); cl += vec3(0.5, 0.55, 0.65) * uFlash * n;
+        vec3 cl = mix(disp(cloudA), disp(cloudB), lit); cl = mix(cl, disp(dayHorizon), 0.45 * pow(1.0 - h, 6.0)); cl += disp(glowC) * uHalo * pow(sunAmt, 5.0) * (1.0 - lit) * 0.7; cl += vec3(0.5, 0.55, 0.65) * uFlash * n;      // thin edges near the sun glow; lightning lights the clouds
+        // cl = mix(cl, mix(vec3(0.52, 0.40, 0.50), vec3(1.0, 0.70, 0.50), lit), uDusk); cl = mix(cl, mix(vec3(0.17, 0.09, 0.09), vec3(0.98, 0.44, 0.17), lit * lit), uWar);
         dayCol = mix(dayCol, cl, c * 0.92); nightCol = mix(nightCol, vec3(0.23, 0.20, 0.25), c * 0.55);      // city glow under the clouds
       }
       dayCol = mix(dayCol, mix(vec3(0.53, 0.55, 0.45), vec3(0.40, 0.42, 0.37), smoothstep(0.0, 0.7, dir.y)), uSick * mix(1.0, 0.7, smoothstep(0.05, 0.6, dir.y)));      // uSick: grey green dust
@@ -68,7 +70,7 @@ export const SKY_FRAGMENT = `
       if (uNight > 0.5 && dir.y > 0.2){ vec3 cell = floor(dir * 420.0); if (hash(cell) > 0.9988) col += vec3(0.5) * hash(cell + 1.0) * smoothstep(0.2, 0.6, dir.y); }   // few stars: KL is bright
       col += (hash(vec3(gl_FragCoord.xy, 1.0)) - 0.5) / 180.0;                  // dither, so the gradient does not band
       if (uLinear > 0.0) col = pow(max(col, 0.0), vec3(2.2)) * uLinear;      // drawn into a picture that is toned later
-      gl_FragColor = vec4(col, 1.0 - smoothstep(0.9985, 0.9997, sunAmt) * (1.0 - uNight) * (1.0 - uStorm) * .8);      // alpha: the sun's disc glows (render/look.js)
+      gl_FragColor = vec4(klOut(col), 1.0 - smoothstep(0.9985, 0.9997, sunAmt) * (1.0 - uNight) * (1.0 - uStorm) * .8);      // alpha: the sun's disc glows (render/look.js)
     }`;
 
 // What glass and wet roads reflect: sky, clouds, and a blurred skyline with greenery below it.

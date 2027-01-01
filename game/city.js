@@ -10,11 +10,13 @@ import { Lod } from './chunks.js';
 import { People } from './people.js';
 import { Weather } from './weather.js';
 import { mountSkyBar } from './skybar.js';
+import { mountGraphics } from './graphicspanel.js';
 import { Sites } from './sites.js';
 import { Transit } from './transit.js';
 import { Kerbside } from './kerbside.js';
 import { Animals } from './animals.js';
 import { Grime } from './grime.js';
+import { StreetLife } from './streetlife.js';
 import { Tolls } from './tolls.js';
 import { Poles } from './poles.js';
 import { loadStreets } from '../render/streets.js';
@@ -26,29 +28,33 @@ export class City {
   async init(){
     const [roads, places] = await Promise.all([this.kl.data.roads, this.kl.data.places.then(p => p.places)]);
     this.roadsForMap = roads.ways; this.graph = new RoadGraph(roads, 'drive'); this.places = places;
-    this.ground = new GroundLayer(this); this.setQuality(this.quality, false);
+    this.ground = new GroundLayer(this); this.kl.gfx.mount(this);
     const next = () => new Promise(r => setTimeout(r, 0)); await next();      // let the page answer touches between the heavy steps
-    this.lod = new Lod(this); this.lod.build(); this.update(0, 0); await this.kl.open();      // the city is cut into pieces: show it. Kerbs, people, signs and far landmarks follow
-    const plan = loadStreets(CITY.id).catch(e => { console.warn('[streets]', e.message); return null; }); await sliced(this.lod.restSteps()); this.streets = await plan; await sliced(this.ground.steps());
-    this.people = new People(this).build(); await next();
-    this.weather = new Weather(this).build(); mountSkyBar({ kl: this.kl, life: this });
-    this.street = new Street(this); this.street.build();
+    this.lod = new Lod(this); this.lod.build(); this.update(0, 0); const kl = this.kl, game = kl.playing, t0 = performance.now(), log = [], at = t => log.push(t + ' ' + Math.round(performance.now() - t0));
+    if (game) await kl.open();      // a game shows its own first scene
+    // what stands around the visitor comes first and behind the loading screen: kerbs and pavements, people, weather. Far tiles, signs and distant landmarks follow while one walks
+    const say = async (t, p) => { if (!game) await kl.progress(t, p); }, plan = CITY.streets ? loadStreets(CITY.id).catch(e => { console.warn('[streets]', e.message); return null; }) : null; if (game) await sliced(this.lod.restSteps());
+    await say('Laying the pavements…', .6); this.streets = await plan; at('streets'); await sliced(this.ground.steps(), game ? 8 : 24); at('ground');
+    await say('People are arriving…', .76); this.people = new People(this).build(); at('people'); await next();
+    this.weather = new Weather(this).build(); mountSkyBar({ kl: this.kl, life: this }); mountGraphics(this.kl); at('weather');
+    await say('Putting up lights and signs…', .84); this.street = new Street(this); this.street.build(); at('street');
+    if (!game){ kl.governor.loading = true; await kl.open(); at('open'); await sliced(this.lod.restSteps()); at('far'); } console.info('[loading]', log.join(', '));
     this.kl.traffic.walkers = this.people.crossing;
     this.kl.traffic.signal = (x, z, dx, dz) => this.street.mustStop(x, z, dx, dz, performance.now() / 1000); this.kl.traffic.setStops(places.filter(p => p.k === 'busstop'));
     for (const [id, f] of Object.entries(CITY.fronts)){                       // entrances that get a canopy, at their real OSM outline
       const pl = f.osmId && this.places.find(p => p.id === f.osmId); this.doors[id] = doorFor(pl ? { x: pl.x, z: pl.z, o: pl.o } : { x: f.x, z: f.z, o: f.outline }, this.graph);
     }
     if (this.kl.rails && this.kl.traffic.stops.length + this.kl.rails.stops.length && !this.kl.playing) this.transit = new Transit(this);      // ride the buses and trains
-    if (!this.kl.playing && CITY.id === 'kl') try { const K = new Kerbside(this.kl, roads.ways); await next(); this.tolls = new Tolls(this, roads.ways); await next(); this.poles = new Poles(this, roads.ways); await next(); this.grime = new Grime(this, K); await next(); this.animals = new Animals(this, K); const R = this.kl.renderer, L = [this.animals, this.grime, this.tolls, this.poles].map(q => q.group); await Promise.race([Promise.all(L.map(g => R.compileAsync(g, this.kl.three, this.kl.scene))), new Promise(r => setTimeout(r, 6000))]); } catch (e) { console.warn('[street life]', e); }
+    if (!this.kl.playing && CITY.id === 'kl') try { const K = new Kerbside(this.kl, roads.ways); await next(); this.tolls = new Tolls(this, roads.ways); await next(); this.poles = new Poles(this, roads.ways); await next(); this.grime = new Grime(this, K); await next(); this.animals = new Animals(this, K); this.life = new StreetLife(this, K); const R = this.kl.renderer, L = [this.animals, this.grime, this.tolls, this.poles].map(q => q.group); await Promise.race([Promise.all(L.map(g => R.compileAsync(g, this.kl.three, this.kl.scene))), new Promise(r => setTimeout(r, 6000))]); } catch (e) { console.warn('[street life]', e); }
     this.sites = new Sites(this); try { this.sites.build(); } catch (e) { console.warn('[sites]', e); }
+    { const t0 = performance.now(), done = () => { if (this.kl.landmarksLeft() && performance.now() - t0 < 30000) setTimeout(done, 1000); else this.kl.governor.loading = false; }; setTimeout(done, 4000); }
     new BuildingDetail(this).load().then(d => { this.detail = d; });      // signs, awnings and roof equipment arrive after the city is usable
   }
   get ready(){ return !!this.lod && this.kl.isOpen(); }
-  // low / medium / high change pixel ratio, shadows, detail radius, street trees, lane dashes. Phones start low, computers medium.
-  setQuality(q, rebuild = true){
-    const r = this.kl.renderer, had = r.shadowMap.enabled, dpr = devicePixelRatio || 1; this.quality = q;
-    this.kl.governor.setBase(LITE ? { low: Math.min(dpr, 1.25), medium: Math.min(dpr, 1.5), high: Math.min(dpr, 2) }[q] : { low: 0.75, medium: Math.min(dpr, 1), high: Math.min(dpr, 2) }[q]); if (this.kl.look) this.kl.look.full = q !== 'low';
-    r.shadowMap.enabled = q !== 'low' || LITE; if (had !== r.shadowMap.enabled) this.kl.scene.traverse(o => { if (o.material) for (const m of [o.material].flat()) m.needsUpdate = true; });
+  // presets live in render/settings.js; this part is how full the streets are and how far the city reaches
+  setQuality(q){ this.kl.gfx.set({ preset: q }); }
+  setDetail(q, view, rebuild = true){
+    this.quality = q; this.view = view; if (this.lod) this.lod.px = 1e9;
     if (!rebuild) return; const c = this.kl.camera.position; if (this.people) this.people.list = []; this.detail?.update(c.x, c.z, true); if (this.ground){ this.ground.dispose(); this.ground.build(); }
   }
   // ---- the way to a place: a yellow line along the streets and a tall pin over the goal
@@ -79,7 +85,7 @@ export class City {
     if (this.detail){ this.detail.update(c.x, c.z); this.detail.tick(); }
     this.street?.update(performance.now() / 1000, c.x, c.z);
     this.poles?.update(c.x, c.z, c.y - this.kl.groundAt(c.x, c.z));
-    this.animals?.update(d, c.x, c.y, c.z); this.grime?.update(c.x, c.z, c.y - this.kl.groundAt(c.x, c.z)); this.tolls?.update(!!this.kl.getState().night, c.x, c.z, d);
+    this.animals?.update(d, c.x, c.y, c.z); this.grime?.update(c.x, c.z, c.y - this.kl.groundAt(c.x, c.z)); this.life?.update(c.x, c.z, c.y - this.kl.groundAt(c.x, c.z), !!this.kl.getState().night); this.tolls?.update(!!this.kl.getState().night, c.x, c.z, d);
     if (this.pin){ this.pin.children[1].position.y = 13 + Math.sin(t * 3) * .7; const w = this.waypoint; if (Math.hypot(w.x - c.x, w.z - c.z) < 16){ if (w.name) this.kl.toast('You are at ' + w.name); this.endWay(); } else this.keepWay(performance.now()); }
   }
 }
