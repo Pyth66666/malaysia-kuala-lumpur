@@ -1,3 +1,7 @@
+# Update, 2027-01-01: graphics overhaul, phase 1 (branch grafik-realistik, not published)
+
+See GRAPHICS_CHANGELOG.md. Next: phase 2 (performance), then the HDR colour pipeline.
+
 # Update, 2027-01-01: street life in every district (on the laptop only, not committed)
 
 - **What stands on the streets:** `game/streetlife.js`. One `RULES` line per district (circle, street names, spacing, mix of groups); the first rule that fits a street wins, and a sparse `REST` rule fills the remaining city in 400 m tiles. Districts are built when the visitor comes near. Positions and mixes are invented, not surveyed.

@@ -5,13 +5,13 @@ const spot = (name, x, z, tx, tz, y = 1.7) => ({ name, x, y, z, tx, tz, walk: y 
 
 export const CITIES = {
   kl: {
-    id: 'kl', name: 'Kuala Lumpur', group: 'KualaLumpur', file: 'kuala_lumpur_center', bytes: 4.08e6, packed: 1460578, note: 'KLCC, KL Tower, Merdeka 118, ISTAC, Istana Negara',
+    id: 'kl', name: 'Kuala Lumpur', streets: true, group: 'KualaLumpur', file: 'kuala_lumpur_center', bytes: 4.08e6, packed: 1460578, note: 'KLCC, KL Tower, Merdeka 118, ISTAC, Istana Negara',
     start: { x: -160, z: 210 }, buses: [0xd7263d, 0x2e86de, 0xf0c419, 0xd7263d],                 // RapidKL red/blue/yellow
     spots: [
-      spot('KLCC Park', 232, 204, 10, -13), spot('Petronas Towers', 95, 75, 10, -13), spot('Sky (view city)', -620, 760, 10, -13, 420),
-      spot('KL Tower', -883, 640, -883, 546), spot('Merdeka 118', -1219, 1900, -1219, 1780), spot('Sultan Abdul Samad', -1995, 1005, -1926, 1011),
-      spot('Dataran Merdeka', -2005, 935, -2031, 1113), spot('KL Sentral', -2680, 2540, -2812, 2592), spot('Bukit Bintang', -78, 1200, -344, 1182),
-      spot('Chinatown (Petaling St)', -1470, 1610, -1448, 1571), spot('Masjid Jamek', -1735, 1035, -1780, 989), spot('Exchange 106 (TRX)', 700, 1900, 775, 1775),
+      { ...spot('KLCC Park', 200, 120, 10, -13), up: .34 }, { ...spot('Petronas Towers', -122, -121, 10, -13), up: .5 }, spot('Sky (view city)', -620, 760, 10, -13, 420),
+      { ...spot('KL Tower', -883, 720, -883, 546), up: .42 }, { ...spot('Merdeka 118', -1269, 1967, -1219, 1780), up: .42 }, spot('Sultan Abdul Samad', -1995, 1005, -1926, 1011),
+      spot('Dataran Merdeka', -2005, 935, -2031, 1113), spot('KL Sentral', -2833, 2492, -2829.7, 2517), spot('Bukit Bintang', -251, 1207, -344, 1182),
+      spot('Chinatown (Petaling St)', -1470, 1610, -1448, 1571), spot('Masjid Jamek', -1735, 1035, -1780, 989), { ...spot('Exchange 106 (TRX)', 700, 1900, 775, 1775), up: .3 },
       spot('KL Tower Sky Deck', -883 + 11.4, 546.5, -1219, 1780, 301.7), spot('Highway overpass', 300, 900, 10, -13),
       spot('ISTAC', -4170, -780, -4185, -850), spot('Masjid Negara', -2275, 1885, -2270, 1800), spot('Masjid Wilayah', -4440, -1475, -4575, -1583), spot('Islamic Arts Museum', -2350, 1800, -2440, 1800),
       spot('KL Railway Station', -2145, 2070, -2070, 2045), spot('KTM headquarters', -2150, 2065, -2115, 1950, 24), spot('Dayabumi', -2080, 1500, -1961, 1419, 30), spot('Tugu Negara', -3101, 1038, -3103, 987),
@@ -71,7 +71,7 @@ export const CITIES = {
     id: 'penang', name: 'Penang Bridge', hidden: true, group: 'Penang', file: 'penang_bridge', bytes: 7.2e5, packed: 176538, note: 'Jambatan Pulau Pinang, Gelugor, Perai',
     flat: true, water: 0x4f6b66, shore: 0x8d8576, start: { x: -140, z: -27, yaw: -1.35, deck: true }, buses: [0x1f4fa3, 0x1f4fa3, 0xf2f0ea, 0xd7263d],      // Rapid Penang blue
     spots: [
-      { ...spot('On the bridge (main span)', -140, -27, 113, 13), deck: true }, spot('Bridge from the sea, north', 330, -300, 0, 0, 22), spot('Bridge from the sea, south', -420, 330, 0, 0, 14), spot('Under the main span', -60, 62, 40, -40, 5.5),
+      { ...spot('On the bridge (main span)', -140, -27, 113, 13), deck: true }, spot('Bridge from the sea, north', 330, -300, 0, 0, 22), spot('Bridge from the sea, south', -420, 330, 0, 0, 14), spot('Under the main span', -60, 62, 40, -40, 10),
       spot('Tower top', -190, -95, 60, 10, 112), { ...spot('On the bridge (viaduct)', -1700, -262, 0, 0), deck: true }, spot('Sky (whole bridge)', -900, 620, 150, 0, 260), spot('Sky (from Perai)', 5300, 500, 3000, 350, 170), spot('Sky (from Gelugor)', -3900, -900, -1500, -260, 190),
     ],
     blips: [{ name: 'Main span', x: 0, z: 0, c: '#ffd25e' }],

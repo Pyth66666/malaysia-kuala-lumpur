@@ -29,11 +29,15 @@ export class City {
     this.roadsForMap = roads.ways; this.graph = new RoadGraph(roads, 'drive'); this.places = places;
     this.ground = new GroundLayer(this); this.setQuality(this.quality, false);
     const next = () => new Promise(r => setTimeout(r, 0)); await next();      // let the page answer touches between the heavy steps
-    this.lod = new Lod(this); this.lod.build(); this.update(0, 0); await this.kl.open();      // the city is cut into pieces: show it. Kerbs, people, signs and far landmarks follow
-    const plan = loadStreets(CITY.id).catch(e => { console.warn('[streets]', e.message); return null; }); await sliced(this.lod.restSteps()); this.streets = await plan; await sliced(this.ground.steps());
-    this.people = new People(this).build(); await next();
-    this.weather = new Weather(this).build(); mountSkyBar({ kl: this.kl, life: this });
-    this.street = new Street(this); this.street.build();
+    this.lod = new Lod(this); this.lod.build(); this.update(0, 0); const kl = this.kl, game = kl.playing, t0 = performance.now(), log = [], at = t => log.push(t + ' ' + Math.round(performance.now() - t0));
+    if (game) await kl.open();      // a game shows its own first scene
+    // what stands around the visitor comes first and behind the loading screen: kerbs and pavements, people, weather. Far tiles, signs and distant landmarks follow while one walks
+    const say = async (t, p) => { if (!game) await kl.progress(t, p); }, plan = CITY.streets ? loadStreets(CITY.id).catch(e => { console.warn('[streets]', e.message); return null; }) : null; if (game) await sliced(this.lod.restSteps());
+    await say('Laying the pavements…', .6); this.streets = await plan; at('streets'); await sliced(this.ground.steps(), game ? 8 : 24); at('ground');
+    await say('People are arriving…', .76); this.people = new People(this).build(); at('people'); await next();
+    this.weather = new Weather(this).build(); mountSkyBar({ kl: this.kl, life: this }); at('weather');
+    await say('Putting up lights and signs…', .84); this.street = new Street(this); this.street.build(); at('street');
+    if (!game){ kl.governor.loading = true; await kl.open(); at('open'); await sliced(this.lod.restSteps()); at('far'); } console.info('[loading]', log.join(', '));
     this.kl.traffic.walkers = this.people.crossing;
     this.kl.traffic.signal = (x, z, dx, dz) => this.street.mustStop(x, z, dx, dz, performance.now() / 1000); this.kl.traffic.setStops(places.filter(p => p.k === 'busstop'));
     for (const [id, f] of Object.entries(CITY.fronts)){                       // entrances that get a canopy, at their real OSM outline
@@ -42,6 +46,7 @@ export class City {
     if (this.kl.rails && this.kl.traffic.stops.length + this.kl.rails.stops.length && !this.kl.playing) this.transit = new Transit(this);      // ride the buses and trains
     if (!this.kl.playing && CITY.id === 'kl') try { const K = new Kerbside(this.kl, roads.ways); await next(); this.tolls = new Tolls(this, roads.ways); await next(); this.poles = new Poles(this, roads.ways); await next(); this.grime = new Grime(this, K); await next(); this.animals = new Animals(this, K); this.life = new StreetLife(this, K); const R = this.kl.renderer, L = [this.animals, this.grime, this.tolls, this.poles].map(q => q.group); await Promise.race([Promise.all(L.map(g => R.compileAsync(g, this.kl.three, this.kl.scene))), new Promise(r => setTimeout(r, 6000))]); } catch (e) { console.warn('[street life]', e); }
     this.sites = new Sites(this); try { this.sites.build(); } catch (e) { console.warn('[sites]', e); }
+    setTimeout(() => { this.kl.governor.loading = false; }, 4000);
     new BuildingDetail(this).load().then(d => { this.detail = d; });      // signs, awnings and roof equipment arrive after the city is usable
   }
   get ready(){ return !!this.lod && this.kl.isOpen(); }

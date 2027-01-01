@@ -67,7 +67,7 @@ function billboard(w, h, y0){ const m = new Mesh3(), W = w / 2; for (const a of 
 export class Foliage {
   constructor(scene){
     this.scene = scene; this.sets = {}; this.street = this.fixed = new Float32Array(0); this.center = [1e9, 1e9, 1e9]; this.map = atlas();
-    const mat = new THREE.MeshStandardMaterial({ map: this.map, vertexColors: true, alphaTest: .42, roughness: .92, side: THREE.DoubleSide, envMapIntensity: .55 }); mat.name = 'foliage';
+    const mat = new THREE.MeshStandardMaterial({ map: this.map, vertexColors: true, alphaTest: .42, roughness: .92, side: THREE.DoubleSide, envMapIntensity: .55 }); mat.name = 'foliage'; mat.defines.WETK = '0.0';
     const W = this.uW = { t: { value: 0 }, k: { value: 0 }, g: { value: 0 } };      // sway: crowns lean with the gusts and their leaves flutter
     mat.onBeforeCompile = sh => {                       // cards are lit as one round crown, not as separate flat sheets, and leaves let some sun through
       sh.uniforms.uWT = W.t; sh.uniforms.uWK = W.k; sh.uniforms.uWG = W.g; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWT, uWK, uWG;').replace('#include <project_vertex>', `vec4 mvPosition = vec4(transformed, 1.0);

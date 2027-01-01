@@ -1,16 +1,17 @@
 // The finish of the picture on computers: corners darken (ambient occlusion), sunlight hangs in the air between the buildings
 // (volumetric light, read from the sun's own shadow map), and lamps, lit windows and glints glow (bloom).
 // The city is drawn into a picture exactly as it would be on the screen, tone mapping and all; everything here is laid over that.
-// A material says how much a pixel glows through its alpha: 1 is not at all. That line has to be in place before any material compiles.
+// A material says through its alpha how much a pixel glows (below .76), or, when it does not glow, how well it mirrors when wet (.8 not at all, 1 like a
+// flat road). `wetK` is that share: the define WETK of a material sets it, its shader may change it from place to place. That line has to be in place before any material compiles.
 import * as THREE from 'three';
 import { DAY } from './sky.js';
-const C = THREE.ShaderChunk; if (!C.opaque_fragment.includes('glowA')) C.opaque_fragment += `
+const C = THREE.ShaderChunk; if (!C.common.includes('wetK')) C.common += '\n#ifndef WETK\n#define WETK 0.34\n#endif\nfloat wetK = WETK;\n'; if (!C.opaque_fragment.includes('glowA')) C.opaque_fragment += `
 #ifdef OPAQUE
 { const vec3 glowW = vec3(.3, .6, .1); float glowA = smoothstep(2.2, 7.0, dot(outgoingLight, glowW)) * .8;
 #ifdef STANDARD
 glowA = max(glowA, smoothstep(.05, .75, dot(totalEmissiveRadiance, glowW)));
 #endif
-gl_FragColor.a = 1.0 - glowA; }
+gl_FragColor.a = glowA > .02 ? (1.0 - glowA) * .76 : .8 + .2 * clamp(wetK, 0.0, 1.0); }
 #endif`;
 // The colour of the picture, laid into the tone curve so that phones have it too: nothing is ever quite black, shadows stay warm and soft, sunlit parts lean to gold and roll off gently.
 if (!C.tonemapping_pars_fragment.includes('klGrade')){ const src = C.tonemapping_pars_fragment, k = src.indexOf('vec3 ACESFilmicToneMapping'), e = src.indexOf('return saturate( color );', k); if (k > 0 && e > 0) C.tonemapping_pars_fragment = src.slice(0, k) + `vec3 klGrade(vec3 c){ c = sqrt(c); float l = dot(c, vec3(.27, .62, .11)), d = 1.0 - l; c = mix(vec3(l), c, 1.07); c += vec3(.026, .037, .046) * d * d; c *= mix(vec3(.985, 1.0, 1.015), vec3(1.04, 1.0, .945), smoothstep(.15, .75, l)); c -= max(c - .80, 0.0) * .22; c = clamp(c, 0.0, 1.0); return c * c; }\n` + src.slice(k, e) + 'return klGrade( saturate( color ) );' + src.slice(e + 'return saturate( color );'.length); }
@@ -42,12 +43,12 @@ void main(){ vec2 d = (uSunAt - vUv) * uStep; float n = uFirst > 0.0 ? fract(52.
 const MIRROR = `varying vec2 vUv; uniform sampler2D tC; ${DEPTH} uniform vec2 uRay, uPx; uniform mat4 uCam; uniform float uWet;
 float wh(vec2 p){ p = mod(p, 1024.0); return fract(sin(dot(p, vec2(41.3, 289.1))) * 15731.7); } float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wh(i), wh(i + vec2(1.0, 0.0)), f.x), mix(wh(i + vec2(0.0, 1.0)), wh(i + vec2(1.0, 1.0)), f.x), f.y); }
 vec3 at(vec2 p){ return vec3((p * 2.0 - 1.0) * uRay, -1.0) * far(p); }
-void main(){ vec3 P = at(vUv); float z = -P.z; gl_FragColor = vec4(0.0); if (z > 260.0) return;
+void main(){ vec3 P = at(vUv); float z = -P.z; gl_FragColor = vec4(0.0); if (z > 260.0) return; float can = clamp(texture2D(tC, vUv).a * 5.0 - 4.0, 0.0, 1.0); if (can < .12) return;
   vec3 a = at(vUv + vec2(uPx.x, 0.0)) - P, b = P - at(vUv - vec2(uPx.x, 0.0)), d = at(vUv + vec2(0.0, uPx.y)) - P, e = P - at(vUv - vec2(0.0, uPx.y)); vec3 N = normalize(cross(abs(a.z) < abs(b.z) ? a : b, abs(d.z) < abs(e.z) ? d : e)), up = normalize(vec3(uCam[0].y, uCam[1].y, uCam[2].y)); if (dot(N, up) < .975) return;
-  vec3 W = (uCam * vec4(P, 1.0)).xyz, V = normalize(P); float pud = smoothstep(0.52, 0.66, wn(W.xz * 0.23) * 0.65 + wn(W.xz * 0.9) * 0.35), n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); vec3 M = normalize(up + (vec3(wn(W.xz * 9.0), wn(W.zx * 11.0 + 3.0), n) - .5) * mix(.055, .012, pud)), R = reflect(V, M); float cs = max(0.0, dot(-V, up)), F = .04 + .96 * pow(1.0 - cs, 5.0), t = .25 + z * .004, last = 0.0; vec4 hit = vec4(0.0);
+  vec3 W = (uCam * vec4(P, 1.0)).xyz, V = normalize(P); float pud = smoothstep(0.52, 0.66, wn(W.xz * 0.23) * 0.65 + wn(W.xz * 0.9) * 0.35) * smoothstep(.45, .8, can), n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); vec3 M = normalize(up + (vec3(wn(W.xz * 9.0), wn(W.zx * 11.0 + 3.0), n) - .5) * mix(.055, .012, pud)), R = reflect(V, M); float cs = max(0.0, dot(-V, up)), F = .04 + .96 * pow(1.0 - cs, 5.0), t = .25 + z * .004, last = 0.0; vec4 hit = vec4(0.0);
   for (int i = 0; i < 22; i++){ vec3 q = P + R * t * (1.0 + .18 * n); if (q.z > -.1) break; vec2 s = q.xy / (-q.z * uRay) * .5 + .5; if (s.x < 0.0 || s.x > 1.0 || s.y > 1.0 || s.y < 0.0) break; float g = far(s), dz = -q.z - g; if (dz > 0.0 && dz < max(.7, (t - last) * 1.6)){ vec2 m = smoothstep(vec2(0.0), vec2(.08), s) * (1.0 - smoothstep(vec2(.92), vec2(1.0), s)); hit = vec4(texture2D(tC, s).rgb, m.x * m.y); break; } last = t; t *= 1.32; }
-  gl_FragColor = vec4(hit.rgb, hit.a * uWet * (1.0 - smoothstep(160.0, 260.0, z)) * clamp(F * mix(2.0, 2.6, pud) + mix(.10, .22, pud), 0.0, .88)); }`;
-const PICK = `varying vec2 vUv; uniform sampler2D tC, tD; uniform vec2 uPx; vec3 g(vec2 o){ vec4 c = texture2D(tC, vUv + o * uPx); float land = step(texture2D(tD, vUv + o * uPx).x, .999999), fire = smoothstep(.88, 1.0, c.r) * smoothstep(.42, .75, c.r - c.b) * land; return c.rgb * clamp(1.0 - c.a + fire * .55, 0.0, 1.0); } void main(){ gl_FragColor = vec4((g(vec2(-1.0, -1.0)) + g(vec2(1.0, -1.0)) + g(vec2(-1.0, 1.0)) + g(vec2(1.0, 1.0))) * .25, 1.0); }`;
+  gl_FragColor = vec4(hit.rgb, hit.a * uWet * can * (1.0 - smoothstep(160.0, 260.0, z)) * clamp(F * mix(2.0, 2.6, pud) + mix(.10, .22, pud), 0.0, .88)); }`;
+const PICK = `varying vec2 vUv; uniform sampler2D tC, tD; uniform vec2 uPx; vec3 g(vec2 o){ vec4 c = texture2D(tC, vUv + o * uPx); float land = step(texture2D(tD, vUv + o * uPx).x, .999999), fire = smoothstep(.88, 1.0, c.r) * smoothstep(.42, .75, c.r - c.b) * land; return c.rgb * clamp((c.a > .78 ? 0.0 : 1.0 - c.a / .76) + fire * .55, 0.0, 1.0); } void main(){ gl_FragColor = vec4((g(vec2(-1.0, -1.0)) + g(vec2(1.0, -1.0)) + g(vec2(-1.0, 1.0)) + g(vec2(1.0, 1.0))) * .25, 1.0); }`;
 const DOWN = `varying vec2 vUv; uniform sampler2D tC; uniform vec2 uPx; void main(){ gl_FragColor = vec4((texture2D(tC, vUv + uPx * vec2(-1.0, -1.0)).rgb + texture2D(tC, vUv + uPx * vec2(1.0, -1.0)).rgb + texture2D(tC, vUv + uPx * vec2(-1.0, 1.0)).rgb + texture2D(tC, vUv + uPx).rgb) * .25, 1.0); }`;
 const UP = `varying vec2 vUv; uniform sampler2D tC, tB; uniform vec2 uPx; vec3 s(float x, float y){ return texture2D(tB, vUv + uPx * vec2(x, y)).rgb; } void main(){ vec3 b = (s(-1.0, 0.0) + s(1.0, 0.0) + s(0.0, -1.0) + s(0.0, 1.0)) * .125 + (s(-.7, -.7) + s(.7, -.7) + s(-.7, .7) + s(.7, .7)) * .125; gl_FragColor = vec4(texture2D(tC, vUv).rgb * .75 + b * .8, 1.0); }`;
 const LAY = `varying vec2 vUv; uniform sampler2D tC, tA, tB, tR, tM; uniform vec3 uTint, uMistC; uniform float uOcc, uGlow, uBeam, uMir; ${DEPTH} uniform vec2 uPx;

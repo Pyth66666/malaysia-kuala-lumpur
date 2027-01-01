@@ -1,0 +1,59 @@
+{
+ "size": [
+  1366,
+  768
+ ],
+ "shown": 11356,
+ "whole": 18828,
+ "heap": 358,
+ "errors": [
+  "404 http://localhost:8787/data/banting_streets.pk"
+ ],
+ "rows": [
+  {
+   "name": "banting",
+   "ms": 16.7,
+   "worst": 17.3,
+   "calls": 507,
+   "tris": 835593,
+   "geo": 864,
+   "tex": 99,
+   "ratio": 1,
+   "at": [
+    208,
+    1.7,
+    3
+   ]
+  },
+  {
+   "name": "banting-clinic",
+   "ms": 16.7,
+   "worst": 17.1,
+   "calls": 702,
+   "tris": 732355,
+   "geo": 1061,
+   "tex": 116,
+   "ratio": 1,
+   "at": [
+    -17,
+    1.7,
+    291
+   ]
+  },
+  {
+   "name": "banting-mosque",
+   "ms": 16.7,
+   "worst": 17.1,
+   "calls": 589,
+   "tris": 904323,
+   "geo": 1289,
+   "tex": 112,
+   "ratio": 1,
+   "at": [
+    -1072,
+    1.7,
+    292
+   ]
+  }
+ ]
+}
