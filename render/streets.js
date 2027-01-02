@@ -7,6 +7,8 @@ import { conform, faceUp, flatNormals, Grow, LITE } from './util.js';
 
 // The scramble crossing of Bukit Bintang as it is painted in the street: one straight crossing over each arm, a short one over the lane that turns left, and two
 // that cross each other in the middle. Metres; the anime edition uses these in place of the map's own lines there (render/bintang.js paints them yellow).
+// the red boxes where motorcycles wait, in front of the cars: the left end of the crossing, the way to its right end, from where to where along it
+export const BOXES = [[-55.2, 1244, .967, -.255, .8, 9.6], [-31.2, 1222.6, -.575, -.818, .8, 11.6]];
 export const SCRAMBLE = [[-65.5, 1213.6, -46.6, 1208.9], [-31.2, 1222.6, -38.5, 1212.2], [-55.2, 1244, -37.4, 1239.3], [-70.5, 1233.2, -63.8, 1243.5], [-61, 1246.6, -61.5, 1251.8]].map(([ax, az, bx, bz]) => ({ ax, az, bx, bz, k: 1, sx: 0, sz: 0, own: true, len: Math.hypot(bx - ax, bz - az) })),
   CROSSWAYS = [[-60.6, 1225.8, -40.4, 1229.4], [-45, 1216.8, -56.6, 1240.6]];
 export const TOP = .27, ROAD = .1;      // metres above the ground: pavement, asphalt

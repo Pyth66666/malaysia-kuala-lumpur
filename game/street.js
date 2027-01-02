@@ -1,5 +1,7 @@
 // Street layer (pass C): traffic lights at real highway=traffic_signals nodes with phases AI cars obey,
 // zebra crossings (highway=crossing), bus stops, street-name signs. Everything is instanced: 6 draw calls total.
+import { ANIME } from '../render/anime.js';
+import { BOXES } from '../render/streets.js';
 import * as THREE from 'three';
 import { mergeGeometries as merge } from 'three/addons/utils/BufferGeometryUtils.js';
 import { faceUp, Grow } from '../render/util.js';
@@ -48,6 +50,8 @@ export class Street {
           else { const t = turn; paint.quad(at(u, c - .09), at(u, c + .09), at(u + 2.2, c + .09), at(u + 2.2, c - .09)); paint.quad(at(u + 2.2, c - .09 * t), at(u + 2.0, c + .09 * t), at(u + 2.6, c + .5 * t), at(u + 3.0, c + .5 * t)); tri(at(u + 1.9, c + .5 * t), at(u + 3.7, c + .5 * t), at(u + 2.8, c + 1.15 * t)); } }
       }
     }
+    // at a red motorcycle box the cars wait behind it and the motorcycles in it
+    if (ANIME && X2.some(c => c.own)) for (const h of heads) for (const [ox, oz, rx, rz] of BOXES) if (Math.hypot(h.jx - ox, h.jz - oz) < 16 && h.fx * rz - h.fz * rx > .9){ const u = (h.jx - ox) * h.fx + (h.jz - oz) * h.fz; h.carBack = u + 8.5; h.bikeBack = u + 3.7; }
     this.heads = heads; this.nSignals = sig.length; const drawn = heads.filter(h => h.pole), nd = Math.max(1, drawn.length);
     { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(paint.done(), 3)); const m = new THREE.Mesh(faceUp(g), new THREE.MeshStandardMaterial({ color: 0xe9e6da, roughness: .8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); m.name = 'Stop lines'; m.receiveShadow = true; m.frustumCulled = false; this.group.add(m); }
     // a galvanised pole with an arm over the lanes; two sets of lamps with a black board behind and a hood over each lamp
@@ -98,12 +102,12 @@ export class Street {
     for (const k of ['r', 'y', 'g']){ this.lamps[k].count = cnt[k]; this.lamps[k].instanceMatrix.needsUpdate = true; }
   }
   // true if a vehicle at (x,z) travelling in direction (dx,dz) faces a red/amber light within `reach` metres ahead
-  mustStop(x, z, dx, dz, t, reach = 45){      // metres to the junction with a red light, or 0
+  mustStop(x, z, dx, dz, t, reach = 45, bike = false){      // metres to the junction with a red light, or 0
     const gx = Math.floor(x / 40), gz = Math.floor(z / 40);
     for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const h of this.grid.get((gx + i) + ',' + (gz + j)) ?? []){
       if (dx * h.fx + dz * h.fz < 0.8) continue;                                  // only the head that faces this direction of travel
       const ax = h.jx - x, az = h.jz - z, ahead = ax * dx + az * dz, lat = Math.abs(-ax * dz + az * dx);
-      if (ahead > h.back - 2 && ahead < reach && lat < 9){ const s = phaseAt(h.axis, t, h.off); if (s === 'r' || (s === 'y' && ahead > 9 + h.back)) return Math.max(.1, ahead - h.back + 8.4); }
+      const back = (bike ? h.bikeBack : h.carBack) ?? h.back; if (ahead > back - 2 && ahead < reach && lat < 9){ const s = phaseAt(h.axis, t, h.off); if (s === 'r' || (s === 'y' && ahead > 9 + back)) return Math.max(.1, ahead - back + 8.4); }
     }
     return 0;
   }
