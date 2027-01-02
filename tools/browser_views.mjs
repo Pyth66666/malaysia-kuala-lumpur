@@ -2,6 +2,7 @@
 //   node tools/browser_views.mjs <tag> [group|all] [--size 1366x768] [--settle 2500] [--gpu intel]
 // Pictures go to graphics/<tag>/<view>.jpg, numbers to graphics/<tag>/<group>.json. The graphics card is used (--gpu intel: the weak chip inside the processor, which Chrome picks by itself on a laptop with both).
 import { createRequire } from 'node:module'; import os from 'node:os'; import path from 'node:path'; import fs from 'node:fs';
+const BASE = process.argv.find(a => a.startsWith('http')) ?? 'http://localhost:8787/';      // another copy of the site: give its address
 const require = createRequire(path.join(os.homedir(), '.claude/skills/teardown/package.json')), { chromium } = require('playwright');
 const A = process.argv.slice(2), opt = (k, d) => { const i = A.indexOf('--' + k); return i < 0 ? d : A.splice(i, 2)[1]; }, [W, H] = opt('size', '1366x768').split('x').map(Number), SETTLE = +opt('settle', 2500), INTEL = opt('gpu', '') === 'intel', [tag = 'x', want = 'all'] = A;
 // [name, x, metres above the ground, z, look x, look metres above ground, look z, time, air]; 'go' views use the place finder's own teleport
@@ -16,7 +17,7 @@ const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrom
 for (const g of want === 'all' ? Object.keys(V) : [want]){
   const phone = W < 768, ctx = await b.newContext({ viewport: { width: W, height: H }, hasTouch: phone, isMobile: phone }), p = await ctx.newPage(), errors = [], rows = [], t0 = Date.now();
   p.on('pageerror', e => errors.push('PAGE ' + (e.stack ?? e.message).slice(0, 300))); p.on('console', m => { if (/error|warning/.test(m.type()) && !/GPU stall|favicon|Failed to load/.test(m.text())) errors.push(m.text().slice(0, 300)); }); p.on('response', r => { if (r.status() >= 400 && !/favicon/.test(r.url())) errors.push(r.status() + ' ' + r.url()); });
-  await p.goto('http://localhost:8787/' + (g === 'banting' || g === 'penang' ? '?city=' + g : '?style=classic'), { waitUntil: 'commit' }); await p.waitForFunction(() => window.__kl?.isOpen?.(), null, { timeout: 90000 }); const shown = Date.now() - t0; await p.waitForFunction(() => window.__life?.sites, null, { timeout: 90000 }); const whole = Date.now() - t0;
+  await p.goto(BASE + (g === 'banting' || g === 'penang' ? '?city=' + g : '?style=classic'), { waitUntil: 'commit' }); await p.waitForFunction(() => window.__kl?.isOpen?.(), null, { timeout: 90000 }); const shown = Date.now() - t0; await p.waitForFunction(() => window.__life?.sites, null, { timeout: 90000 }); const whole = Date.now() - t0;
   await p.addStyleTag({ content: '#mini,#topBtns,#mode,#osm,#btnTP,#toast,#help{visibility:hidden!important}' });
   for (const v of V[g]){ const [name, ...a] = v;
     await p.evaluate(a => { const W = (t, air) => __life.weather.set({ time: t, air }, true), k = __kl, c = k.camera; if (a[0] === 'start') return W('day', 'clear'); if (a[0] === 'go'){ W('day', 'clear'); return k.goByName ? k.goByName(a[1]) : [...document.querySelectorAll('.tpGo')].find(b => b.querySelector('b').textContent === a[1])?.click(); }

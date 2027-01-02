@@ -7,7 +7,7 @@ import { canvas, LITE } from './util.js';
 export const KINDS = {
   hospital: ['Health', '#1b5fae', '#ffffff'], clinic: ['Health', '#1f7a6d', '#ffffff'], police: ['Police & fire', '#1c3b8f', '#ffffff'], fire: ['Police & fire', '#b3231f', '#ffffff'],
   market: ['Shops', '#b5651d', '#ffffff'], shop: ['Shops', '#8c2f39', '#ffffff'], food: ['Food', '#c4561b', '#ffffff'], bank: ['Banks', '#27364d', '#ffe08a'], fuel: ['Petrol', '#1f6b45', '#ffffff'],
-  school: ['Schools', '#2d5a3a', '#ffffff'], worship: ['Worship', '#2f7d5b', '#fff3cf'], gov: ['Offices', '#33506e', '#ffffff'], office: ['Offices', '#4a4f57', '#ffffff'], leisure: ['Parks & hotels', '#3c6e47', '#ffffff'], poi: ['Parks & hotels', '#6a4a7a', '#ffffff'], station: ['Stations', '#2a6fdb', '#ffffff'],
+  school: ['Schools', '#2d5a3a', '#ffffff'], worship: ['Worship', '#2f7d5b', '#fff3cf'], gov: ['Offices', '#33506e', '#ffffff'], office: ['Offices', '#4a4f57', '#ffffff'], leisure: ['Parks & hotels', '#3c6e47', '#ffffff'], poi: ['Parks & hotels', '#6a4a7a', '#ffffff'], station: ['Stations', '#2a6fdb', '#ffffff'], campus: ['UTM KL', '#7a1f33', '#ffffff'],
 };
 const FOOT = new Set(['footway', 'path', 'cycleway', 'steps', 'track', 'pedestrian']);
 const onSeg = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return [ax + dx * t, az + dz * t, t]; };

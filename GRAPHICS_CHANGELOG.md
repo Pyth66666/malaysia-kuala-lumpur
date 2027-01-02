@@ -1,5 +1,16 @@
 # Graphics changelog
 
+## UTM Kuala Lumpur campus, 2027-01-02 (branch utm-kl-campus, not published)
+
+| Feature | State |
+|---|---|
+| The whole campus on its real outlines, in both editions (`landmarks/utm*.js`, reference in `graphics/anime/rujukan-utm-kl.md`) | VERIFIED by pictures, day and night. Blocks marked C in the reference have guessed walls |
+| Neighbours: Semarak 20, JUPEM, Dewan Perdana Felda, Anjung Felda, Menara AZRB, Wisma Pertahanan, PULAPOL wall | VERIFIED by pictures; heights are estimates |
+| 91 named places with a card (what, who, history), labels in the air, directions on foot and by car from stations, gates and bus stops | VERIFIED: `tools/browser_utm.mjs`, computer and phone size |
+| Film look for the anime edition: grade, colour fringe towards the corners, fine detail softened (`render/tone.js`, `render/look.js`) | VERIFIED by pictures on computers. Phones keep the earlier way of drawing; the classic edition has none of it |
+| Speed, ms a frame, this branch against the published code | VERIFIED: Intel at the campus 35 to 47 against 29 to 42, at Bukit Bintang 55 against 52; RTX 3050 12 to 16; phone layout on Intel 19 to 29 against 19 to 26 |
+| Memory on phones | VERIFIED: campus pictures 24 MB, after sign lettering was cut down from about 400 MB |
+
 ## HDR and colour, 2027-01-01 (branch grafik-realistik, not published)
 
 | Feature | State |

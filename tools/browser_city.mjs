@@ -1,6 +1,7 @@
 // Browser test: city picker, place finder, city life and walking in one city. node tools/browser_city.mjs [banting|kl|penang] [phone]
 import { createRequire } from 'node:module';
 import os from 'node:os'; import path from 'node:path'; import fs from 'node:fs';
+const BASE = process.argv.find(a => a.startsWith('http')) ?? 'http://localhost:8787/';      // another copy of the site: give its address
 const require = createRequire(path.join(os.homedir(), '.claude/skills/teardown/package.json'));
 const { chromium } = require('playwright');
 const OUT = path.join(os.tmpdir(), 'kl_shots'); fs.mkdirSync(OUT, { recursive: true });
@@ -8,9 +9,9 @@ const ALL = { kl: 'Kuala Lumpur', banting: 'Banting', penang: 'Penang Bridge' },
 const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const ctx = await b.newContext({ viewport: phone ? { width: 375, height: 812 } : { width: 900, height: 600 }, hasTouch: phone, isMobile: phone }), p = await ctx.newPage(), errors = [], got = []; let fails = 0;
 p.on('console', m => { if (m.type() === 'error' && !/GL Driver|favicon|404/.test(m.text())) errors.push(m.text()); }); p.on('pageerror', e => errors.push('PAGEERROR ' + e.message));
-p.on('response', r => { got.push(new URL(r.url()).pathname); if (r.status() >= 400 && !/favicon/.test(r.url())) errors.push(r.status() + ' ' + r.url()); });
+p.on('response', r => { got.push(r.url().replace(new URL('.', BASE).href, '/')); if (r.status() >= 400 && !/favicon/.test(r.url())) errors.push(r.status() + ' ' + r.url()); });
 const ok = (n, v, d = '') => { if (!v) fails++; console.log(v ? 'PASS' : 'FAIL', n, d); };
-const url = id === 'kl' ? 'http://localhost:8787/?style=classic' : 'http://localhost:8787/?city=' + id, shot = async n => { const f = path.join(OUT, `city_${id}_${n}${phone ? '_phone' : ''}.png`); await p.screenshot({ path: f, timeout: 60000 }); console.log('shot', f); };
+const url = id === 'kl' ? BASE + '?style=classic' : BASE + '?city=' + id, shot = async n => { const f = path.join(OUT, `city_${id}_${n}${phone ? '_phone' : ''}.png`); await p.screenshot({ path: f, timeout: 60000 }); console.log('shot', f); };
 await p.goto(url, { waitUntil: 'commit' }); await p.waitForFunction(() => window.__life?.ready, null, { timeout: 150000 });
 ok('loads only its own data', got.includes(`/data/${id}_city.pk`) && !got.some(u => others.some(o => u.includes(`/${o}_`) || u === `/landmarks/${o}.js`))); ok('title', (await p.title()).startsWith(ALL[id]), await p.title());
 const bar = await p.evaluate(() => { const r = [...document.querySelectorAll('#topBtns button')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect()); return { l: Math.min(...r.map(a => a.left)), r: Math.max(...r.map(a => a.right)), w: innerWidth, sw: document.documentElement.scrollWidth }; });

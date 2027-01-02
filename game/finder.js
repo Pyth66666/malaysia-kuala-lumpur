@@ -9,7 +9,7 @@ export const fmt = d => d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d
 
 export function placeItems(places, spots){
   const out = spots.map(s => ({ name: s.name, ...(Math.hypot((s.tx ?? s.x) - s.x, (s.tz ?? s.z) - s.z) > 250 ? { x: s.x, z: s.z } : { x: s.tx ?? s.x, z: s.tz ?? s.z }), spot: s, group: s.group ?? '', words: s.words ?? '' })), seen = new Map(); for (const i of out){ const f = fold(i.name); seen.has(f) ? seen.get(f).push(i) : seen.set(f, [i]); }
-  for (const p of places){ if (!p.name || !KINDS[p.k]) continue; const f = fold(p.name); const same = seen.get(f); if (same?.some(i => Math.hypot(i.x - p.x, i.z - p.z) < 120)) continue; const sup = /supermarket|convenience/.test(p.tags?.shop ?? ''); out.push({ name: p.name, k: p.k, x: p.x, z: p.z, face: p.face, group: KINDS[p.k][0], words: (WORDS[p.k] ?? '') + (sup ? ' supermarket pasaraya kedai runcit' : '') + ' ' + (p.tags?.shop ?? '') + ' ' + (p.tags?.cuisine ?? '') }); const o = out[out.length - 1]; same ? same.push(o) : seen.set(f, [o]); }
+  for (const p of places){ if (!p.name || !KINDS[p.k]) continue; const f = fold(p.name); const same = seen.get(f); if (same?.some(i => Math.hypot(i.x - p.x, i.z - p.z) < 120)) continue; const sup = /supermarket|convenience/.test(p.tags?.shop ?? ''); out.push({ name: p.name, k: p.k, x: p.x, z: p.z, face: p.face, info: p.info, group: KINDS[p.k][0], words: (p.words ? p.words + ' ' : '') + (WORDS[p.k] ?? '') + (sup ? ' supermarket pasaraya kedai runcit' : '') + ' ' + (p.tags?.shop ?? '') + ' ' + (p.tags?.cuisine ?? '') }); const o = out[out.length - 1]; same ? same.push(o) : seen.set(f, [o]); }
   for (const i of out) i.key = fold(i.name + ' ' + i.words + ' ' + i.group); return out;
 }
 export function search(items, q, group, at){
@@ -23,7 +23,7 @@ export function mountFinder({ places, spots, pos, go, way, close }){
   const btn = (t, f, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.className = cls; b.onclick = f; return b; };
   const draw = () => {
     const q = input.value.trim(), at = pos(), list = q || group ? search(items, q, group, at).slice(0, 40) : items.filter(i => i.spot); box.replaceChildren();
-    for (const i of list){ const r = document.createElement('div'); r.className = 'tpRow'; const main = btn('', () => { go(i); main.blur(); close(); }, 'tpGo'), n = document.createElement('b'), d = document.createElement('small'); n.textContent = i.name; d.textContent = [i.group, fmt(Math.hypot(i.x - at.x, i.z - at.z))].filter(Boolean).join(' · '); main.append(n, d); main.setAttribute('aria-label', 'Go to ' + i.name);
+    for (const i of list){ const r = document.createElement('div'); r.className = 'tpRow'; const main = btn('', () => { go(i); main.blur(); close(); }, 'tpGo'), n = document.createElement('b'), d = document.createElement('small'); n.textContent = i.name; d.textContent = [i.info ? i.info.what : i.group, fmt(Math.hypot(i.x - at.x, i.z - at.z))].filter(Boolean).join(' · '); main.append(n, d); main.setAttribute('aria-label', 'Go to ' + i.name);
       const w = btn('Show way', () => { way(i); close(); }, 'tpWay'); w.setAttribute('aria-label', 'Show the way to ' + i.name); r.append(main, w); box.append(r); }
     if (!list.length){ const e = document.createElement('div'); e.className = 'tpNone'; e.textContent = 'No place with that name in ' + CITY.name + '. Try a shorter word, or tap a group.'; box.append(e); }
     for (const c of chips.children) c.setAttribute('aria-pressed', c.dataset.g === group);
