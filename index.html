@@ -1054,7 +1054,7 @@ function teleportTo(spot){
 }
 function goTo(i){ if (i.point){ const [x, z] = window.__life?.graph ? (n => n && Math.hypot(n.x - i.x, n.z - i.z) < 25 && window.__kl.buildingHeightAt(i.x, i.z) ? [n.x, n.z] : [i.x, i.z])(window.__life.graph.nodes[window.__life.graph.nearest(i.x, i.z)]) : [i.x, i.z]; teleportTo({ name: i.name, pos: [x, EYE, z], yaw, walk: true }); }
   else if (i.spot) teleportTo(teleportSpots[CITY.spots.indexOf(i.spot)]); else { let f = i.face; if (!f || window.__kl.buildingHeightAt(f[0], f[1])){ const G = window.__life?.graph, n = G?.nodes[G.nearest(i.x, i.z)]; f = n ? [n.x, n.z, i.x, i.z] : [i.x + 12, i.z, i.x, i.z]; } teleportTo(spot(i.name, f[0], 1.7, f[1], f[2], f[3])); } }
-function wayTo(i, how){ const g = window.__life, f = i.spot ? [i.spot.x, i.spot.z] : i.face && !window.__kl.buildingHeightAt(i.face[0], i.face[1]) ? i.face : [i.x, i.z]; if (!g?.ready) return toast('Still loading the streets, try again in a moment'); const r = g.setWaypoint(f[0], f[1], i.name, how); toast(r ? `Follow the yellow line to ${i.name}` : `Look for the yellow pin over ${i.name}`); }
+function wayTo(i, how){ const g = window.__life, f = i.spot ? [i.spot.x, i.spot.z] : i.face && !window.__kl.buildingHeightAt(i.face[0], i.face[1]) ? i.face : [i.x, i.z]; if (!g?.ready) return toast('Still loading the streets, try again in a moment'); const r = g.setWaypoint(f[0], f[1], i.name, how); if (!how?.quiet || !r) toast(r ? `Follow the yellow line to ${i.name}` : `Look for the yellow pin over ${i.name}`); }
 const finder = mountFinder({
   places: DATA.places.then(p => p.places), spots: CITY.spots, pos: () => cam.position,
   close: () => { document.getElementById('teleport').style.display = 'none'; },

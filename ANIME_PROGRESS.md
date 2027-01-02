@@ -19,6 +19,8 @@ The full request is kept outside this public repository.
 | Glass towers with painted reflections (`paintedGlass` in `render/buildings.js`), leaves in four flat greens (`render/foliage.js`), shops one can look into (`warmShop`) | VERIFIED by pictures around Bukit Bintang |
 | Water and rain made for anime | NOT STARTED: wet-street reflections come from the classic edition |
 | Bukit Bintang (`render/bintang.js`), the place one starts: the scramble crossing, Lot 10, the two corners with screens, Yayasan Selangor, Menara Genesis, Fahrenheit 88, Starhill, Pavilion with its fountain, built on their real outlines after photographs (`graphics/anime/rujukan-bukit-bintang.md`) | VERIFIED: afternoon, sunset, night. Not looked at: wind, driving and train views |
+| UTM Kuala Lumpur (`landmarks/utm*.js`): every block, the neighbours, labels, cards and directions | VERIFIED by pictures and `tools/browser_utm.mjs`; on branch `utm-kl-campus`, not published |
+| Film grade, colour fringe and soft fine detail (`render/look.js`) | VERIFIED by pictures on computers; not on phones |
 | Map, journal, food, interiors, photo mode, music | NOT STARTED |
 
 Cost of a frame in ms (1366 x 768; Petronas, Sultan Abdul Samad, Bukit Bintang): Intel Medium 89, 82, 75; Intel Low 43, 39, 33; RTX 3050 Ultra about 14 to 15.

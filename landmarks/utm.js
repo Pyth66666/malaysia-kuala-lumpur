@@ -39,3 +39,4 @@ const PARTS = [[razak, 885, -1645, 9000], [gate, 808, -1672, 2400], [halls, 880,
 const groups = [];
 export const utmLater = groundAt => PARTS.map(([f, x, z, reach]) => ({ x, z, reach, make: function* (){ const r = f(groundAt), g = r.next ? yield* r : r; groups.push(g); return { groups: [g], setNight: night }; } }));
 export const utmUpdate = (t, p) => { for (const g of groups){ const [x, z, r] = g.userData.at; g.visible = Math.hypot(p.x - x, p.z - z) < r; } };
+export const utmNight = night;      // the sky changes after the models are up

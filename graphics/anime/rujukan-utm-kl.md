@@ -68,7 +68,7 @@ Residensi tower centres from the map: 1 (1086, -1567), 2 (1061, -1534), 3 (1136,
 - **Dataran Ilmu** (958, -1803): lawn cut into an Islamic star pattern by pebble paths, rain trees, globe lamps, benches.
 - **MJIIT plaza**: pebble paving with dark star lines, round grass mound, palms. A long covered walk with a curved pink-red roof on white V posts runs from the PA blocks to the mosque.
 - **Main gate court**: brick-red loop with a round planted island, black and white kerbs, thin tall trees.
-- **Sport**: football field (1097, -1656), two tennis courts (959, -1705), volleyball court (1025, -1709), a green ball court.
+- **Sport**: football field (1097, -1656), two tennis courts (959, -1705), volleyball court (1025, -1709), a green ball court (1043, -1713).
 - **Car parks**: three very large solar roofs on steel frames between U, S and the mosque, and south of MJIIT.
 - **Edges**: brown brick piers with cream lattice on Jalan Padang Tembak, chain-link on Jalan Maktab, large shade trees on the north and east.
 
@@ -107,6 +107,33 @@ Two things to handle when building directions:
 2. Routes through Jalan Maktab need its gates to be open. One was reported closed to vehicles for a time. The card should say so.
 
 Gates: main gate (R1) and a second gate by block PA, both on Jalan Sultan Yahya Petra; gates on Jalan Maktab by the mosque and by Residensi, and one near G3.
+
+## Second look at the web, January 2027
+
+More public pictures and aerial views were viewed for the sides that were missing. What changed in the model:
+
+- **Library:** the south face was seen. The ground floor is set back under hanging arches, with a long stair and dark green canopies. The name stands in three lines.
+- **Residensi:** the end walls carry red strips, not plum. Only Tower 1 has the white frame on its roof.
+- **Old rows:** the roofs are browner than first painted.
+- **Ball court:** it stands beside block V1, near (1043, -1713). The ground near (1204, -1660) is a bus park.
+- **L:** the workshop roofs have red eaves on the road side.
+
+Still without a good picture: see `senarai-gambar-utm-kl.md`.
+
+## Neighbours
+
+Modelled from street and aerial views. Heights are estimates read off the pictures. The cards claim no history for them.
+
+| Building | Centre | What the pictures show | Sure |
+|---|---|---|---|
+| Semarak 20 | (590, -1310) | One tapering tower of dark glass between white ribs; one rounded tower of white bands on a stepped base | B |
+| Unfinished frame beside it | (702, -1277) | Bare slabs and columns | B |
+| JUPEM | (690, -1425) | Slab of 13 floors, dark panel on the end wall; a lower block striped teal and brick red; red roofs | A |
+| Dewan Perdana Felda | (990, -1346) | Low metal dome, glass wall, round entrance canopy on thick columns | A |
+| Anjung Felda | (820, -1372) | Long row of four-storey flats | B |
+| Menara AZRB | (1096, -1116) | Seven floors, sloping roof | B |
+| Wisma Pertahanan | (1480, -1940) | Tall slabs between bare piers on a deep base | B |
+| PULAPOL | wall west of the main road | Brick wall, concrete piers with white globes, dark railing | A |
 
 ## Building plan
 

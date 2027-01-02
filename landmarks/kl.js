@@ -14,7 +14,7 @@ import { TRX_TREES } from './trx.js';
 import { FAMOUS_ZONES, FAMOUS_SOLIDS, FAMOUS_CLEAR, buildFamous } from './famous.js';
 import { buildPark, deckAt, ownShore, PARK_CLEAR, PARK_LAMPS, PARK_SOLIDS, PARK_TREES, PARK_ZONES } from './klccpark.js';
 import { UTM_PLACES, UTM_STARTS, utmLabels } from './utm_places.js';
-import { UTM_CLEAR, UTM_SOLIDS, UTM_TREES, UTM_ZONES, utmLater, utmUpdate } from './utm.js';
+import { UTM_CLEAR, UTM_SOLIDS, UTM_TREES, UTM_ZONES, utmLater, utmNight, utmUpdate } from './utm.js';
 export { deckAt, ownShore };
 export const lamps = [...PARK_LAMPS, ...PADANG_LAMPS];      // lamp posts that a landmark brings itself: [x, z]
 
@@ -38,7 +38,7 @@ export const places = UTM_PLACES, starts = UTM_STARTS, labels = utmLabels;
 // `later`: models built one at a time once the visitor is within `reach` metres (index.html, landmark queue), nearest first
 export function build({ cutToGround, groundAt }){
   const famous = buildFamous(groundAt), one = (x, z, reach, f) => ({ x, z, reach, make: function* (){ const r = f(), rig = r.next ? yield* r : r; return { groups: [rig.group], rig, setNight: rig.setNight }; } });
-  return { rigs: [famous, { update: utmUpdate, setNight(){} }], groups: [], later: [
+  return { rigs: [famous, { update: utmUpdate, setNight: utmNight }], groups: [], later: [
     one(0, 0, 1e9, buildPetronas), one(KLTOWER.pos[0], KLTOWER.pos[1], 1e9, buildKLTower), one(...MERDEKA118, 1e9, () => buildMerdeka118(groundAt)), one(...X106.pos, 1e9, () => buildX106(groundAt)), one(-1780, 989, 4000, buildJamek),
     one(-1926, 1011, 4000, function* (){ const m = yield* merdekaSteps(groundAt); m.group.traverse(o => { if (o.userData.followGround) cutToGround(o); }); return m; }),   // the field and square
     one(330, 240, 2600, () => { const m = buildPark(groundAt); m.group.traverse(o => { if (o.userData.followGround) cutToGround(o); }); return m; }),

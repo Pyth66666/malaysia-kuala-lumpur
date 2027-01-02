@@ -4,12 +4,14 @@ Untuk setiap blok, 2 hingga 4 gambar cukup: satu dari depan, satu dari sudut (na
 
 Kalau boleh elak muka orang dan nombor plat. Kalau pengawal tanya, minta izin dulu.
 
+**Dah jumpa di internet, tak payah ambil:** muka selatan library, tepi jalan Blok U, tepi jalan Blok L, dinding lengkung DK6, pandangan atas Residensi, blok H dari atas.
+
 ## Paling penting (bangunan besar, sisi belum nampak)
 
 - [ ] **Masjid UTM**: dinding belah barat dan selatan
 - [ ] **Library (PA6)**: belah utara, menghadap blok H3
 - [ ] **Dewan Tan Sri Ainuddin Wahid (PA1)**: belah selatan, menghadap gelanggang tenis
-- [ ] **Blok U**: belah utara dan timur
+- [ ] **Blok U**: belah utara dan timur (belah jalan dah ada)
 - [ ] **MJIIT**: hujung selatan, dekat Blok X1
 - [ ] **Scholar's Inn**: belah dalam (timur)
 - [ ] **Dewan Azman Hashim (S)**: belah selatan, tempat servis
