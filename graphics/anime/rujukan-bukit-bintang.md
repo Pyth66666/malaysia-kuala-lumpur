@@ -12,5 +12,8 @@ Notes taken in January 2027 from many public photographs, used only for looking.
 | Fahrenheit 88 | Pale mint glass, white drum with red letters, curved screen, swept white canopy, ribbed tower above | `fahrenheit` |
 | Starhill | Leaning triangles of pale stone and dark glass over two round canopies | `starhill` |
 | Pavilion | Two halves of ribbed metal over cut stone, glass hall between, name on a beam; three painted hibiscus bowls in the fountain | `pavilion`, `fountain` |
+| Monorail station | Broad grey ribbed vault on slim white struts, concrete decks with round ends, green band with the name, silver tunnel over the stairs | `STYLE.bb` in `render/station.js` |
+| Monorail train | Four white carriages, blue or red stripes over the cab, dark windscreen in a coloured frame, dark oval in the nose | `monorailCar` in `render/animecars.js` |
+| Road vehicles | City bus cream, red above and blue below; taxis red or blue with white; small motorcycles with a pale leg shield and delivery boxes. No maker's badges | `render/animecars.js` |
 
 Made up or estimated: every advert, every shop name except the landmarks, the height of the north-east tower, the shape of Pavilion's west wing above the ground, all colours.

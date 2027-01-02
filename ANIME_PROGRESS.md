@@ -13,7 +13,9 @@ The full request is kept outside this public repository.
 | Camera behind the player, wheel for distance, V for own eyes, keeps out of walls | VERIFIED |
 | Clothes and face editor, umbrella, phone, sitting, getting in and out of cars | NOT STARTED |
 | Passers-by near the player drawn as anime people (`Passers` in `game/animeplayer.js`, nine at a time; farther ones keep the realistic model) | VERIFIED by pictures and test |
-| Vehicles made for anime | NOT STARTED: banded light and lines only |
+| Cars, taxis, vans, lorries, buses, motorcycles with riders and delivery boxes (`render/animecars.js`), indicators that blink before a turn | VERIFIED by pictures: day, sunset, night. Cars kept for driving use the same models |
+| Monorail trains of four carriages and the Bukit Bintang station with its grey vault (`monorailCar`, `STYLE.bb` in `render/station.js`) | VERIFIED by pictures: day, sunset, night. Other monorail stations and the LRT and MRT trains keep the classic shapes |
+| Traffic gathers round the visitor; at the two red boxes cars stop behind and motorcycles inside | VERIFIED by counting: 43 vehicles within 150 m of the crossing |
 | Glass towers with painted reflections (`paintedGlass` in `render/buildings.js`), leaves in four flat greens (`render/foliage.js`), shops one can look into (`warmShop`) | VERIFIED by pictures around Bukit Bintang |
 | Water and rain made for anime | NOT STARTED: wet-street reflections come from the classic edition |
 | Bukit Bintang (`render/bintang.js`), the place one starts: the scramble crossing, Lot 10, the two corners with screens, Yayasan Selangor, Menara Genesis, Fahrenheit 88, Starhill, Pavilion with its fountain, built on their real outlines after photographs (`graphics/anime/rujukan-bukit-bintang.md`) | VERIFIED: afternoon, sunset, night. Not looked at: wind, driving and train views |
@@ -29,4 +31,4 @@ Known issues
 - The buildings follow photographs, but proportions and colours are judged by eye. All adverts and small shop names are made up.
 - The empty lot and glass block behind Changkat are still plain; they are no longer where one arrives.
 
-Next: cars, buses and the monorail in the anime style, then KLCC.
+Next: KLCC in the anime style.

@@ -40,7 +40,7 @@ export class City {
     await say('Putting up lights and signs…', .84); this.street = new Street(this); this.street.build(); at('street');
     if (!game){ kl.governor.loading = true; await kl.open(); at('open'); await sliced(this.lod.restSteps()); at('far'); } console.info('[loading]', log.join(', '));
     this.kl.traffic.walkers = this.people.crossing;
-    this.kl.traffic.signal = (x, z, dx, dz) => this.street.mustStop(x, z, dx, dz, performance.now() / 1000); this.kl.traffic.setStops(places.filter(p => p.k === 'busstop'));
+    this.kl.traffic.signal = (x, z, dx, dz, bike) => this.street.mustStop(x, z, dx, dz, performance.now() / 1000, 45, bike); this.kl.traffic.setStops(places.filter(p => p.k === 'busstop'));
     for (const [id, f] of Object.entries(CITY.fronts)){                       // entrances that get a canopy, at their real OSM outline
       const pl = f.osmId && this.places.find(p => p.id === f.osmId); this.doors[id] = doorFor(pl ? { x: pl.x, z: pl.z, o: pl.o } : { x: f.x, z: f.z, o: f.outline }, this.graph);
     }

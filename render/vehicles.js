@@ -3,11 +3,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvas, canvasTex, lin } from './util.js';
+import { ANIME } from './anime.js';
+import { ANIME_MODELS, ANIME_GLSS } from './animecars.js';
 
 const flat = list => mergeGeometries(list.map(g => { g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; }));
 // what things are made of: colour, roughness, metalness, and what they do (1 takes the paint colour, 2 front lamp, 3 tail lamp, 4 turns with the wheel, 5 also steers, 6 sign that is lit at night, 7 window of a lit saloon, 8 daytime light strip)
 const M = { paint: [0xffffff, .26, .35, 1], white: [0xf3f3f0, .35, .1, 0], glass: [0x0c1114, .05, .3, 0], black: [0x17181a, .75, 0, 0], trim: [0x2a2c2f, .55, .1, 0], chrome: [0xd5d8da, .18, .9, 0], plate: [0x0b0b0c, .5, 0, 0], head: [0xf4f6f8, .12, .1, 2], tail: [0x8c0d10, .2, 0, 3], sign: [0xffa21f, .6, 0, 6], blue: [0x14428c, .35, .1, 0], red: [0xc4161c, .35, .1, 0], skin: [0x9a6a48, .8, 0, 0], denim: [0x27354c, .9, 0, 0], box: [0xe9eae6, .6, .05, 0], bed: [0x202225, .9, 0, 0], pane: [0x1b262b, .06, .35, 7], mask: [0x0a0b0d, .1, .2, 0], steel: [0xc9ccce, .32, .55, 0], under: [0x34373a, .85, .1, 0], led: [0xf4f8ff, .2, 0, 8], rubber: [0x232427, .95, 0, 0] };
-class Kit {
+export class Kit {
   constructor(){ this.g = []; }
   put(geo, m, ax = null){ geo = geo.index ? geo.toNonIndexed() : geo; const n = geo.getAttribute('position').count, [hex, r, me, tag] = M[m] ?? m, c = lin(hex), C = new Float32Array(n * 3), S = new Float32Array(n * 3), A = new Float32Array(n * 3); for (let i = 0; i < n; i++){ C.set(c, i * 3); S.set([r, me, ax ? ax[3] : tag], i * 3); if (ax) A.set([ax[0], ax[1], ax[2]], i * 3); }
     const o = new THREE.BufferGeometry(); o.setAttribute('position', geo.getAttribute('position')); o.setAttribute('normal', geo.getAttribute('normal')); o.setAttribute('tint', new THREE.BufferAttribute(C, 3)); o.setAttribute('surf', new THREE.BufferAttribute(S, 3)); o.setAttribute('axle', new THREE.BufferAttribute(A, 3)); this.g.push(o); return this; }
@@ -63,7 +65,7 @@ function bike(lod, parked = false){      // a small motorbike and its rider; par
   k.put(new THREE.SphereGeometry(.15, lod ? 6 : 12, lod ? 5 : 9).translate(0, 1.55, .06), 'white').put(new THREE.SphereGeometry(.137, lod ? 5 : 10, lod ? 4 : 7).scale(1, .62, 1).translate(0, 1.54, .025), 'glass'); return k.done(); }
 // A long rounded body for buses and trains. rows: [height, half width, what the strip above it is made of]; from z0 to z1. An end { d, lean(y), mat(y, side, m) } is a
 // curved nose of depth d that leans back by lean(y); without it that end stays open.
-function shell(k, rows, z0, z1, fore, aft, N = 12){
+export function shell(k, rows, z0, z1, fore, aft, N = 12){
   const put = (P, m) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); k.put(g, m); };
   const list = new Map(), add = (m, ...q) => { const n = Array.isArray(m) ? m.join() : m; (list.get(n) ?? list.set(n, { m, P: [] }).get(n)).P.push(...q); }, quad = (m, a, b, c, d) => add(m, ...a, ...b, ...c, ...a, ...c, ...d), edge = (e, s, y) => (s < 0 ? z0 : z1) - s * (e ? e.d + e.lean(y) : 0);
   for (let i = 0; i + 1 < rows.length; i++){ const [y, w, m] = rows[i], [Y, W] = rows[i + 1]; for (const x of [1, -1]){ const a = [x * w, y, edge(fore, -1, y)], b = [x * w, y, edge(aft, 1, y)], c = [x * W, Y, edge(aft, 1, Y)], d = [x * W, Y, edge(fore, -1, Y)]; x > 0 ? quad(m, a, d, c, b) : quad(m, a, b, c, d); }
@@ -90,7 +92,7 @@ function cityBus(lod){
   return k.done(); }
 
 const S = (o, len = o.L) => ({ make: lod => car(o, lod), len, wid: o.W, high: o.H, wb: o.wb });
-export const MODELS = {
+export const MODELS = ANIME ? ANIME_MODELS : {
   saloon: S({ L: 4.62, W: 1.8, H: 1.46, wb: 2.7, r: .33, belt: .95, hood: .92, cowl: -.98, top: -.2, roof: 1.02, back: 1.66, boot: 1.0 }),
   hatch: S({ L: 3.9, W: 1.74, H: 1.52, wb: 2.5, r: .31, belt: .98, hood: .96, cowl: -.95, top: -.28, roof: 1.45, back: 1.8 }),
   taxi: S({ L: 4.5, W: 1.74, H: 1.48, wb: 2.62, r: .31, belt: .95, hood: .92, cowl: -.98, top: -.22, roof: 1.0, back: 1.62, boot: .99, taxi: true }),
@@ -135,7 +137,7 @@ export function trainCar({ kind, L, end, color }){
   return k.done(); }
 // `state` for each vehicle: how far the wheels have turned, steering, brake lights
 export function vehicleMaterial(){
-  const u = { uLamps: { value: 0 } }, m = new THREE.MeshStandardMaterial({ color: 0xffffff, side: THREE.DoubleSide }); m.userData.lamps = u.uLamps;
+  const u = { uLamps: { value: 0 }, uBlink: { value: 0 } }, m = new THREE.MeshStandardMaterial({ color: 0xffffff, side: THREE.DoubleSide }); m.userData.lamps = u.uLamps; m.userData.blink = u.uBlink;
   m.onBeforeCompile = sh => { Object.assign(sh.uniforms, u);
     const turn = `vec3 spin(vec3 v, vec4 s, float w){ float a = s.x, c = cos(a), n = sin(a); v = vec3(v.x, v.y * c + v.z * n, v.z * c - v.y * n); if (w > 4.5){ c = cos(s.y); n = sin(s.y); v = vec3(v.x * c + v.z * n, v.y, v.z * c - v.x * n); } return v; }`;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 tint; attribute vec3 surf; attribute vec3 axle; attribute vec4 state; varying vec3 vTint; varying vec3 vSurf; varying float vBrake;\n${turn}`)
@@ -144,6 +146,9 @@ export function vehicleMaterial(){
       .replace('#include <color_vertex>', 'vTint = tint; vSurf = surf; vBrake = state.z;\n#ifdef USE_INSTANCING_COLOR\nif (surf.z > 0.5 && surf.z < 1.5) vTint *= instanceColor;\n#endif');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uLamps; varying vec3 vTint; varying vec3 vSurf; varying float vBrake;').replace('#include <color_fragment>', 'diffuseColor.rgb *= vTint;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurf.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
       .replace('#include <emissivemap_fragment>', 'if (vSurf.z > 1.5 && vSurf.z < 2.5) totalEmissiveRadiance += vec3(1.0, .92, .74) * uLamps * 2.2; else if (vSurf.z > 2.5 && vSurf.z < 3.5) totalEmissiveRadiance += vec3(1.0, .05, .03) * (uLamps * .8 + vBrake * 1.6); else if (vSurf.z > 5.5 && vSurf.z < 6.5) totalEmissiveRadiance += vec3(1.0, .5, .08) * (.35 + uLamps * .9); else if (vSurf.z > 6.5 && vSurf.z < 7.5) totalEmissiveRadiance += vec3(1.0, .80, .52) * uLamps * .85; else if (vSurf.z > 7.5) totalEmissiveRadiance += vec3(.92, .96, 1.0) * (.55 + uLamps);'); };
+  if (ANIME){ const was = m.onBeforeCompile; m.customProgramCacheKey = () => 'animeVehicle'; m.onBeforeCompile = sh => { was(sh);
+    sh.vertexShader = sh.vertexShader.replace('varying float vBrake;', 'varying float vBrake; varying float vTurn; varying vec3 vLoc; varying vec2 vGo;').replace('vBrake = state.z;', 'vBrake = state.z; vTurn = state.w; vLoc = position; vGo = modelMatrix[3].xz;\n#ifdef USE_INSTANCING\nvGo = instanceMatrix[3].xz;\n#endif');
+    sh.fragmentShader = sh.fragmentShader.replace('uniform float uLamps;', 'uniform float uLamps; uniform float uBlink; varying float vTurn; varying vec3 vLoc; varying vec2 vGo;').replace('else if (vSurf.z > 7.5) totalEmissiveRadiance', 'else if (vSurf.z > 9.5) totalEmissiveRadiance += vec3(1.0, .42, .04) * 2.4 * uBlink * step(.5, vSurf.z < 10.5 ? -vTurn : vTurn); else if (vSurf.z > 7.5 && vSurf.z < 8.5) totalEmissiveRadiance').replace('#include <opaque_fragment>', ANIME_GLSS + '\n#include <opaque_fragment>'); }; }
   return m; }
 
 // the bus of the bus terminal in Banting (landmarks/banting.js)

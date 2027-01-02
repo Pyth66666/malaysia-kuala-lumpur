@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { faceUp, Grow, flatNormals, LITE } from './util.js';
 import { Stations, weathered } from './station.js';
 import { trainCar, vehicleMaterial } from './vehicles.js';
+import { monorailCar } from './animecars.js';
+import { ANIME } from './anime.js';
 
 
 const UP = { monorail: 9.5, light_rail: 9, subway: 11, rail: 7.5 };
@@ -79,8 +81,8 @@ export function buildRails(data, places, groundAt, { onRoad, blocked } = {}){
   mesh(slab, weathered(new THREE.MeshStandardMaterial({ color: 0xaeaaa0, roughness: .85, side: THREE.DoubleSide })), 'platforms', true); const hall = halls.meshes(); for (const m of hall.list){ m.userData.noDrape = true; group.add(m); }
 
   // ---- trains: every carriage follows the curve by itself
-  const trains = [], mat = vehicleMaterial(), cache = {}, KIND = { monorail: [2, 11.5, 13], light_rail: [4, 16.8, 18], subway: [4, 22, 21], rail: [6, 22, 21] };      // carriages, metres each, m/s
-  const add = c => { const [n, L, top] = KIND[c.t], g = k => cache[c.t + c.color + k] ??= trainCar({ kind: c.t, L, end: k, color: c.color ?? 0x5a6a78 }), cars = []; for (let i = 0; i < n; i++){ const m = new THREE.Mesh(g(i === 0 ? -1 : i === n - 1 ? 1 : 0), mat); m.castShadow = true; m.userData.noDrape = true; m.name = 'TrainCar'; group.add(m); cars.push(m); } const S = c.stops, lo = S.length > 1 ? S[0].d : n * L / 2 + 5, hi = S.length > 1 ? S[S.length - 1].d : c.len - n * L / 2 - 15, t = { c, cars, L, gap: L + .7, top, lo, hi, mid: lo + Math.random() * (hi - lo), v: 8, dir: 1, wait: 0, at: null }; trains.push(t); return t; };
+  const trains = [], mat = vehicleMaterial(), cache = {}, KIND = { monorail: [ANIME ? 4 : 2, 11.5, 13], light_rail: [4, 16.8, 18], subway: [4, 22, 21], rail: [6, 22, 21] };      // carriages, metres each, m/s
+  const add = c => { const [n, L, top] = KIND[c.t], mono = ANIME && c.t === 'monorail', tone = mono && trains.filter(t => t.c.t === 'monorail').length % 2 ? 'red' : 'blue', g = k => cache[c.t + c.color + k + (mono ? tone : '')] ??= mono ? monorailCar({ L, end: k, tone }) : trainCar({ kind: c.t, L, end: k, color: c.color ?? 0x5a6a78 }), cars = []; for (let i = 0; i < n; i++){ const m = new THREE.Mesh(g(i === 0 ? -1 : i === n - 1 ? 1 : 0), mat); m.castShadow = true; m.userData.noDrape = true; m.name = 'TrainCar'; group.add(m); cars.push(m); } const S = c.stops, lo = S.length > 1 ? S[0].d : n * L / 2 + 5, hi = S.length > 1 ? S[S.length - 1].d : c.len - n * L / 2 - 15, t = { c, cars, L, gap: L + .7, top, lo, hi, mid: lo + Math.random() * (hi - lo), v: 8, dir: 1, wait: 0, at: null }; trains.push(t); return t; };
   for (const c of C.filter(c => c.len > 700 && (c.stops.length || c.S.filter(p => p.show).length > 50)).sort((a, b) => b.stops.length * 1e5 + b.len - a.stops.length * 1e5 - a.len).slice(0, 14)) add(c);
   const A = new THREE.Vector3(), B = new THREE.Vector3(), pos = (c, d, o) => { const f = Math.max(0, Math.min(c.S.length - 1.001, d / 10)), i = f | 0, k = f - i, p = c.S[i], q = c.S[i + 1]; o.set(p.x + (q.x - p.x) * k, p.y + (q.y - p.y) * k, p.z + (q.z - p.z) * k); return p.show && q.show; };
   const next = t => { let b = null; for (const s of t.c.stops){ const e = (s.d - t.mid) * t.dir; if (e > .02 && s !== t.at && (!b || e < b.e)) b = { s, e }; } return b; };
