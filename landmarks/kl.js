@@ -13,7 +13,7 @@ import { P118_TREES } from './precinct118.js';
 import { TRX_TREES } from './trx.js';
 import { FAMOUS_ZONES, FAMOUS_SOLIDS, FAMOUS_CLEAR, buildFamous } from './famous.js';
 import { buildPark, deckAt, ownShore, PARK_CLEAR, PARK_LAMPS, PARK_SOLIDS, PARK_TREES, PARK_ZONES } from './klccpark.js';
-import { UTM_CLEAR, UTM_SOLIDS, UTM_ZONES, utmLater, utmUpdate } from './utm.js';
+import { UTM_CLEAR, UTM_SOLIDS, UTM_TREES, UTM_ZONES, utmLater, utmUpdate } from './utm.js';
 export { deckAt, ownShore };
 export const lamps = [...PARK_LAMPS, ...PADANG_LAMPS];      // lamp posts that a landmark brings itself: [x, z]
 
@@ -29,7 +29,7 @@ export const zones = [
   ...JAMEK.domes.map(d => ({ circle: [d.x, d.z, d.r * 1.3], minY: 0 })),
   ...JAMEK.minarets.map(m => ({ circle: [m.x, m.z, m.r * 1.6], minY: 0 })),   // OSM 678.9 m prism → detailed model
 ];
-export const trees = [...TREES.map(([x, z]) => x > -1980 && z < 1090 ? [x, z, 'palm', .8 + Math.abs(x * 7 % 1) * .15] : [x, z]), ...P118_TREES, ...TRX_TREES, ...PARK_TREES];                         // Dataran Merdeka's trees, mapped one by one in OSM
+export const trees = [...TREES.map(([x, z]) => x > -1980 && z < 1090 ? [x, z, 'palm', .8 + Math.abs(x * 7 % 1) * .15] : [x, z]), ...P118_TREES, ...TRX_TREES, ...UTM_TREES, ...PARK_TREES];                         // Dataran Merdeka's trees, mapped one by one in OSM
 export const noTrees = [...FAMOUS_CLEAR, ...UTM_CLEAR, ...PARK_CLEAR, ...PADANG_CLEAR], solids = [...SOLIDS, ...FAMOUS_SOLIDS, ...UTM_SOLIDS, ...PARK_SOLIDS, ...PADANG_SOLIDS];
 // real positions from OSM, origin = KLCC. cutToGround: fits a flat mesh to the terrain
 // `later`: models built one at a time once the visitor is within `reach` metres (index.html, landmark queue), nearest first
