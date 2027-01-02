@@ -13,6 +13,7 @@ import { P118_TREES } from './precinct118.js';
 import { TRX_TREES } from './trx.js';
 import { FAMOUS_ZONES, FAMOUS_SOLIDS, FAMOUS_CLEAR, buildFamous } from './famous.js';
 import { buildPark, deckAt, ownShore, PARK_CLEAR, PARK_LAMPS, PARK_SOLIDS, PARK_TREES, PARK_ZONES } from './klccpark.js';
+import { UTM_PLACES, UTM_STARTS, utmLabels } from './utm_places.js';
 import { UTM_CLEAR, UTM_SOLIDS, UTM_TREES, UTM_ZONES, utmLater, utmUpdate } from './utm.js';
 export { deckAt, ownShore };
 export const lamps = [...PARK_LAMPS, ...PADANG_LAMPS];      // lamp posts that a landmark brings itself: [x, z]
@@ -31,6 +32,8 @@ export const zones = [
 ];
 export const trees = [...TREES.map(([x, z]) => x > -1980 && z < 1090 ? [x, z, 'palm', .8 + Math.abs(x * 7 % 1) * .15] : [x, z]), ...P118_TREES, ...TRX_TREES, ...UTM_TREES, ...PARK_TREES];                         // Dataran Merdeka's trees, mapped one by one in OSM
 export const noTrees = [...FAMOUS_CLEAR, ...UTM_CLEAR, ...PARK_CLEAR, ...PADANG_CLEAR], solids = [...SOLIDS, ...FAMOUS_SOLIDS, ...UTM_SOLIDS, ...PARK_SOLIDS, ...PADANG_SOLIDS];
+// named places with a card of their own, where their directions can start, and their labels in the air
+export const places = UTM_PLACES, starts = UTM_STARTS, labels = utmLabels;
 // real positions from OSM, origin = KLCC. cutToGround: fits a flat mesh to the terrain
 // `later`: models built one at a time once the visitor is within `reach` metres (index.html, landmark queue), nearest first
 export function build({ cutToGround, groundAt }){

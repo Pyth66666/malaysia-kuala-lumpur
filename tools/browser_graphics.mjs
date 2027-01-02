@@ -1,11 +1,12 @@
 // The Graphics panel and the four presets: what each costs, and that every switch does its work.
 //   node tools/browser_graphics.mjs [speed|panel] [--gpu intel] [--phone]
 import { createRequire } from 'node:module'; import os from 'node:os'; import path from 'node:path'; import fs from 'node:fs';
+const BASE = process.argv.find(a => a.startsWith('http')) ?? 'http://localhost:8787/';      // another copy of the site: give its address
 const require = createRequire(path.join(os.homedir(), '.claude/skills/teardown/package.json')), { chromium } = require('playwright'), A = process.argv.slice(2), INTEL = A.includes('intel'), phone = A.includes('--phone'), OUT = path.join(os.tmpdir(), 'kl_shots'); fs.mkdirSync(OUT, { recursive: true });
 let bad = 0; const ok = (n, c, more = '') => { console.log(c ? 'ok  ' : 'FAIL', n, more); if (!c) bad++; }, errors = [];
 const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', ...(INTEL ? [] : ['--force_high_performance_gpu'])] }), c = await b.newContext(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: 1366, height: 768 } }), p = await c.newPage();
 p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-const load = async () => { await p.goto('http://localhost:8787/?style=classic', { waitUntil: 'commit' }); await p.waitForFunction(() => window.__life?.sites, null, { timeout: 90000 }); await p.waitForTimeout(1500); }, gfx = f => p.evaluate(f);
+const load = async () => { await p.goto(BASE + '?style=classic', { waitUntil: 'commit' }); await p.waitForFunction(() => window.__life?.sites, null, { timeout: 90000 }); await p.waitForTimeout(1500); }, gfx = f => p.evaluate(f);
 await load(); const shot = n => p.screenshot({ path: path.join(OUT, `gfx_${phone ? 'phone_' : ''}${n}.png`) });
 if (A[0] === 'speed'){
   await p.waitForFunction(() => !__kl.landmarksLeft(), null, { timeout: 60000 }); console.log('auto:', await gfx(() => __kl.gfx.best + ' on ' + __kl.gfx.chip.name));

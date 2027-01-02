@@ -181,7 +181,7 @@ window.onerror = (msg, src, line) => {
 // Ask for everything at once: the list is written by tools/preload.py, the data requests are picked up by loadScene() and getJson()
 window.__early = {};
 if (!new URLSearchParams(location.search).get('city')){
-  for (const m of (/*PRELOAD*/'game/animals game/animeplayer game/bigmap game/chunks game/cities game/city game/crowd game/detail game/finder game/graphicspanel game/grime game/ground game/kerbside game/people game/places game/poles game/route game/sites game/skybar game/solid game/street game/streetlife game/tolls game/transit game/walk game/weather kaiju/props landmarks/arch landmarks/bsas landmarks/civic landmarks/facade landmarks/famous landmarks/famous_data landmarks/geom landmarks/icons landmarks/istac landmarks/jamek landmarks/jamek_data landmarks/kit landmarks/kl landmarks/klcc landmarks/klccpark landmarks/klccpark_data landmarks/kltower landmarks/merdeka landmarks/merdeka118 landmarks/merdeka_data landmarks/modern landmarks/mosques landmarks/neighbours landmarks/oldtown landmarks/padang landmarks/padang_data landmarks/parts landmarks/petronas landmarks/petronas_data landmarks/precinct118 landmarks/station landmarks/trx landmarks/utm landmarks/utm_data landmarks/utm_kit landmarks/utm_near landmarks/utm_north landmarks/utm_south landmarks/x106 render/anime render/animecars render/bintang render/buildings render/fine render/foliage render/governor render/ground render/kampung render/lamps render/look render/names render/plazas render/rails render/river render/settings render/sky render/station render/streets render/tone render/toon render/traffic render/util render/vehicles roads/roads3d'/*END*/).split(' ')){ const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = './' + m + '.js'; document.head.append(l); }
+  for (const m of (/*PRELOAD*/'game/animals game/animeplayer game/bigmap game/chunks game/cities game/city game/crowd game/detail game/finder game/graphicspanel game/grime game/ground game/kerbside game/people game/places game/poles game/route game/sites game/skybar game/solid game/street game/streetlife game/tolls game/transit game/walk game/weather kaiju/props landmarks/arch landmarks/bsas landmarks/civic landmarks/facade landmarks/famous landmarks/famous_data landmarks/geom landmarks/icons landmarks/istac landmarks/jamek landmarks/jamek_data landmarks/kit landmarks/kl landmarks/klcc landmarks/klccpark landmarks/klccpark_data landmarks/kltower landmarks/merdeka landmarks/merdeka118 landmarks/merdeka_data landmarks/modern landmarks/mosques landmarks/neighbours landmarks/oldtown landmarks/padang landmarks/padang_data landmarks/parts landmarks/petronas landmarks/petronas_data landmarks/precinct118 landmarks/station landmarks/trx landmarks/utm landmarks/utm_data landmarks/utm_kit landmarks/utm_near landmarks/utm_north landmarks/utm_places landmarks/utm_south landmarks/x106 render/anime render/animecars render/bintang render/buildings render/fine render/foliage render/governor render/ground render/kampung render/lamps render/look render/names render/plazas render/rails render/river render/settings render/sky render/station render/streets render/tone render/toon render/traffic render/util render/vehicles roads/roads3d'/*END*/).split(' ')){ const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = './' + m + '.js'; document.head.append(l); }
   for (const f of ['kl_city.' + (typeof DecompressionStream === 'function' ? 'pk' : 'bin'), 'kl_roads.json', 'kl_places.json', 'kl_rails.json', 'kl_woods.json']){ (__early[f] = fetch('./data/' + f)).catch(() => {}); }
 }
 </script>
@@ -296,6 +296,7 @@ const winMats = [];   // facades whose windows light up at night
 // Every data file starts downloading at once; each is parsed a single time and shared.
 const get = f => window.__early[f] ?? fetch('./data/' + f), getJson = f => get(f + '.json').then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); });
 const DATA = Object.fromEntries(['roads', 'places', 'rails', 'woods'].map(k => [k, getJson(CITY.id + '_' + k)]));
+if (LANDMARKS.places && !new URLSearchParams(location.search).has('play')) DATA.places = DATA.places.then(p => ({ ...p, places: [...p.places, ...LANDMARKS.places] }));      // the places the landmark models know by themselves
 for (const p of Object.values(DATA)) p.catch(() => {});      // handled where they are used
 const say = (t, p) => { const e = document.getElementById('loading'), q = e.querySelector('span'); if (q){ q.textContent = t; if (p !== undefined) e.style.setProperty('--p', p); } }, step = (t, p) => new Promise(r => { say(t, p); setTimeout(r, 0); });      // let the page draw its progress
 // data/<city>_city.bin (tools/pack_city.py): outlines, land areas and terrain, unpacked to the triangle lists the page works with
@@ -1053,7 +1054,7 @@ function teleportTo(spot){
 }
 function goTo(i){ if (i.point){ const [x, z] = window.__life?.graph ? (n => n && Math.hypot(n.x - i.x, n.z - i.z) < 25 && window.__kl.buildingHeightAt(i.x, i.z) ? [n.x, n.z] : [i.x, i.z])(window.__life.graph.nodes[window.__life.graph.nearest(i.x, i.z)]) : [i.x, i.z]; teleportTo({ name: i.name, pos: [x, EYE, z], yaw, walk: true }); }
   else if (i.spot) teleportTo(teleportSpots[CITY.spots.indexOf(i.spot)]); else { let f = i.face; if (!f || window.__kl.buildingHeightAt(f[0], f[1])){ const G = window.__life?.graph, n = G?.nodes[G.nearest(i.x, i.z)]; f = n ? [n.x, n.z, i.x, i.z] : [i.x + 12, i.z, i.x, i.z]; } teleportTo(spot(i.name, f[0], 1.7, f[1], f[2], f[3])); } }
-function wayTo(i){ const g = window.__life, f = i.spot ? [i.spot.x, i.spot.z] : i.face && !window.__kl.buildingHeightAt(i.face[0], i.face[1]) ? i.face : [i.x, i.z]; if (!g?.ready) return toast('Still loading the streets, try again in a moment'); const r = g.setWaypoint(f[0], f[1], i.name); toast(r ? `Follow the yellow line to ${i.name}` : `Look for the yellow pin over ${i.name}`); }
+function wayTo(i, how){ const g = window.__life, f = i.spot ? [i.spot.x, i.spot.z] : i.face && !window.__kl.buildingHeightAt(i.face[0], i.face[1]) ? i.face : [i.x, i.z]; if (!g?.ready) return toast('Still loading the streets, try again in a moment'); const r = g.setWaypoint(f[0], f[1], i.name, how); toast(r ? `Follow the yellow line to ${i.name}` : `Look for the yellow pin over ${i.name}`); }
 const finder = mountFinder({
   places: DATA.places.then(p => p.places), spots: CITY.spots, pos: () => cam.position,
   close: () => { document.getElementById('teleport').style.display = 'none'; },
@@ -1338,9 +1339,14 @@ function drawMinimap(){
 }
 const bigMap = window.__map = mountBigMap({
   places: DATA.places.then(p => p.places), spots: CITY.spots, ways: roadWays, buildings: built.list, green: s.green, water: s.water, bounds: BOUNDS, pos: () => cam.position, yaw: () => yaw,
-  way: wayTo, go: goTo, stopWay: () => window.__life?.endWay(), waypoint: () => window.__life?.waypoint, route: () => window.__life?.routePts,
+  way: wayTo, go: goTo, stopWay: () => window.__life?.endWay(), waypoint: () => window.__life?.waypoint, route: () => window.__life?.routePts, starts: LANDMARKS.starts,
   wake(on){ for (const k in keys) keys[k] = false; if (on) for (const n of ['teleport', 'cityPick']) document.getElementById(n).style.display = 'none'; document.getElementById('btnMap').setAttribute('aria-expanded', on); },
 });
+if (LANDMARKS.labels && !PLAYING){      // names over the blocks of a landmark with many; a tap on one opens its card on the map
+  const L = LANDMARKS.labels(groundAt), el = renderer.domElement; let down = null; landmarkRigs.push({ update: (t, p) => L.update(p, camera) }); window.__labels = L;
+  el.addEventListener('pointerdown', e => { down = e.isPrimary ? [e.clientX, e.clientY, performance.now()] : null; });
+  el.addEventListener('pointerup', e => { if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6 || performance.now() - down[2] > 500) return; const n = L.hit(e.clientX, e.clientY); if (n) bigMap.showPlace(n); });
+}
 let _drawCallReported = false, _last = 0;
 let _fps = 0, _fpsFrames = 0, _fpsT = performance.now();
 // dev/verification hooks

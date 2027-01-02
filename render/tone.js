@@ -33,4 +33,4 @@ export const GRADES = {
   vivid:   { name: 'Vivid', sat: 1.24, con: .14, lift: [.014, .018, .024], lo: [.99, 1, 1.02], hi: [1.015, 1, .98], vig: .20, grain: 0 } };
 if (ANIME) GRADES.clean = { name: 'Anime, clean', sat: 1.20, con: .10, lift: [.030, .034, .062], lo: [.97, .985, 1.05], hi: [1.012, 1, .985], vig: .14, grain: 0 };
 // shot on film: cool shadows, warm light, colours that part towards the corners (fringe, share of the picture's width) and the finest detail softened (soft, points of a 1000-line picture)
-if (ANIME) GRADES.warm = { name: 'Anime film', sat: 1.12, con: .26, lift: [.016, .036, .062], lo: [.90, 1.0, 1.085], hi: [1.065, 1.0, .915], vig: .36, grain: .020, fringe: .0042, soft: .95 };
+if (ANIME) GRADES.warm = { name: 'Anime film', sat: 1.12, con: .26, lift: [.016, .036, .062], lo: [.90, 1.0, 1.085], hi: [1.065, 1.0, .915], vig: .36, grain: .020, fringe: .0042, soft: .7 };

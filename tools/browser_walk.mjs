@@ -1,10 +1,11 @@
 // The body on foot in the real page: nobody walks through a building, a parapet, a tree or a river bank; people swim and climb out; every named
 // place puts one in the open with the landmark ahead. node tools/browser_walk.mjs [walls|places|all] [city]
 import { createRequire } from 'node:module'; import os from 'node:os'; import path from 'node:path';
+const BASE = process.argv.find(a => a.startsWith('http')) ?? 'http://localhost:8787/';      // another copy of the site: give its address
 const require = createRequire(path.join(os.homedir(), '.claude/skills/teardown/package.json')), { chromium } = require('playwright'), what = process.argv[2] ?? 'all', city = process.argv[3] ?? 'kl';
 const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--force_high_performance_gpu', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 480, height: 270 } });
 let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log((c ? 'ok   ' : 'FAIL ') + t); }, errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('response', r => { if (r.status() >= 400) errs.push(r.status() + ' ' + r.url()); }); p.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 200)); });
-await p.goto('http://localhost:8787/' + (city === 'kl' ? '?style=classic' : '?city=' + city), { waitUntil: 'commit' }); await p.waitForFunction(() => window.__kl?.isOpen() && window.__life?.sites, null, { timeout: 60000 }); await p.waitForTimeout(6000); await p.evaluate(() => __kl.solidReady?.()); await p.waitForTimeout(3000); await p.evaluate(() => __kl.solidReady?.());
+await p.goto(BASE + (city === 'kl' ? '?style=classic' : '?city=' + city), { waitUntil: 'commit' }); await p.waitForFunction(() => window.__kl?.isOpen() && window.__life?.sites, null, { timeout: 60000 }); await p.waitForTimeout(6000); await p.evaluate(() => __kl.solidReady?.()); await p.waitForTimeout(3000); await p.evaluate(() => __kl.solidReady?.());
 if (what !== 'places' && city === 'kl'){
   const r = await p.evaluate(() => { const K = __kl, W = K.walker, S = W.S, out = {}, rnd = (s => () => (s = s * 16807 % 2147483647) / 2147483647)(7), c = K.camera.position, dt = 1 / 60; K.setFly(false);
     // walk straight at many buildings from outside, running, for two seconds
